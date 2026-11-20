@@ -1,0 +1,17 @@
+# The key that links anonymised record IDs to the source fits. Never commit it.
+private/
+
+# Model fits embed the source data and are large.
+*.rds
+!data/**/*.rds
+
+# Local settings and working files
+hpc/local.conf
+prompts/
+ignore/
+superceded/
+.Rproj.user/
+.Rhistory
+.RData
+*_files/
+/.quarto/

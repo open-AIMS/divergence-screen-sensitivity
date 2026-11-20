@@ -1,0 +1,21 @@
+Package: divergencescreen
+Title: Sensitivity of Toxicity Estimates to the Divergence Screen
+Version: 0.0.0.9000
+Authors@R: person("Rebecca", "Fisher", role = c("aut", "cre"))
+Description: Research compendium measuring how the divergent-transition screen
+    of 'bayesnec' changes NEC, EC10 and EC50 estimates, for single equations and
+    model averages, from existing fits and from simulation.
+License: file LICENSE
+Encoding: UTF-8
+Imports:
+    bayesnec,
+    brms,
+    cmdstanr,
+    dplyr,
+    ggplot2,
+    loo,
+    parallel,
+    tidyr
+Suggests:
+    quarto
+Config/bayesnec_sha: bd160b834d6f

@@ -1,0 +1,57 @@
+# Sensitivity of toxicity estimates to the divergence screen
+
+## Background
+
+This analysis measures how the divergence screen in `bayesnec` changes the NEC, EC10 and EC50 that are reported, both for a single equation and for a model average. A divergent transition is an iteration in which Stan's sampler departed from the path it was simulating, which may mean that part of the posterior was not explored. `check_sampling()` fails an equation with too many of them, and `screen_models()` then drops that equation and recomputes the model weights over the equations that remain (open-AIMS/bayesnec#597).
+
+Issue #597 changed the screen from a count of more than 10 divergent transitions to a proportion of the retained draws, 0.125%, which is 10 of the 8,000 draws `bnec()` keeps by default. That choice kept every decision at the defaults unchanged. It did not settle whether the value is right, because no published analysis relates the number of divergences to the bias they cause. In the 724 equation fits of a recent reanalysis (51 concentration-response records, 8,000 draws each), the value decided only a narrow band: 31 fits had between 9 and 20 divergences, against 326 with more than 20 and 309 with none.
+
+The record that raised the question is a 48 h algal growth-rate test with five concentrations, a control and three replicates. There `nec4param` held the largest model weight before screening but failed on divergences, as did every other equation able to describe a steep decline below the second tested concentration. The divergent draws lay where the threshold (`nec`) and the rate of decline (`beta`) trade off against each other in the untested interval between the two lowest concentrations: a later threshold needs a steeper decline to reach the response observed at the next concentration.
+
+## Sensitivity and bias
+
+The analysis has two parts because two different things can be measured. For the existing fits the true NEC is unknown, so they can show only how much an estimate changes when the rule changes (its sensitivity). The error of an estimate (its bias) can be measured only where the truth is known, which means simulating data from a known curve and fitting them again.
+
+## The rules compared
+
+Every comparison uses the same five divergence rules, with the Rhat (1.01) and effective sample size (400) criteria held at their defaults:
+
+| Rule | An equation fails when its divergent draws exceed |
+|---|---|
+| No divergence screen | never |
+| 0.25% | 20 of 8,000 |
+| 0.125% (the new default) | 10 of 8,000 |
+| 0.1% | 8 of 8,000 |
+| Zero tolerance | 0 |
+
+The rules are applied after fitting, to the diagnostics stored with each fit, so one set of fits serves all five.
+
+## Analysis of the existing fits
+
+Part 1 measures how much the model-averaged estimates of the 51 reanalysis records change between the five rules, and how much single equations change when they are refitted with a smaller step size. It needs no new sampling.
+
+For each record and rule, the model average is recomputed over the equations that pass, and the N(S)EC, EC10 and EC50 are compared with those under the 0.125% rule. The N(S)EC is what `nec()` returns for a model set: the `nec` parameter of the threshold equations mixed with the NSEC of the smooth equations, in proportion to their weights. This is done twice: once for the fits at the default settings, and once after the equations that failed were refitted, which is how the reanalysis proceeded. Most failed equations were refitted with `adapt_delta = 0.99` and some again with `adapt_delta = 0.9999`. The output for a record is, for example, "under 0.25% the EC10 is 4% higher than under 0.125%, because two equations holding 0.12 of the weight were kept".
+
+The refits also allow a direct check on single equations. Where an equation's divergences disappeared at the smaller step size and its estimates did not change, those divergences did no harm to these quantities. Where the estimates changed, the default fit was in error by about that amount. For `nec4param`, the location of the divergent draws in the `nec`–`beta` plane shows whether the trade-off seen in the motivating record recurs elsewhere.
+
+Part 1 is done when a report gives, for each rule, the distribution across records of the change in each estimate and the weight removed, and the change in each refitted equation's estimates against the change in its divergences.
+
+## Simulation with a known truth
+
+Part 2 measures the error itself. Data are simulated at the design of the motivating record from curves whose NEC, EC10 and EC50 are known, refitted, and screened under each rule.
+
+The first arm fits `nec4param` alone, to measure how the `nec`–`beta` trade-off affects a single equation. The true threshold is placed at the lowest tested concentration, halfway to the next one, and close to the next one, and the decline is shallow, moderate or steep. The rate of decline estimated for the motivating record is between moderate and steep. The same scenarios are repeated with one concentration added halfway between the two lowest. If the gap is what causes the divergences, they should then become rare. Equations that fail are refitted at `adapt_delta = 0.99`, as in practice.
+
+The second arm fits the full default model set, to measure the error that screening introduces into the model average when the equations that are hard to fit are removed. Data are simulated from the `nec4param` and from the `ecxll4` curves fitted to the motivating record, so that the truth is a threshold in one case and a smooth decline in the other. The question is whether removing the equations that fail leaves an average biased towards smooth curves, and whether that error is larger or smaller than the error from keeping them.
+
+Each scenario has 100 simulated datasets. For each arm and rule we tabulate the median error of each estimate relative to the truth, how often the 95% interval contains the truth, and how many fits or how much weight the rule removed. Part 2 is done when those tables exist for both arms.
+
+## Data and anonymisation
+
+The reanalysis repository is not public, so its records appear here only as `R01` to `R51`, and concentrations are divided by each record's highest tested concentration. A key outside the repository links each ID to its source record and to the SHA-256 hash of each fit, so the link can be published if the reanalysis is. The fits are read from a fixed copy on the HPC, not from the reanalysis repository, which other work is still changing.
+
+## Computing and timetable
+
+The fitting runs on the AIMS HPC in short tasks, so that they can start between the long jobs that currently occupy most of the cluster. Part 1 runs as one task per record. Part 2 starts with a pilot of a few datasets, which measures the run time and confirms that compiled models are reused. The full arrays are then sized from the pilot. The aim is to have both parts' results by the end of the weekend of 21–22 November 2026. Part 2's second arm needs the most computing time, so it runs first at the motivating record's design only, and a second design is added if time allows.
+
+The `bayesnec` version is 3.0.0 (commit `bd160b83`), which reads the existing fits without change. The specification is `divergence-sensitivity-claude.md`.

@@ -1,0 +1,202 @@
+# Specification of the divergence-screen sensitivity analysis
+
+Implementation specification for `divergence-sensitivity-human.md`. Read that first, then
+`CLAUDE.md` in this repository and `C:/Rworking/CLAUDE.md`. Decisions recorded here were made
+by RF on 2026-11-20 (scope, rules, anonymisation, HPC first) or by the coordinating session
+(the numerical design of Part 2 and the normalisation); change them only with a recorded reason.
+
+## Fixed inputs
+
+- `bayesnec` at commit `bd160b834d6f` of the local `release-3.0.0` branch in
+  `/mnt/c/Rworking/bayesnec-release-3.0.0` (version 3.0.0). Not on GitHub. Build a source
+  tarball with `git -C /mnt/c/Rworking/bayesnec-release-3.0.0 archive --prefix=bayesnec/ bd160b83`
+  and install it with `R CMD INSTALL --library=<lib>` (never `devtools::install(lib=)`, which
+  ignores `lib`). Locally it is installed in `~/R/lib-divsens-bd160b83`. It was checked on
+  2026-11-20 that this version reads the existing fits (made at `873277eb`): `amend()`, `ecx()`
+  and `check_sampling()` ran on `R15` and reproduced its divergence counts.
+- Fit snapshot on the HPC: `/export/scratch/rfisher/divsens/fits/Rxx/{primary,refit,refit2}.rds`
+  (51 primary, 51 refit, 24 refit2; 126 files, 1.8 GB). Every file was verified against
+  `private/snapshot.sha256`. Verify again with `sha256sum -c` at the start of each Part 1 task
+  for the files it reads.
+- The key: `private/record_key.csv` locally and `/export/scratch/rfisher/divsens/private/` on
+  the HPC (mode 700). Columns: `anon_id`, `record`, source paths, SHA-256 of each stage, the
+  Hg_DGVs commit. Code may read it only to add `conc_scale` (Estimates and the model average). No output written to
+  the repository may contain a value of `record` or a source path.
+- The motivating record is `R15`: Gaussian family (verify), five tested concentrations, a
+  control and three replicates. Its primary set contains 15 successful equations.
+- HPC: login node and image settings as in `/mnt/c/Rworking/Hg_DGVs/hpc/local.conf` and
+  `hpc/README.md` there (SLURM, singularity image with R, cmdstan, tidyverse and quarto).
+  Reuse that image (`SIF`); copy and adapt its scripts into `hpc/` here rather than calling
+  them. `ssh` inside a `while read` loop must use `-n`. `jq` is not installed; `sacct` over
+  `ssh` needs `bash -lc`.
+
+## The rules
+
+A rule decides, for one equation fit, pass or fail from four stored quantities: `max_rhat`,
+`min_ess`, `n_div` (divergent transitions among retained draws) and `ndraws`.
+
+| `rule` | divergence criterion: fail when `n_div / ndraws >` |
+|---|---|
+| `none` | `Inf` |
+| `p0250` | 0.0025 |
+| `p0125` | 0.00125 |
+| `p0100` | 0.001 |
+| `zero` | 0 |
+
+Every rule also fails an equation with `max_rhat > 1.01` or `min_ess < 400`. Obtain all four
+quantities from `bayesnec::check_sampling(x, divergence_cutoff = 1e9)` (at `bd160b83` the cutoff
+is still a count, so `1e9` switches the divergence criterion off and the table still gives
+`n_divergent`; `ndraws` from `brms::ndraws()` on each equation). Using `check_sampling()`
+ensures that Rhat and ESS are reduced over the same parameters as in the package.
+
+## Estimates and the model average
+
+For each equation fit `eq` (obtained with `bayesnec::pull_equation()` or the internal route
+`ecx.bayesmanecfit` uses), compute posterior draws, with package defaults otherwise
+(`type = "absolute"`, `resolution = 500`, `sig_val = 0.01`, `extrapolate = FALSE`):
+
+- `ec10 = ecx(eq, ecx_val = 10, posterior = TRUE)`, `ec50` likewise;
+- `nsec = nsec(eq, posterior = TRUE)`;
+- `ne`: the no-effect draw that `nec.bayesmanecfit` uses for that equation (the `nec` parameter
+  of a monotone threshold equation, the NSEC of a smooth or hormesis threshold equation).
+  Read `R/nec.R` to reproduce it exactly.
+
+Keep censored draws as returned (`Inf`/`-Inf` in 3.0.0) and record the share censored.
+
+The model average under a rule, over the passing set `M`, must reproduce what
+`ecx(amend(x, drop = failed))` and `nec(amend(...))` would give, without recomputing
+predictions for each rule:
+
+1. Weights over `M`: computed as `amend()` computes them (read `R/amend.R` and the weight
+   helper it calls; the stored `loo_controls` is `NULL` on these objects, which means the
+   package default pseudo-BMA). If the method draws a Bayesian bootstrap, set the seed before
+   computing weights and measure the variation over 10 seeds for the unscreened set of every
+   record (the noise floor; `pseudobma` with BB varied in the second decimal in earlier work).
+2. Draws: `bayesnec:::weighted_draw_index(M, sample_size, mod_stats, seed)` with a fixed seed
+   per record and rule, then concatenate each equation's draws at those indices, as
+   `ecx.bayesmanecfit` does (`R/ecx.R` from line 417).
+3. Equivalence check, run once and saved as `notes/equivalence.md` with its numbers: for three
+   records and two rules, the fast route matches `ecx()`, `nsec()` and `nec()` on
+   `amend(x, drop = failed)` (with `set.seed()` before `amend()`, because `amend()` draws a new
+   `w_draw_seed` from the global RNG) to the last printed figure, and the weights to 1e-8.
+   Proceed only once this passes.
+
+A rule under which no equation passes gives `status = "all_failed"` and no estimate. A rule
+that drops nothing reuses the unscreened estimate.
+
+Normalisation: divide every concentration-scale quantity by `conc_scale`, the
+record's highest tested concentration on the recorded scale (the scale `ecx()` returns by
+default). Write `conc_scale` into the private key on the HPC only, never into `data/`.
+
+## Part 1, the existing fits
+
+Routes: `primary` reads `primary.rds`; `refit` reads `refit2.rds` where it exists, else
+`refit.rds`. In a refit set, each equation keeps its own sampler settings: record `iter`,
+`warmup`, `thin` and `adapt_delta` per equation from `fit$fit@stan_args`.
+
+Outputs, one file per record, `data/part1/Rxx.rds`, a list of four data frames:
+
+- `eq`: `anon_id, route, model, adapt_delta, iter, warmup, thin, n_div, ndraws, div_ratio,
+  max_rhat, min_ess, wi_full`, and for `ne, nsec, ec10, ec50`: `q50, q025, q975, p_cens`.
+- `avg`: `anon_id, route, rule, status, n_eq, n_pass, weight_removed` (sum of the unscreened
+  weights of the dropped equations), `models_dropped` (comma-separated), and for each of
+  `ne, nsec, ec10, ec50`: `q50, q025, q975, p_cens`, and `ne_nsec_share` (share of the mixed
+  `ne` draws that come from NSEC-type equations).
+- `ladder`: for each equation whose settings differ between the stages present (primary,
+  refit, refit2; read each stage file, not only the route files), one row per stage with
+  `adapt_delta, n_div, div_ratio, max_rhat, min_ess` and the four estimates.
+- `necbeta`: for each stage of `nec4param` and `nec3param` with any divergence:
+  `cor(nec, beta)` over all draws; the mean percentile of the divergent draws' `nec` and
+  `beta` within their marginal posteriors; and the share of `nec` draws between the two tested
+  concentrations that bracket the posterior median of `nec`.
+
+Also `data/part1/noise.rds`: the weight-seed variation of step 1 of Estimates and the model average.
+
+HPC: one array task per record (51), 4 cores (`parallel::mclapply` over equations), 16 GB,
+time limit 2 h, at most 12 tasks at once. Install `bayesnec` once, in a setup job, into
+`/export/scratch/rfisher/divsens/lib-bd160b83`; tasks load it read-only. Outputs to
+`/export/scratch/rfisher/divsens/part1/`, fetched to `data/part1/`.
+
+Report `analysis/part1.qmd`, rendered locally from `data/part1/`: for each rule against
+`p0125` and each route, the distribution across records of `log(q50 / q50_p0125)` and of the
+ratio of interval widths, for `ne`, `ec10`, `ec50`; the same against `weight_removed`; counts
+of `all_failed`; the ladder (change in each estimate against change in `div_ratio`, by
+equation); and the `necbeta` summaries. Records are named only by `anon_id`.
+
+## Part 2, the simulation
+
+### Settings shared by both arms
+
+- Fits use `bnec()` with its defaults at `bd160b83` (check `iter`, `warmup`, `adapt_delta`,
+  `chains` and the default model set for the family in `R/bnec.R` and `R/helpers.R`, and record
+  them), backend `cmdstanr`, one seed per replicate derived from the scenario and replicate
+  number.
+- Priors are fixed per scenario so that the Stan code is identical across replicates and the
+  compiled programs are reused. Simulate replicate 0 of the scenario with a
+  fixed seed, fit nothing, obtain the default priors `bnec()` would set for that dataset for
+  each equation (`get_priors()` on a fit object, or the internal prior constructor it uses;
+  find the cheapest route that gives exactly the default), and pass them through `bnec(prior =
+  ...)` for every replicate. Verify on the pilot that two replicates give identical
+  `brms::stancode()` and that the second does not compile.
+- Compiled-program cache: as in the Hg_DGVs HPC set-up (a `cmdstanr` cache directory keyed
+  on the image digest; a separate directory per concurrent task, because `cmdstanr` does not
+  lock compiled programs). One task runs all its replicates in sequence.
+- Store per replicate, never the fit (keep replicate 1 of each scenario in scratch only):
+  per equation `n_div, ndraws, max_rhat, min_ess, wi_full` and the four estimate summaries;
+  the model average under each rule exactly as in Estimates and the model average; the truth; and, for
+  `nec4param`, the `necbeta` quantities of Part 1.
+- Truth: EC10 and EC50 of the generating curve under the definition of `type = "absolute"`
+  in `R/ecx.R` (control to 0), found by root-finding on the true mean; NEC is the generating
+  `nec` for a `nec4param` truth and undefined for an `ecxll4` truth. NSEC has no fixed truth
+  (it depends on the posterior of the control), so it is reported but not scored.
+- Scores per replicate, estimate and rule: `log(q50 / truth)`; `covered = truth in [q025,
+  q975]`; whether `q50` is censored.
+
+### Arm A, `nec4param` alone
+
+- Designs: `D1` is `R15`'s design (its normalised concentrations and replication). `D2` adds
+  one concentration at the midpoint of the two lowest non-zero concentrations `c1` and `c2`,
+  with the same replication.
+- Truth: `top`, `bot` and the residual standard deviation are the posterior medians of
+  `R15`'s primary `nec4param` fit (verify the identity link and Gaussian family). `nec` is
+  `c1`, `(c1 + c2) / 2` or `c1 + 0.9 (c2 - c1)`. `exp(beta) = k / (c2 - c1)` with
+  `k` in {1, 3, 10}; `R15`'s own fit is near `k = 2`.
+- 2 designs x 3 positions x 3 values of `k` = 18 scenarios, 100 replicates each.
+- Fit `nec4param` with `bnec()` defaults. Where the fit fails rule `p0125`, refit it with
+  `adapt_delta = 0.99`, `iter = 16000`, `warmup = 8000`, `thin = 4` (the reanalysis refit
+  settings) and store both, with a `stage` column.
+- Tasks: scenario x block of 25 replicates (72 tasks), 4 cores, time limit 3 h.
+
+### Arm B, the default model set
+
+- Design `D1`. Truths: `T1`, the posterior medians of `R15`'s primary `nec4param`; `T2`, the
+  posterior medians of `R15`'s primary `ecxll4` (both with their residual standard deviation).
+- 2 scenarios, 100 replicates each. Fit the default model set with fixed per-scenario priors.
+- Model-average under each rule, scoring as in Settings shared by both arms. Then the refit route: refit each equation
+  failing `p0125` with the settings of arm A, re-apply the rules to the refitted set and store it
+  as `route = "refit"`. Run the refit route as a second array if time is short.
+- Tasks: scenario x block of 5 replicates (40 tasks), 4 cores, time limit 4 h, sized from the
+  pilot.
+- Extension if time allows: a second design, the record whose `p0250` and `p0125` averages
+  differ most in Part 1.
+
+### Pilot and arrays
+
+Pilot first, as one HPC task: two replicates of one arm A scenario and one replicate of each
+arm B scenario. It must show the run time per fit and per set, a cache hit on the second
+replicate, and complete outputs. Size the arrays from it, at most 12 tasks at once. Outputs to
+`/export/scratch/rfisher/divsens/part2/<arm>/`, fetched to `data/part2/`.
+
+Report `analysis/part2.qmd`: for each arm, scenario and rule, the median and interquartile
+range of `log(q50 / truth)`, coverage, the share of fits or of weight removed, and for arm A
+the error against `div_ratio` and the share of fits each rule removes. For arm B, the error of
+the screened average against the unscreened one, by truth.
+
+## Working rules
+
+- Commit each step; never commit `private/` or a fit. Commit messages short, ending with the
+  `Co-Authored-By` line given in the session.
+- Prompt log in `prompts/divergence-sensitivity.md` here (git-ignored, main checkout).
+- This workstation is heavily loaded; run only short checks locally, with `nice -n 19`.
+- Prose in the reports follows `C:/Rworking/CLAUDE.md` section 12; run the `prose-check` skill on
+  each report before calling it finished.
