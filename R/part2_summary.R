@@ -79,8 +79,8 @@ part2_qsummary <- function(draws) {
 #' Estimates of each equation
 #'
 #' `ne` is the no-effect draw `nec()` mixes for a model set: the `nec`
-#' parameter of a threshold equation, or the NSEC of a smooth one, as stored
-#' by `bnec()`. `nsec`, `ec10` and `ec50` use the package defaults
+#' parameter of a threshold equation, or the NSEC of a smooth one, as
+#' `bnec()` computes it. `nsec`, `ec10` and `ec50` use the package defaults
 #' (`type = "absolute"`, `resolution = 500`, `sig_val = 0.01`).
 #'
 #' @param fit A `bayesnecfit` or `bayesmanecfit`.
@@ -91,7 +91,9 @@ part2_estimates <- function(fit) {
   models <- if (is_set) fit$success_models else fit$model
   rows <- lapply(models, function(m) {
     eq <- if (is_set) bayesnec:::pull_equation(fit, m) else fit
-    ne <- if (is_set) fit$mod_fits[[m]]$ne_posterior else fit$ne_posterior
+    # A stored set keeps no per-equation ne_posterior; pull_equation() rebuilds
+    # it with the resolution and sig_val the set was fitted with.
+    ne <- eq$ne_posterior
     quiet <- function(expr) suppressWarnings(suppressMessages(expr))
     draws <- list(
       ne = bayesnec:::censored_infinite(ne),
