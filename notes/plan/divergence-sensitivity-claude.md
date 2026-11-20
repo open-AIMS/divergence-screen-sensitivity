@@ -22,8 +22,12 @@ by RF on 2026-11-20 (scope, rules, anonymisation, HPC first) or by the coordinat
   the HPC (mode 700). Columns: `anon_id`, `record`, source paths, SHA-256 of each stage, the
   Hg_DGVs commit. Code may read it only to add `conc_scale` (Estimates and the model average). No output written to
   the repository may contain a value of `record` or a source path.
-- The motivating record is `R15`: Gaussian family (verify), five tested concentrations, a
-  control and three replicates. Its primary set contains 15 successful equations.
+- The motivating record is `R15`: Gaussian family with the identity link (verified), five
+  tested concentrations and a control, with two observations at each (12 in all; normalised
+  concentrations 0, 0.125, 0.25, 0.625, 0.75 and 1). Its primary fit used
+  `crf(conc, model = "decline")` (15 equations, all successful), `prior_type = "regularizing"`
+  (the reanalysis rule for a design with fewer than three observations at some
+  concentration) and the sampler defaults of `bnec()`.
 - HPC: login node and image settings as in `/mnt/c/Rworking/Hg_DGVs/hpc/local.conf` and
   `hpc/README.md` there (SLURM, singularity image with R, cmdstan, tidyverse and quarto).
   Reuse that image (`SIF`); copy and adapt its scripts into `hpc/` here rather than calling
@@ -127,16 +131,23 @@ equation); and the `necbeta` summaries. Records are named only by `anon_id`.
 
 ### Settings shared by both arms
 
-- Fits use `bnec()` with its defaults at `bd160b83` (check `iter`, `warmup`, `adapt_delta`,
-  `chains` and the default model set for the family in `R/bnec.R` and `R/helpers.R`, and record
-  them), backend `cmdstanr`, one seed per replicate derived from the scenario and replicate
-  number.
+- Fits reproduce `R15`'s own fit request rather than the defaults of `bnec()`:
+  `family = gaussian()` (identity link), `prior_type = "regularizing"`, `nec4param` alone (arm A)
+  or the `decline` set of 15 equations (arm B), and the sampler defaults at `bd160b83` (4 chains,
+  `iter = 10000`, `warmup = 8000`, `thin = 1`, so 8,000 draws; `adapt_delta = 0.8` and
+  `max_treedepth = 10` from `brms`). Backend `cmdstanr`; seed `1000 * index + replicate`, where
+  `index` is the scenario's row (1 to 18 in arm A, 101 and 102 in arm B) in
+  `part2_scenarios()`. The default set for a gaussian response (`all`, 24 equations) and
+  `prior_type = "uninformative"` were not used: `R15` was not fitted with them, and the reanalysis
+  applies the regularising set to every design of this kind (decided 2026-11-20 by the Part 2
+  session on reading `R15`'s stored fit request).
 - Priors are fixed per scenario so that the Stan code is identical across replicates and the
   compiled programs are reused. Simulate replicate 0 of the scenario with a
   fixed seed, fit nothing, obtain the default priors `bnec()` would set for that dataset for
-  each equation (`get_priors()` on a fit object, or the internal prior constructor it uses;
-  find the cheapest route that gives exactly the default), and pass them through `bnec(prior =
-  ...)` for every replicate. Verify on the pilot that two replicates give identical
+  each equation with `get_priors(formula, data = replicate 0, family = gaussian(), prior_type =
+  "regularizing")`, which runs the checks and prior construction of `bnec()` without sampling,
+  and pass them through `bnec(prior = ...)` for every replicate. On `R15`'s own data this route
+  returns exactly the priors stored in its fit. Verify on the pilot that two replicates give identical
   `brms::stancode()` and that the second does not compile.
 - Compiled-program cache: as in the Hg_DGVs HPC set-up (a `cmdstanr` cache directory keyed
   on the image digest; a separate directory per concurrent task, because `cmdstanr` does not
@@ -151,7 +162,11 @@ equation); and the `necbeta` summaries. Records are named only by `anon_id`.
 - Truth: EC10 and EC50 of the generating curve under the definition of `type = "absolute"`
   in `R/ecx.R` (control to 0), found by root-finding on the true mean; NEC is the generating
   `nec` for a `nec4param` truth and undefined for an `ecxll4` truth. NSEC has no fixed truth
-  (it depends on the posterior of the control), so it is reported but not scored.
+  (it depends on the posterior of the control), so it is reported but not scored. No true
+  curve falls to half its control mean within the tested range: each declines to about 0.70 of
+  it (`bot / top`), so every true absolute EC50 is greater than the highest concentration and
+  is set to `Inf`, the value `ecx()` gives such a draw. EC50 is scored by whether `q50` is censored (an estimate within the
+  range is an error) and coverage by whether `q975` is censored.
 - Scores per replicate, estimate and rule: `log(q50 / truth)`; `covered = truth in [q025,
   q975]`; whether `q50` is censored.
 
@@ -163,21 +178,23 @@ equation); and the `necbeta` summaries. Records are named only by `anon_id`.
 - Truth: `top`, `bot` and the residual standard deviation are the posterior medians of
   `R15`'s primary `nec4param` fit (verify the identity link and Gaussian family). `nec` is
   `c1`, `(c1 + c2) / 2` or `c1 + 0.9 (c2 - c1)`. `exp(beta) = k / (c2 - c1)` with
-  `k` in {1, 3, 10}; `R15`'s own fit is near `k = 2`.
+  `k` in {1, 3, 10}; the posterior median of `R15`'s `beta` gives `k = 3.8`.
 - 2 designs x 3 positions x 3 values of `k` = 18 scenarios, 100 replicates each.
-- Fit `nec4param` with `bnec()` defaults. Where the fit fails rule `p0125`, refit it with
-  `adapt_delta = 0.99`, `iter = 16000`, `warmup = 8000`, `thin = 4` (the reanalysis refit
-  settings) and store both, with a `stage` column.
+- Fit `nec4param` as above. Where the fit fails rule `p0125`, refit it with `update()` and
+  `adapt_delta = 0.99`, `max_treedepth = 12`, `iter = 16000`, `warmup = 8000`, `thin = 4` (the
+  reanalysis refit settings, same seed) and store both, with a `stage` column.
 - Tasks: scenario x block of 25 replicates (72 tasks), 4 cores, time limit 3 h.
 
-### Arm B, the default model set
+### Arm B, the model set
 
 - Design `D1`. Truths: `T1`, the posterior medians of `R15`'s primary `nec4param`; `T2`, the
   posterior medians of `R15`'s primary `ecxll4` (both with their residual standard deviation).
-- 2 scenarios, 100 replicates each. Fit the default model set with fixed per-scenario priors.
+- 2 scenarios, 100 replicates each. Fit the `decline` set with fixed per-scenario priors.
 - Model-average under each rule, scoring as in Settings shared by both arms. Then the refit route: refit each equation
   failing `p0125` with the settings of arm A, re-apply the rules to the refitted set and store it
-  as `route = "refit"`. Run the refit route as a second array if time is short.
+  as `route = "refit"`. As in the reanalysis, each failing equation is taken out with
+  `pull_out()` and refitted with `update()`, and the set is rebuilt with
+  `c(amend(x, drop = refitted), refits)`. Run the refit route as a second array if time is short.
 - Tasks: scenario x block of 5 replicates (40 tasks), 4 cores, time limit 4 h, sized from the
   pilot.
 - Extension if time allows: a second design, the record whose `p0250` and `p0125` averages
@@ -187,7 +204,9 @@ equation); and the `necbeta` summaries. Records are named only by `anon_id`.
 
 Pilot first, as one HPC task: two replicates of one arm A scenario and one replicate of each
 arm B scenario. It must show the run time per fit and per set, a cache hit on the second
-replicate, and complete outputs. Size the arrays from it, at most 12 tasks at once. Outputs to
+replicate, and complete outputs. Size the arrays from it, at most 8 tasks at once per array.
+The arm B refit route runs as a second array, each task after the matching primary task
+(`--dependency=aftercorr`). Outputs to
 `/export/scratch/rfisher/divsens/part2/<arm>/`, fetched to `data/part2/`.
 
 Report `analysis/part2.qmd`: for each arm, scenario and rule, the median and interquartile
