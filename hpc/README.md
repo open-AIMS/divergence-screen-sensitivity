@@ -24,7 +24,8 @@ that installs it with `R CMD INSTALL --library=`.
 
 ```sh
 hpc/part1-hpc.sh submit 15                       # one record first; inspect its output
-hpc/part1-hpc.sh submit 1-14,16-51               # the rest, at most MAX_TASKS (8) at once
+hpc/part1-hpc.sh submit 1-14,16-51 --hold        # the rest, held, at most MAX_TASKS (8) at once
+ssh <host> scontrol release <job id>             # once the first output has been read
 hpc/part1-hpc.sh status <job id>
 hpc/part1-hpc.sh fetch                           # into data/part1/; conc_scale into both keys
 ```

@@ -140,7 +140,8 @@ fit), `ne_type` and `x_fit` (`log1p` or `recorded`); `avg` has `x_fit`, `seed` a
 `warmup` and `thin`, and the four estimates as `q50, q025, q975, p_cens`; `necbeta` has
 `fit_stage, adapt_delta, n_div, ndraws, n_div_flagged`, and the bracketing concentrations
 as `lo_level, hi_level` (rank among the tested concentrations, 0 for the lowest). Each
-record file also contains `meta` (stages, number of distinct fits, run time, warnings). An
+record file also contains `meta` (stages, number of distinct fits, run time, number of
+warnings; the warning texts quote unscaled concentrations, so they stay in the cluster log). An
 equation fit is identified across stages by its sampler settings and the sum of its
 `lp__` draws, and its estimates are computed once.
 

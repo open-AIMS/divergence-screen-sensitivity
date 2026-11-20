@@ -31,4 +31,4 @@ saveRDS(out[c("eq", "avg", "ladder", "necbeta", "meta")],
         file.path(base, "part1", paste0(id, ".rds")))
 cat(id, ": ", out$meta$n_fits, " equation fits in ",
     round(out$meta$seconds), " s\n", sep = "")
-if (nzchar(out$meta$notes)) cat("notes:", out$meta$notes, "\n")
+if (length(out$notes)) cat("warnings:", out$notes, sep = "\n  ")

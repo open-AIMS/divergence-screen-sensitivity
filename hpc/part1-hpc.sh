@@ -4,6 +4,7 @@
 #   hpc/part1-hpc.sh submit 1-51        # deploy, submit the array (MAX_TASKS at once)
 #   hpc/part1-hpc.sh submit 1-14,16-51 --after <job id>
 #   hpc/part1-hpc.sh submit 1-14,16-51 --hold   # queued; scontrol release <job id> on the login node
+#   hpc/part1-hpc.sh deploy             # copy R/ and hpc/ only, e.g. before held tasks start
 #   hpc/part1-hpc.sh status <job id>    # sacct summary of the tasks
 #   hpc/part1-hpc.sh fetch              # outputs into data/part1/, conc_scale into the keys
 # Needs hpc/setup-hpc.sh to have run once. See hpc/README.md.
@@ -28,6 +29,10 @@ case "$cmd" in
     remote "mkdir -p $BASE/part1/logs $BASE/part1/noise"
     job=$(remote "cd $BASE && sbatch --parsable --partition=$PARTITION --array=$tasks%$MAX_TASKS $dep --export=ALL,DIVSENS_BASE=$BASE,DIVSENS_SHA=$BAYESNEC_SHA code/hpc/run.part1")
     echo "submitted Part 1 tasks $tasks as job $job"
+    ;;
+  deploy)
+    rsync -az --delete -e "$RSYNC_SSH" --exclude local.conf ./R ./hpc ./DESCRIPTION "$HOST:$BASE/code/"
+    echo "deployed R/ and hpc/ to $BASE/code"
     ;;
   status)
     job="${1:?give the job id}"
@@ -69,5 +74,5 @@ EOF
     echo "fetched $(ls data/part1/R[0-9][0-9].rds 2>/dev/null | wc -l) record file(s) into data/part1/"
     ;;
   *)
-    sed -n '2,9p' "$0"; exit 1 ;;
+    sed -n '2,10p' "$0"; exit 1 ;;
 esac

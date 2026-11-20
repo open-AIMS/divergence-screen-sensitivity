@@ -123,7 +123,8 @@ part1_seeds <- function(id, route_i, n, offset = 0) {
 #'   file paths, `NA` where a stage does not exist.
 #' @param cores Workers for `parallel::mclapply()` over equation fits.
 #' @param n_noise Number of weight seeds for the unscreened set.
-#' @return A list of `eq`, `avg`, `ladder`, `necbeta`, `noise`, `meta` and
+#' @return A list of `eq`, `avg`, `ladder`, `necbeta`, `noise`, `meta`,
+#'   `notes` (warnings raised, which quote unscaled concentrations) and
 #'   `conc_scale`.
 #' @noRd
 part1_record <- function(id, paths, cores = 4, n_noise = 10) {
@@ -263,14 +264,16 @@ part1_record <- function(id, paths, cores = 4, n_noise = 10) {
     }))
   }))
 
+  # The warnings quote concentrations on the original scale, so they are
+  # returned for the log and must not be saved with the tables.
   notes <- unique(unlist(lapply(res, `[[`, "notes")))
   meta <- data.frame(
     anon_id = id, x_fit = scale$x_fit,
     stages = paste(names(stages), collapse = ","),
     n_fits = nrow(jobs), seconds = as.numeric(Sys.time() - t0, units = "secs"),
     bayesnec = as.character(utils::packageVersion("bayesnec")),
-    notes = paste(notes, collapse = " | "), stringsAsFactors = FALSE
+    n_notes = length(notes), stringsAsFactors = FALSE
   )
   list(eq = eq, avg = avg, ladder = ladder, necbeta = necbeta, noise = noise,
-       meta = meta, conc_scale = scale$conc_scale)
+       meta = meta, notes = notes, conc_scale = scale$conc_scale)
 }
