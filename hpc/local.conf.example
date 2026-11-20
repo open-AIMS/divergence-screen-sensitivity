@@ -1,0 +1,14 @@
+# Copy to hpc/local.conf (git-ignored) and edit.
+# HOST is the login node as ssh takes it.
+HOST=hpc-login.example
+# The image of the Hg_DGVs reanalysis on the cluster, copied once into BASE and
+# checked against SIF_SHA256 by every job.
+SIF_SOURCE=/export/scratch/<user>/hgdgvs-rerun/hgdgvs-rerun.sif
+SIF_SHA256=c2a7b74f9bec3f9bdb8150503c5dd4fd53f8c3d7e7df905d7d46945bca46ff45
+# A local checkout holding the pinned bayesnec commit.
+BAYESNEC_SRC=/mnt/c/Rworking/bayesnec-release-3.0.0
+BAYESNEC_SHA=bd160b83
+# Optional; defaults shown.
+# BASE=/export/scratch/<user>/divsens
+# PARTITION=cpuq
+# MAX_TASKS=8

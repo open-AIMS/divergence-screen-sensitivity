@@ -1,0 +1,38 @@
+#!/bin/bash
+#SBATCH --job-name=divsens-p1
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=16G
+#SBATCH --time=02:00:00
+#SBATCH --output=part1/logs/p1-%A_%a.log
+# One Part 1 task: record R<task id>. Submitted by hpc/part1-hpc.sh from
+# $DIVSENS_BASE. Writes part1/Rxx.rds, part1/noise/Rxx.rds and the record's
+# conc_scale into private/conc_scale/, which is never fetched into the
+# repository.
+set -euo pipefail
+BASE="${DIVSENS_BASE:?}"
+SHA="${DIVSENS_SHA:?}"
+cd "$BASE"
+ID=$(printf 'R%02d' "${SLURM_ARRAY_TASK_ID:?}")
+echo "=== $(date -Is) $ID on $(hostname)"
+
+# Every file this task reads is checked against the snapshot hashes first.
+lines=$(grep -E "  $ID/(primary|refit|refit2)\.rds$" private/snapshot.sha256)
+[ -n "$lines" ] || { echo "no snapshot entry for $ID" >&2; exit 1; }
+(cd fits && echo "$lines" | sha256sum -c --quiet) || { echo "snapshot hash mismatch for $ID" >&2; exit 1; }
+echo "$(echo "$lines" | wc -l) file(s) verified"
+
+module load singularity || true
+SIF="$BASE/image/divsens.sif"
+LIB="$BASE/lib-$SHA"
+[ -f "$LIB/SHA" ] || { echo "bayesnec not installed in $LIB" >&2; exit 1; }
+WORK="$BASE/tmp/p1-$ID"
+rm -rf "$WORK"; mkdir -p "$WORK" part1/noise private/conc_scale
+RENV=(--env R_LIBS="$LIB" --env R_LIBS_USER="$LIB" --env R_LIBS_SITE=
+      --env R_ENVIRON_USER=/dev/null --env R_PROFILE_USER=/dev/null
+      --env TMPDIR="$WORK" --env DIVSENS_BASE="$BASE" --env DIVSENS_CORES=4)
+singularity exec -B "$BASE":"$BASE" --pwd "$BASE" "${RENV[@]}" "$SIF" \
+  Rscript code/hpc/part1_task.R "$ID"
+rm -rf "$WORK"
+echo "=== $(date -Is) $ID done"

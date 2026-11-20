@@ -85,8 +85,28 @@ A rule under which no equation passes gives `status = "all_failed"` and no estim
 that drops nothing reuses the unscreened estimate.
 
 Normalisation: divide every concentration-scale quantity by `conc_scale`, the
-record's highest tested concentration on the recorded scale (the scale `ecx()` returns by
-default). Write `conc_scale` into the private key on the HPC only, never into `data/`.
+record's highest tested concentration on the reporting scale. Write `conc_scale` into the
+private key on the HPC and locally, never into `data/`.
+
+Reporting scale (changed by the Part 1 session on 2026-11-20): 33 of the 51 records are
+fitted on a column `log_conc = log1p(conc / offset)`, which is their recorded scale, and a
+ratio of two estimates on that scale is not a ratio of concentrations. Their estimates are
+taken on the concentration scale with `xform = function(z) offset * expm1(z)`, as the
+reanalysis reported them, the offset being recovered from `conc` in the set's
+`retained_data` (`reporting_scale()` in `R/average.R`); `conc_scale` is then the highest
+tested `conc`. The other 18 records are fitted on `conc` and use the default. The `xform` is
+passed to every estimator, in the fast route and in the equivalence check alike.
+
+Weighting (found by the Part 1 session): `loo_controls` is `NULL` on every set, and
+`expand_manec()` then calls `loo::pseudobma_weights()` with no arguments, so the Bayesian
+bootstrap is on (`BB = TRUE`, `BB_n = 1000`, `alpha = 1`) and the weights depend on the
+global RNG. All 51 primary sets store weights of class `pseudobma_bb_weights`, computed by
+leaving out each observation; no record has a group-level term. After the weights,
+`expand_manec()` draws the seed of the draw index with `sample.int(.Machine$integer.max,
+1)`. The fast route (`reweighted_index()`) does the same in the same order, so with the
+same `set.seed()` before `amend()` both give the same weights and draw index. A rule that
+drops nothing uses the weights and draw index stored on the set, so it returns what
+`ecx(x)`, `nsec(x)` and `nec(x)` return.
 
 ## Part 1, the existing fits
 
@@ -110,10 +130,23 @@ Outputs, one file per record, `data/part1/Rxx.rds`, a list of four data frames:
   `beta` within their marginal posteriors; and the share of `nec` draws between the two tested
   concentrations that bracket the posterior median of `nec`.
 
-Also `data/part1/noise.rds`: the weight-seed variation of step 1 of Estimates and the model average.
+Also `data/part1/noise.rds`: the weight-seed variation of step 1 of Estimates and the model
+average, as a list of `weights` (`anon_id, route, seed, model, wi`) and `estimates` (the
+`avg` estimate columns for each seed), for both routes.
+
+Columns added by the Part 1 session: `eq` has `fit_stage` (the stage whose file contains that
+fit), `ne_type` and `x_fit` (`log1p` or `recorded`); `avg` has `x_fit`, `seed` and
+`draw_seed` (`NA` where the stored index is used); `ladder` has `fit_stage`, `iter`,
+`warmup` and `thin`, and the four estimates as `q50, q025, q975, p_cens`; `necbeta` has
+`fit_stage, adapt_delta, n_div, ndraws, n_div_flagged`, and the bracketing concentrations
+as `lo_level, hi_level` (rank among the tested concentrations, 0 for the lowest). Each
+record file also contains `meta` (stages, number of distinct fits, run time, warnings). An
+equation fit is identified across stages by its sampler settings and the sum of its
+`lp__` draws, and its estimates are computed once.
 
 HPC: one array task per record (51), 4 cores (`parallel::mclapply` over equations), 16 GB,
-time limit 2 h, at most 12 tasks at once. Install `bayesnec` once, in a setup job, into
+time limit 2 h, at most 8 tasks at once (the coordinating session's limit, lowered from 12
+because the cluster is shared with RF's other jobs). Install `bayesnec` once, in a setup job, into
 `/export/scratch/rfisher/divsens/lib-bd160b83`; tasks load it read-only. Outputs to
 `/export/scratch/rfisher/divsens/part1/`, fetched to `data/part1/`.
 
