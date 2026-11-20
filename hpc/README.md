@@ -1,0 +1,47 @@
+# Running this compendium on the AIMS HPC
+
+The cluster runs the computing of both parts in the image of the Hg_DGVs reanalysis,
+which fixes R, cmdstan and every package except `bayesnec`. The pinned `bayesnec`
+(commit `bd160b83`, not on GitHub) is installed once into a library of its own under
+`$BASE/lib-bd160b83`, which every task loads read-only. `$BASE` is
+`/export/scratch/<user>/divsens` unless `hpc/local.conf` sets it.
+
+## Set-up
+
+```sh
+cp hpc/local.conf.example hpc/local.conf   # then edit HOST and SIF_SOURCE
+hpc/setup-hpc.sh                           # copy the image, stage bayesnec, submit the install job
+hpc/setup-hpc.sh --check                   # image digest and installed commit
+```
+
+`setup-hpc.sh` copies the image on the cluster into `$BASE/image/divsens.sif` and
+checks its SHA-256 against `SIF_SHA256`, so that a rebuild of the reanalysis image
+does not change the image used here. It sends a `git archive` of the pinned commit
+from the local `bayesnec` checkout and submits `hpc/setup.sbatch`, a 30-minute job
+that installs it with `R CMD INSTALL --library=`.
+
+## Part 1
+
+```sh
+hpc/part1-hpc.sh submit 15                       # one record first; inspect its output
+hpc/part1-hpc.sh submit 1-14,16-51 --hold        # the rest, held, at most MAX_TASKS (8) at once
+ssh <host> scontrol release <job id>             # once the first output has been read
+hpc/part1-hpc.sh status <job id>
+hpc/part1-hpc.sh fetch                           # into data/part1/; conc_scale into both keys
+```
+
+Task *n* reads record `R<n>` from the snapshot `$BASE/fits/Rxx/`, after checking every
+file it reads against `$BASE/private/snapshot.sha256`. It runs on four cores with 16 GB
+and a two-hour limit, so that it can start between the long jobs that occupy most of
+the cluster. It writes `$BASE/part1/Rxx.rds`, `$BASE/part1/noise/Rxx.rds`, and the
+record's `conc_scale` into `$BASE/private/conc_scale/`, which is never copied into
+the repository. Logs are in `$BASE/part1/logs/`.
+
+`fetch` copies the record files into `data/part1/`, combines the noise files into
+`data/part1/noise.rds`, adds `conc_scale` and `x_fit` to the local key
+`private/record_key.csv`, and replaces the cluster copy of the key with it after
+checking that the two copies were identical before.
+
+`ssh` inside a `while read` loop needs `-n`, which `remote()` in `hpc/common.sh`
+passes. `jq` is not installed on the login node, and `sacct` is found only in a login
+shell (`bash -lc`).
