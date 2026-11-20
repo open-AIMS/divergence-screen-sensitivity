@@ -220,7 +220,7 @@ equation); and the `necbeta` summaries. Records are named only by `anon_id`.
   used, rebuilt and checked against that rule's draw seed. Weights are pseudo-BMA with the
   Bayesian bootstrap, the seed of rule `j` being `5e8 + 1e5 * index + 100 * replicate + 10 *
   route + j` (route 1 primary, 2 refit), set before the weights as in Estimates and the model
-  average. The refit route reads the primary set where the refit task refitted nothing. Arm A:
+  average. Where the refit task refitted nothing, the refit route takes the primary route's averages. Arm A:
   each stored fit's estimates (`equation_estimates()` plus `ec50r`) and its verdict under each
   rule (`passes_rule()`). Outputs to `part2/<arm>/average/<scenario>/rep_NNN.rds`. Run on the
   HPC in the image (loo 2.10.1), not locally, because the bootstrap weights may differ between

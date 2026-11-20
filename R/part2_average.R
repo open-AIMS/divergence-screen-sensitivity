@@ -175,6 +175,14 @@ part2_average_b <- function(spec, rep, root, cores = 1) {
       next
     }
     s <- readRDS(sum_path)
+    # With nothing refitted the refit route is the primary set, so it takes
+    # the primary averages rather than new bootstrap weights.
+    if (route == "refit" && !length(s$refitted) &&
+          identical(routes$primary$status, "ok")) {
+      routes$refit <- routes$primary
+      routes$refit$refitted <- character()
+      next
+    }
     fit_path <- if (route == "refit" && length(s$refitted)) p$fit_refit else p$fit_primary
     x <- readRDS(fit_path)
     a <- part2_average_fit(x, part2_avg_seeds(spec, rep, route_i), cores)
