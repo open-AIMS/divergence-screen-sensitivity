@@ -12,7 +12,8 @@
 # dependency such as aftercorr:<id>. Settings are in hpc/local.conf (git-ignored):
 # HOST, the login node as ssh takes it; PART2_IMAGE_FROM, a path on the cluster
 # holding the reanalysis image, copied once; BAYESNEC_SRC, the local checkout
-# holding commit bd160b83 (default ../bayesnec-release-3.0.0).
+# holding commit bd160b83 (default ../bayesnec-release-3.0.0). PART2_SBATCH_ARGS
+# adds sbatch options to pilot and array, e.g. --nice=50.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -66,13 +67,13 @@ case "$cmd" in
     ;;
   pilot)
     t="${1:?time limit}"; dep=""; [ -n "${2:-}" ] && dep="--dependency=afterok:$2"
-    remote "cd $CODE && sbatch --parsable --job-name=p2-pilot --time=$t --output=$BASE/logs/%x-%j.log --export=ALL,PART2_TASKS=pilot.txt,PART2_OUT=pilot $dep hpc/part2-task.slurm"
+    remote "cd $CODE && sbatch --parsable --job-name=p2-pilot --time=$t --output=$BASE/logs/%x-%j.log --export=ALL,PART2_TASKS=pilot.txt,PART2_OUT=pilot $dep ${PART2_SBATCH_ARGS:-} hpc/part2-task.slurm"
     ;;
   array)
     name="${1:?armA, armB or armBrefit}"; t="${2:?time limit}"; dep=""
     [ -n "${3:-}" ] && dep="--dependency=$3"
     n=$(grep -c . "hpc/part2-tasks/$name.txt")
-    remote "cd $CODE && sbatch --parsable --job-name=p2-$name --array=1-$n%$MAX_TASKS --time=$t --output=$BASE/logs/%x-%A_%a.log --export=ALL,PART2_TASKS=$name.txt,PART2_OUT=$(out_of "$name") $dep hpc/part2-task.slurm"
+    remote "cd $CODE && sbatch --parsable --job-name=p2-$name --array=1-$n%$MAX_TASKS --time=$t --output=$BASE/logs/%x-%A_%a.log --export=ALL,PART2_TASKS=$name.txt,PART2_OUT=$(out_of "$name") $dep ${PART2_SBATCH_ARGS:-} hpc/part2-task.slurm"
     ;;
   status)
     remote "squeue -u $RUSER -o '%.16i %.14j %.2t %.10M %.10l %R' | awk 'NR==1 || \$2 ~ /^p2-/'"
