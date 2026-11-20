@@ -3,6 +3,7 @@
 #   hpc/part1-hpc.sh submit 15          # deploy the code, submit task 15 only
 #   hpc/part1-hpc.sh submit 1-51        # deploy, submit the array (MAX_TASKS at once)
 #   hpc/part1-hpc.sh submit 1-14,16-51 --after <job id>
+#   hpc/part1-hpc.sh submit 1-14,16-51 --hold   # queued; scontrol release <job id> on the login node
 #   hpc/part1-hpc.sh status <job id>    # sacct summary of the tasks
 #   hpc/part1-hpc.sh fetch              # outputs into data/part1/, conc_scale into the keys
 # Needs hpc/setup-hpc.sh to have run once. See hpc/README.md.
@@ -15,7 +16,13 @@ case "$cmd" in
   submit)
     tasks="${1:?give the task range, e.g. 15 or 1-51}"; shift
     dep=""
-    if [ "${1:-}" = --after ]; then dep="--dependency=afterok:${2:?}"; fi
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --after) dep="$dep --dependency=afterok:${2:?}"; shift 2 ;;
+        --hold) dep="$dep --hold"; shift ;;
+        *) echo "unknown option $1" >&2; exit 1 ;;
+      esac
+    done
     remote "test -f $LIB/SHA" || { echo "bayesnec is not installed in $LIB; run hpc/setup-hpc.sh" >&2; exit 1; }
     rsync -az --delete -e "$RSYNC_SSH" --exclude local.conf ./R ./hpc ./DESCRIPTION "$HOST:$BASE/code/"
     remote "mkdir -p $BASE/part1/logs $BASE/part1/noise"
@@ -62,5 +69,5 @@ EOF
     echo "fetched $(ls data/part1/R[0-9][0-9].rds 2>/dev/null | wc -l) record file(s) into data/part1/"
     ;;
   *)
-    sed -n '2,8p' "$0"; exit 1 ;;
+    sed -n '2,9p' "$0"; exit 1 ;;
 esac
