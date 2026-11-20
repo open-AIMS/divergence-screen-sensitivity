@@ -13,7 +13,9 @@
 # HOST, the login node as ssh takes it; PART2_IMAGE_FROM, a path on the cluster
 # holding the reanalysis image, copied once; BAYESNEC_SRC, the local checkout
 # holding commit bd160b83 (default ../bayesnec-release-3.0.0). PART2_SBATCH_ARGS
-# adds sbatch options to pilot and array, e.g. --nice=50.
+# adds sbatch options to pilot and array, e.g. --nice=50. PART2_ARRAY replaces the
+# array's index list, e.g. PART2_ARRAY=3,17 to resubmit two tasks; a task skips every
+# replicate whose summary already exists.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -73,7 +75,8 @@ case "$cmd" in
     name="${1:?armA, armB or armBrefit}"; t="${2:?time limit}"; dep=""
     [ -n "${3:-}" ] && dep="--dependency=$3"
     n=$(grep -c . "hpc/part2-tasks/$name.txt")
-    remote "cd $CODE && sbatch --parsable --job-name=p2-$name --array=1-$n%$MAX_TASKS --time=$t --output=$BASE/logs/%x-%A_%a.log --export=ALL,PART2_TASKS=$name.txt,PART2_OUT=$(out_of "$name") $dep ${PART2_SBATCH_ARGS:-} hpc/part2-task.slurm"
+    idx="${PART2_ARRAY:-1-$n}"
+    remote "cd $CODE && sbatch --parsable --job-name=p2-$name --array=$idx%$MAX_TASKS --time=$t --output=$BASE/logs/%x-%A_%a.log --export=ALL,PART2_TASKS=$name.txt,PART2_OUT=$(out_of "$name") $dep ${PART2_SBATCH_ARGS:-} hpc/part2-task.slurm"
     ;;
   status)
     remote "squeue -u $RUSER -o '%.16i %.14j %.2t %.10M %.10l %R' | awk 'NR==1 || \$2 ~ /^p2-/'"
