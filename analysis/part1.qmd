@@ -6,7 +6,7 @@ format:
     embed-resources: true
     toc: true
     fig-width: 8
-    fig-height: 5
+    fig-height: 6
 execute:
   echo: false
   warning: false
@@ -18,9 +18,9 @@ execute:
 library(dplyr)
 library(tidyr)
 library(ggplot2)
+options(dplyr.summarise.inform = FALSE)
 
-files <- list.files("../data/part1", "^R[0-9]{2}\\.rds$",
-                    full.names = TRUE)
+files <- list.files("../data/part1", "^R[0-9]{2}\\.rds$", full.names = TRUE)
 recs <- lapply(files, readRDS)
 eq <- bind_rows(lapply(recs, `[[`, "eq"))
 avg <- bind_rows(lapply(recs, `[[`, "avg"))
@@ -33,201 +33,418 @@ rule_levels <- c("none", "p0250", "p0125", "p0100", "zero")
 rule_labels <- c(none = "no screen", p0250 = "0.25%", p0125 = "0.125%",
                  p0100 = "0.1%", zero = "zero")
 est_labels <- c(ne = "N(S)EC", nsec = "NSEC", ec10 = "EC10", ec50 = "EC50")
-route_labels <- c(primary = "primary fits", refit = "after refitting")
+route_labels <- c(primary = "default fits", refit = "after refitting")
+blue <- "#2a78d6"
+orange <- "#eb6834"
+grey <- "#a3a29d"
 theme_set(theme_minimal(base_size = 11) +
             theme(panel.grid.minor = element_blank(),
-                  strip.text = element_text(face = "bold")))
+                  strip.text = element_text(face = "bold"),
+                  legend.position = "bottom"))
+
 fmt <- function(x, d = 2) formatC(x, format = "f", digits = d)
-pct <- function(x, d = 1) paste0(formatC(100 * x, format = "f", digits = d), "%")
+pc <- function(x, d = 1) paste0(formatC(100 * x, format = "f", digits = d), "%")
+# A change in a median, as a percentage of the median it is compared with.
+chg <- function(lr, d = 1) pc(exp(lr) - 1, d)
+achg <- function(lr, d = 1) pc(exp(abs(lr)) - 1, d)
+# The log ratio of largest magnitude, kept with its sign, and its record.
+extreme <- function(lr) if (length(lr)) lr[which.max(abs(lr))] else NA_real_
+extreme_id <- function(lr, id) {
+  if (length(lr)) id[which.max(abs(lr))] else NA_character_
+}
 ```
 
 ```{r}
 #| label: compare
 long <- avg |>
   select(anon_id, route, rule, status, n_pass, weight_removed, models_dropped,
+         ne_nsec_share,
          matches("^(ne|nsec|ec10|ec50)_(q50|q025|q975|p_cens)$")) |>
-  pivot_longer(matches("^(ne|nsec|ec10|ec50)_"),
+  pivot_longer(matches("^(ne|nsec|ec10|ec50)_(q50|q025|q975|p_cens)$"),
                names_to = c("estimate", ".value"),
                names_pattern = "^(ne|nsec|ec10|ec50)_(.*)$")
 base <- long |>
   filter(rule == "p0125") |>
-  select(anon_id, route, estimate, b_status = status, b_q50 = q50,
-         b_q025 = q025, b_q975 = q975, b_p_cens = p_cens,
-         b_removed = weight_removed, b_dropped = models_dropped)
+  select(anon_id, route, estimate, b_q50 = q50, b_q025 = q025, b_q975 = q975,
+         b_p_cens = p_cens, b_removed = weight_removed,
+         b_dropped = models_dropped)
+
+# Seed noise: range of log(median) of the unscreened set over ten seeds.
+noise_est <- noise$estimates |>
+  pivot_longer(matches("^(ne|nsec|ec10|ec50)_(q50|p_cens)$"),
+               names_to = c("estimate", ".value"),
+               names_pattern = "^(ne|nsec|ec10|ec50)_(.*)$") |>
+  group_by(anon_id, route, estimate) |>
+  summarise(noise_range = diff(range(log(q50))),
+            noise_cens = any(p_cens >= 0.5))
+
 cmp <- long |>
   filter(rule != "p0125") |>
   left_join(base, by = c("anon_id", "route", "estimate")) |>
+  left_join(noise_est, by = c("anon_id", "route", "estimate")) |>
   mutate(
     rule = factor(rule, rule_levels),
     differs = models_dropped != b_dropped,
     weight_diff = abs(weight_removed - b_removed),
-    usable = status != "all_failed" & b_status != "all_failed" &
-      is.finite(q50) & is.finite(b_q50) & q50 > 0 & b_q50 > 0,
-    log_ratio = ifelse(usable, log(q50 / b_q50), NA_real_),
-    width_ratio = ifelse(usable, (q975 - q025) / (b_q975 - b_q025), NA_real_),
-    # A median at a censoring bound is the bound, not a quantile.
-    censored_median = p_cens >= 0.5 | b_p_cens >= 0.5
+    # A median at a bound of the prediction range has no ratio.
+    censored = p_cens >= 0.5 | b_p_cens >= 0.5,
+    lr = log(q50 / b_q50),
+    width_ratio = (q975 - q025) / (b_q975 - b_q025),
+    beyond = abs(lr) > noise_range
   )
+chg3 <- cmp |> filter(differs, estimate %in% c("ne", "ec10", "ec50"))
+chg_ok <- chg3 |> filter(!censored)
+n_rec <- n_distinct(avg$anon_id)
+```
+
+## Background
+
+A divergent transition is an iteration in which Stan's sampler departed from the path it was simulating, which may mean that part of the posterior was not explored. `bayesnec::check_sampling()` fails an equation with too many divergent transitions, and `screen_models()` then drops it and recomputes the model weights over the equations that remain. The divergence criterion was changed in open-AIMS/bayesnec#597 from a count of more than 10 to a proportion of the retained draws, 0.125%, which is 10 of the 8,000 draws `bnec()` keeps by default. No published analysis relates the number of divergences to the bias they cause, so the value of 0.125% was not chosen from evidence about the estimates.
+
+We measured how much the model-averaged N(S)EC, EC10 and EC50 of `r n_rec` concentration-response records from a recent reanalysis change when the divergence rule changes. The true values for these records are unknown, so the results describe sensitivity (how much an estimate changes with the rule) and not bias (how far it is from the truth).
+
+## Records, rules and estimates
+
+The `r n_rec` records (anonymised as R01 to R51) were fitted with `bnec()` to sets of 12 to 23 equations, and each was read at two stages of the reanalysis. The default fits were sampled at the `bnec()` defaults (`adapt_delta = 0.8`, 8,000 retained draws). In the refitted set, each equation that had failed the reanalysis' sampling screen was refitted with `adapt_delta = 0.99`, 16,000 iterations per chain and a thinning of four (again 8,000 draws). An equation close to passing after that refit was refitted once more, either at `adapt_delta = 0.9999` or with a longer chain. A refitted set contains each equation as fitted at the last stage at which it was refitted, and `r sum(grepl("refit2", meta$stages))` records reached the second refit.
+
+Five rules were applied to the diagnostics stored with each fit (@tbl-rule-def). All five rules also fail an equation whose largest Rhat exceeds 1.01 or whose smallest effective sample size (ESS) is below 400, as `check_sampling()` does by default, so the rule with no divergence screen still drops equations that fail on those criteria. Because the rules were applied after fitting, one set of fits serves all five.
+
+| Rule | An equation fails when its divergent draws exceed |
+|---|---|
+| no screen | never |
+| 0.25% | 20 of 8,000 |
+| 0.125% (the current default) | 10 of 8,000 |
+| 0.1% | 8 of 8,000 |
+| zero | 0 |
+
+: The divergence rules compared. {#tbl-rule-def}
+
+For each record, stage and rule, the model average was recomputed over the equations that pass. The weights are pseudo-BMA weights with a Bayesian bootstrap, the method `amend()` uses for these sets, and the average mixes each equation's posterior draws in proportion to its weight. We computed each equation's draws of the N(S)EC, NSEC, EC10 and EC50 once and mixed them for each rule, a route that reproduced `amend()` followed by `ecx()`, `nsec()` and `nec()` exactly in six comparisons on three records (`notes/equivalence.md`). The N(S)EC is what `nec()` returns for a model set: the `nec` parameter of the threshold equations mixed with the NSEC of the other equations, in proportion to their weights. We call the equations whose no-effect estimate is the NSEC (the smooth equations, and threshold equations with a hormesis term such as `nechorme`) NSEC-type equations. The NSEC of every equation and average is kept in `data/part1/` and is not summarised here. A rule that drops no equation uses the weights and draws stored on the fitted set. The EC10 and EC50 are absolute (measured from the control towards zero), at package defaults.
+
+Concentrations are divided by each record's highest tested concentration, so an estimate of 1 equals the highest tested concentration. The `r sum(meta$x_fit == "log1p")` records fitted on a log-transformed concentration (`log1p(conc / offset)`) were converted back to concentrations before any comparison, because a ratio of two estimates on the log scale is not a ratio of concentrations.
+
+Each rule was compared with the 0.125% rule by the ratio of its median to the median under 0.125%, expressed as a percentage change, and by the ratio of the widths of their 95% credible intervals. A comparison was made only where the rule drops a different set of equations from the 0.125% rule. A median at a bound of the prediction range (more than half the draws beyond the highest tested concentration, most often for an EC50) has no ratio, and such comparisons are counted but excluded from the summaries.
+
+The Bayesian bootstrap makes the weights, and so the average, vary with the random seed. To set a noise floor, the unscreened set of each record (all its equations, before any rule is applied) was reweighted under ten seeds, and the range of the log median over those ten was taken for each record, stage and estimate. A change larger than that range is described as beyond the seed noise. The floor was measured on the unscreened set and is therefore approximate for a screened set, whose weights may vary more or less than those of the full set.
+
+```{r}
+#| label: noise-summary
+nz <- noise_est |> filter(!noise_cens, estimate %in% c("ne", "ec10", "ec50"))
+nz_med <- tapply(nz$noise_range, nz$estimate, median)
+nz_q90 <- tapply(nz$noise_range, nz$estimate, quantile, 0.9)
+nz_max <- tapply(nz$noise_range, nz$estimate, max)
+```
+
+Across records, the median range over the ten seeds was `r achg(nz_med["ne"])` for the N(S)EC, `r achg(nz_med["ec10"])` for the EC10 and `r achg(nz_med["ec50"])` for the EC50. It exceeded `r achg(nz_q90["ne"], 0)` for the N(S)EC and `r achg(nz_q90["ec10"], 0)` for the EC10 in one record and stage in ten, and its largest value was `r achg(nz_max["ec10"], 0)` (EC10). A change of a few per cent between rules may therefore be within the variation that the choice of seed produces.
+
+## Weight removed by each rule
+
+```{r}
+#| label: weight-summary
+wr <- avg |>
+  group_by(route, rule) |>
+  summarise(med = median(weight_removed), max = max(weight_removed),
+            gt_half = sum(weight_removed > 0.5),
+            single = sum(status == "single"),
+            all_failed = sum(status == "all_failed"),
+            n_pass = median(n_pass)) |>
+  ungroup()
+w <- function(ro, r, col) wr[[col]][wr$route == ro & wr$rule == r]
+```
+
+The weight removed by a rule is the sum of the unscreened model weights of the equations it drops. For the default fits, the 0.125% rule removed a median of `r fmt(w("primary", "p0125", "med"))` of the weight, and more than half in `r w("primary", "p0125", "gt_half")` of the `r n_rec` records (@tbl-weight). The rule with no divergence screen removed a median of `r fmt(w("primary", "none", "med"))` through the Rhat and ESS criteria, about a quarter of the median removed by the 0.125% rule. After refitting, the 0.125% rule removed a median of `r fmt(w("refit", "p0125", "med"))`, and more than half in `r w("refit", "p0125", "gt_half")` records. At least one equation passed in each record under each rule, although the strictest rules (e.g. the zero rule on the default fits) passed a single equation in up to `r max(wr$single)` records, whose average is then that equation's own estimate.
+
+```{r}
+#| label: tbl-weight
+#| tbl-cap: "Model weight removed by each rule across the 51 records. The weight removed is the sum of the unscreened weights of the equations dropped. At least one equation passed in each record under each rule."
+wr |>
+  mutate(route = factor(route_labels[route], route_labels),
+         rule = factor(rule_labels[rule], rule_labels)) |>
+  arrange(route, rule) |>
+  transmute(Stage = route, Rule = rule,
+            `Median equations passing` = n_pass,
+            `Median weight removed` = fmt(med),
+            `Largest weight removed` = fmt(max),
+            `Records with more than half removed` = gt_half,
+            `Records with one equation passing` = single) |>
+  knitr::kable(align = "llrrrrr")
 ```
 
 ```{r}
-#| label: noise
-# Spread of the unscreened average over ten weight seeds, per record and route.
-noise_sd <- noise$estimates |>
-  select(anon_id, route, seed, ne_q50, ec10_q50, ec50_q50, nsec_q50) |>
-  pivot_longer(ends_with("_q50"), names_to = "estimate", values_to = "q50") |>
-  mutate(estimate = sub("_q50$", "", estimate)) |>
-  filter(is.finite(q50), q50 > 0) |>
-  group_by(anon_id, route, estimate) |>
-  summarise(sd_log = sd(log(q50)), range_log = diff(range(log(q50))),
-            .groups = "drop")
-noise_w <- noise$weights |>
-  group_by(anon_id, route, model) |>
-  summarise(sd_w = sd(wi), range_w = diff(range(wi)), .groups = "drop")
-```
-
-```{r}
-#| label: tbl-rules
-#| tbl-cap: "Equations and model weight removed by each rule, against the 0.125% rule. A record counts as changed where the rule drops a different set of equations. The weight is that of the unscreened set on which the two rules disagree."
-cmp |>
+#| label: differ-summary
+dd <- cmp |>
   filter(estimate == "ne") |>
   group_by(route, rule) |>
-  summarise(
-    records = n(),
-    changed = sum(differs),
-    `median weight (changed)` = fmt(median(weight_diff[differs]), 3),
-    `max weight` = fmt(max(weight_diff), 3),
-    `all failed` = sum(status == "all_failed"),
-    `one equation` = sum(status == "single"),
-    .groups = "drop"
-  ) |>
-  mutate(route = route_labels[route], rule = rule_labels[as.character(rule)]) |>
-  knitr::kable()
+  summarise(changed = sum(differs), wmed = median(weight_diff[differs]),
+            wmax = max(weight_diff))
+d <- function(ro, r, col) dd[[col]][dd$route == ro & dd$rule == r]
 ```
+
+Among the default fits, the 0.25% rule dropped a different set of equations from the 0.125% rule in `r d("primary", "p0250", "changed")` records, and the median weight on which these rules disagreed in those records was `r fmt(d("primary", "p0250", "wmed"), 3)` (largest `r fmt(d("primary", "p0250", "wmax"))`). The 0.1% rule differed from 0.125% in `r d("primary", "p0100", "changed")` record of the default fits and in `r d("refit", "p0100", "changed")` records after refitting. An equation fails one of these two rules and passes the other only with 9 or 10 divergent draws, and few equations had exactly 9 or 10. The rule with no divergence screen and the zero rule differed from 0.125% in `r d("primary", "none", "changed")` and `r d("primary", "zero", "changed")` records of the default fits, with a median disagreement of `r fmt(d("primary", "none", "wmed"))` and `r fmt(d("primary", "zero", "wmed"))` of the weight respectively.
+
+## Change in the model-averaged estimates
+
+```{r}
+#| label: change-summary
+cs <- chg3 |>
+  group_by(route, rule, estimate) |>
+  summarise(n = n(), n_cens = sum(censored),
+            med = median(abs(lr[!censored])),
+            ext = extreme(lr[!censored]),
+            ext_id = extreme_id(lr[!censored], anon_id[!censored]),
+            gt10 = sum(abs(lr[!censored]) > log(1.1)),
+            beyond = sum(beyond[!censored], na.rm = TRUE),
+            wr_med = median(width_ratio[!censored])) |>
+  ungroup()
+s <- function(ro, r, e, col) {
+  cs[[col]][cs$route == ro & cs$rule == r & cs$estimate == e]
+}
+n_ok <- function(ro, r, e) s(ro, r, e, "n") - s(ro, r, e, "n_cens")
+```
+
+For the 0.25% rule against the 0.125% rule on the default fits, the median absolute change in the model-averaged N(S)EC was `r achg(s("primary", "p0250", "ne", "med"))`, over the `r n_ok("primary", "p0250", "ne")` records in which the 0.25% and 0.125% rules differed and the median was not at a bound (@tbl-change). The change exceeded 10% in `r s("primary", "p0250", "ne", "gt10")` of those records and exceeded the seed noise in `r s("primary", "p0250", "ne", "beyond")`. The corresponding median changes were `r achg(s("primary", "p0250", "ec10", "med"))` for the EC10 and `r achg(s("primary", "p0250", "ec50", "med"))` for the EC50, and the 95% intervals were of similar width (median width ratio `r fmt(s("primary", "p0250", "ne", "wr_med"))` for the N(S)EC). After refitting, the 0.25% and 0.125% rules differed in `r d("refit", "p0250", "changed")` records, with a median change in the N(S)EC of `r achg(s("refit", "p0250", "ne", "med"))` and a largest change of `r chg(s("refit", "p0250", "ne", "ext"), 0)` (`r s("refit", "p0250", "ne", "ext_id")`, the motivating record).
+
+Without a divergence screen, the N(S)EC of the default fits changed by more than 10% in `r s("primary", "none", "ne", "gt10")` of `r n_ok("primary", "none", "ne")` records and beyond the seed noise in `r s("primary", "none", "ne", "beyond")`, with a median change of `r achg(s("primary", "none", "ne", "med"))`. The zero rule changed it by more than 10% in `r s("primary", "zero", "ne", "gt10")` of `r n_ok("primary", "zero", "ne")` records, so the rules furthest from the default changed the estimates in more records and by more than the 0.25% rule did (@fig-ratio). The EC50 was the least sensitive of the three estimates: no rule changed it by more than 10% in more than `r max(cs$gt10[cs$estimate == "ec50"])` records, although `r sum(chg3$censored[chg3$estimate == "ec50"])` of the `r sum(chg3$estimate == "ec50")` EC50 comparisons had a median at a bound under one rule or both and could not be compared.
+
+```{r}
+#| label: tbl-change
+#| tbl-cap: "Change in the model-averaged median against the 0.125% rule, over the records in which the rule drops a different set of equations. Comparisons with a median at a bound are excluded from the columns after the second. Seed noise is the range of that record's median over ten weight seeds."
+cs |>
+  filter(rule != "p0100" | route == "refit") |>
+  mutate(route = factor(route_labels[route], route_labels),
+         rule = factor(rule_labels[as.character(rule)], rule_labels),
+         estimate = factor(est_labels[estimate], est_labels)) |>
+  arrange(route, rule, estimate) |>
+  transmute(Stage = route, Rule = rule, Estimate = estimate,
+            `Records differing` = n, `Median at a bound` = n_cens,
+            `Median absolute change` = achg(med),
+            `Largest change` = chg(ext, 0),
+            `Over 10%` = gt10, `Beyond seed noise` = beyond,
+            `Median width ratio` = fmt(wr_med)) |>
+  knitr::kable(align = "lllrrrrrrr")
+```
+
+```{r}
+#| label: p0100
+one <- chg_ok |> filter(route == "primary", rule == "p0100", estimate == "ec10")
+```
+
+The 0.1% rule is omitted from @tbl-change for the default fits because it differed from 0.125% in one record (`r one$anon_id`), where it changed the EC10 by `r chg(one$lr, 0)` and kept `r one$n_pass` equations.
 
 ```{r}
 #| label: fig-ratio
-#| fig-cap: "Change in the model-averaged median under each rule relative to the 0.125% rule, for the records on which the two rules drop different equations. Each point is a record. Grey bands mark ±5%."
-#| fig-height: 6
-cmp |>
-  filter(differs, usable, estimate %in% c("ne", "ec10", "ec50")) |>
+#| fig-cap: "Ratio of each model-averaged median to its value under the 0.125% rule, for the records in which the rule drops a different set of equations and no median is at a bound. Each point is a record. Blue points are beyond the range of that record's median over ten weight seeds, and grey points are within it."
+#| fig-height: 7
+set.seed(20261121)
+breaks <- c(0.1, 0.25, 0.5, 0.8, 1, 1.25, 2)
+chg_ok |>
   mutate(estimate = factor(est_labels[estimate], est_labels),
-         route = route_labels[route],
-         rule = factor(rule_labels[as.character(rule)], rule_labels)) |>
-  ggplot(aes(rule, log_ratio)) +
-  annotate("rect", xmin = -Inf, xmax = Inf, ymin = log(0.95), ymax = log(1.05),
-           fill = "grey90") +
-  geom_hline(yintercept = 0, colour = "grey50") +
-  geom_jitter(aes(shape = censored_median), width = 0.15, height = 0,
-              size = 2, colour = "#2a78d6") +
-  scale_shape_manual(values = c(`FALSE` = 16, `TRUE` = 1),
-                     labels = c("median a quantile", "median at a bound"),
-                     name = NULL) +
+         route = factor(route_labels[route], route_labels),
+         rule = factor(rule_labels[as.character(rule)], rule_labels),
+         noise = ifelse(beyond, "beyond seed noise", "within seed noise")) |>
+  ggplot(aes(rule, exp(lr), colour = noise)) +
+  geom_hline(yintercept = 1, colour = "grey50") +
+  geom_jitter(width = 0.15, height = 0, size = 1.8, alpha = 0.85) +
+  scale_colour_manual(values = c(`beyond seed noise` = blue,
+                                 `within seed noise` = grey), name = NULL) +
+  scale_y_log10(breaks = breaks, labels = breaks) +
   facet_grid(estimate ~ route) +
-  labs(x = "rule", y = "log(median / median under 0.125%)") +
-  theme(legend.position = "bottom")
+  labs(x = "rule", y = "median relative to the 0.125% rule")
 ```
 
 ```{r}
-#| label: tbl-ratio
-#| tbl-cap: "Change in the model-averaged median and in the width of the 95% interval, against the 0.125% rule, over the records on which the rules drop different equations."
-cmp |>
-  filter(differs, usable, estimate %in% c("ne", "ec10", "ec50")) |>
-  group_by(route, rule, estimate) |>
-  summarise(
-    records = n(),
-    `median |log ratio|` = fmt(median(abs(log_ratio)), 3),
-    `max |log ratio|` = fmt(max(abs(log_ratio)), 3),
-    `> 5%` = sum(abs(log_ratio) > log(1.05)),
-    `median width ratio` = fmt(median(width_ratio), 2),
-    `width ratio range` = paste(fmt(min(width_ratio)), "to",
-                                fmt(max(width_ratio))),
-    .groups = "drop"
-  ) |>
-  mutate(route = route_labels[route], rule = rule_labels[as.character(rule)],
-         estimate = est_labels[estimate]) |>
-  knitr::kable()
+#| label: direction
+dir <- chg_ok |>
+  filter(estimate == "ne") |>
+  group_by(route, rule) |>
+  summarise(up = sum(lr > 0), down = sum(lr < 0))
+u <- function(ro, r, col) dir[[col]][dir$route == ro & dir$rule == r]
+share <- avg |> group_by(route, rule) |> summarise(share = median(ne_nsec_share))
+sh <- function(ro, r) share$share[share$route == ro & share$rule == r]
 ```
+
+Where a laxer rule kept equations that the 0.125% rule dropped, the N(S)EC was higher under the laxer rule in `r u("primary", "none", "up")` of `r u("primary", "none", "up") + u("primary", "none", "down")` default-fit records without a divergence screen, and in `r u("primary", "p0250", "up")` of `r u("primary", "p0250", "up") + u("primary", "p0250", "down")` under 0.25%. Conversely, the zero rule gave a lower N(S)EC than 0.125% in `r u("primary", "zero", "down")` of `r u("primary", "zero", "up") + u("primary", "zero", "down")` records, so the direction of the change was consistent. This appears to be because screening tends to remove threshold equations, whose `nec` parameter is higher than the NSEC of the smooth equations that remain: the median share of the mixed N(S)EC draws that came from NSEC-type equations was `r fmt(sh("primary", "none"))` without a divergence screen, `r fmt(sh("primary", "p0125"))` under 0.125% and `r fmt(sh("primary", "zero"))` under the zero rule.
+
+## Change against the weight removed
+
+```{r}
+#| label: weight-cor
+wc <- chg_ok |> filter(rule != "p0100")
+rho <- cor(abs(wc$lr), wc$weight_diff, method = "spearman")
+big <- chg_ok |> arrange(desc(abs(lr))) |> slice(1)
+```
+
+We compared the size of each change with the unscreened weight on which the rule and the 0.125% rule disagreed (@fig-weight). The size of the change was only loosely related to that weight (Spearman correlation `r fmt(rho)`, over the records, stages and estimates in the figure). Large changes occurred where few equations remained after screening, so that dropping an equation of small weight changed the relative weights of those kept (e.g. a set reduced to two or three equations). For example, the largest change was for `r big$anon_id`, where the `r rule_labels[as.character(big$rule)]` rule kept `r big$n_pass` equations and reduced the `r est_labels[big$estimate]` to `r pc(exp(big$lr), 0)` of its value under 0.125%, although the zero and 0.125% rules disagreed on only `r fmt(big$weight_diff)` of the weight.
 
 ```{r}
 #| label: fig-weight
-#| fig-cap: "Change in the model-averaged median against the model weight on which the rule and the 0.125% rule disagree. Each point is a record and rule."
-#| fig-height: 6
-cmp |>
-  filter(differs, usable, estimate %in% c("ne", "ec10", "ec50")) |>
+#| fig-cap: "Ratio of each model-averaged median to its value under the 0.125% rule, against the unscreened model weight on which the rule and the 0.125% rule disagree. Each point is a record and stage. The 0.1% rule is omitted."
+#| fig-height: 7
+chg_ok |>
+  filter(rule != "p0100") |>
   mutate(estimate = factor(est_labels[estimate], est_labels),
-         route = route_labels[route]) |>
-  ggplot(aes(weight_diff, log_ratio)) +
-  geom_hline(yintercept = 0, colour = "grey50") +
-  geom_point(size = 2, colour = "#2a78d6", alpha = 0.8) +
-  facet_grid(estimate ~ route) +
-  labs(x = "unscreened weight on which the rules disagree",
-       y = "log(median / median under 0.125%)")
+         route = factor(route_labels[route], route_labels),
+         rule = factor(rule_labels[as.character(rule)], rule_labels)) |>
+  ggplot(aes(weight_diff, exp(lr), colour = route)) +
+  geom_hline(yintercept = 1, colour = "grey50") +
+  geom_point(size = 1.8, alpha = 0.85) +
+  scale_colour_manual(values = unname(c(blue, orange)), name = NULL) +
+  scale_y_log10(breaks = breaks, labels = breaks) +
+  scale_x_continuous(breaks = c(0, 0.5, 1), labels = c("0", "0.5", "1")) +
+  facet_grid(estimate ~ rule) +
+  theme(panel.spacing.x = unit(1.5, "lines")) +
+  labs(x = "weight on which the rule and the 0.125% rule disagree",
+       y = "median relative to the 0.125% rule")
 ```
+
+## The motivating record
+
+```{r}
+#| label: r15
+r15 <- avg |> filter(anon_id == "R15", route == "refit")
+r15e <- eq |> filter(anon_id == "R15", route == "refit", model == "nec4param")
+r15v <- function(r, col) r15[[col]][r15$rule == r]
+```
+
+The record that raised the question is R15, a 48 h algal growth-rate test with five concentrations, a control and three replicates. In its refitted set, the unscreened weight of `nec4param` was `r fmt(r15e$wi_full)`, and after refitting at `adapt_delta = 0.9999` it had `r r15e$n_div` divergent draws of `r format(r15e$ndraws, big.mark = ",")` (`r pc(r15e$div_ratio, 3)`), so it passed the 0.25% rule and failed the 0.125% rule. Under 0.25% the N(S)EC was `r fmt(r15v("p0250", "ne_q50"), 3)` (95% credible interval `r fmt(r15v("p0250", "ne_q025"), 3)` to `r fmt(r15v("p0250", "ne_q975"), 3)`), with `r pc(r15v("p0250", "ne_nsec_share"), 0)` of its draws from NSEC-type equations. Under 0.125% it was `r fmt(r15v("p0125", "ne_q50"), 3)` (`r fmt(r15v("p0125", "ne_q025"), 3)` to `r fmt(r15v("p0125", "ne_q975"), 3)`), with `r pc(r15v("p0125", "ne_nsec_share"), 0)` from NSEC-type equations. The EC10 changed less, from `r fmt(r15v("p0250", "ec10_q50"), 3)` to `r fmt(r15v("p0125", "ec10_q50"), 3)`, and the EC50 median was at the top of the tested range under both rules. In this record the rule therefore decided whether the N(S)EC was mainly a NEC or mainly an NSEC.
+
+## Refitted equations
 
 ```{r}
 #| label: ladder
 steps <- ladder |>
   mutate(stage = factor(stage, c("primary", "refit", "refit2"))) |>
   arrange(anon_id, model, stage) |>
+  distinct(anon_id, model, fit_stage, .keep_all = TRUE) |>
   group_by(anon_id, model) |>
-  mutate(prev_fit = lag(fit_stage)) |>
-  filter(!is.na(prev_fit), fit_stage != prev_fit) |>
-  ungroup()
-prev <- ladder |>
-  select(anon_id, model, fit_stage, p_div = div_ratio,
-         matches("^(ne|ec10|ec50)_(q50|q025|q975)$")) |>
-  distinct()
-names(prev) <- sub("^(ne|ec10|ec50)_", "p_\\1_", names(prev))
-steps <- steps |>
-  left_join(prev, by = c("anon_id", "model", "prev_fit" = "fit_stage")) |>
-  mutate(d_div = div_ratio - p_div)
-step_long <- steps |>
-  select(anon_id, model, stage, d_div, div_ratio, p_div,
-         matches("^(p_)?(ne|ec10|ec50)_q50$")) |>
-  pivot_longer(matches("^(ne|ec10|ec50)_q50$"), names_to = "estimate",
+  mutate(p_div = lag(div_ratio), p_ndiv = lag(n_div),
+         p_rhat = lag(max_rhat), p_ess = lag(min_ess),
+         across(matches("^(ne|ec10|ec50)_(q50|p_cens)$"), lag,
+                .names = "p_{.col}")) |>
+  ungroup() |>
+  filter(!is.na(p_ndiv)) |>
+  mutate(clean = p_rhat <= 1.01 & p_ess >= 400 & max_rhat <= 1.01 &
+           min_ess >= 400)
+st <- steps |>
+  pivot_longer(c(ne_q50, ec10_q50, ec50_q50), names_to = "estimate",
                values_to = "q50") |>
-  mutate(estimate = sub("_q50$", "", estimate),
-         p_q50 = case_when(estimate == "ne" ~ p_ne_q50,
-                           estimate == "ec10" ~ p_ec10_q50,
-                           TRUE ~ p_ec50_q50),
-         log_ratio = ifelse(is.finite(q50) & is.finite(p_q50) & q50 > 0 &
-                              p_q50 > 0, log(q50 / p_q50), NA_real_))
+  mutate(
+    estimate = sub("_q50$", "", estimate),
+    p_q50 = case_when(estimate == "ne" ~ p_ne_q50,
+                      estimate == "ec10" ~ p_ec10_q50, TRUE ~ p_ec50_q50),
+    cens = case_when(
+      estimate == "ne" ~ ne_p_cens >= 0.5 | p_ne_p_cens >= 0.5,
+      estimate == "ec10" ~ ec10_p_cens >= 0.5 | p_ec10_p_cens >= 0.5,
+      TRUE ~ ec50_p_cens >= 0.5 | p_ec50_p_cens >= 0.5
+    ),
+    lr = log(q50 / p_q50),
+    outcome = case_when(p_ndiv > 0 & n_div == 0 ~ "divergences removed",
+                        n_div < p_ndiv ~ "divergences reduced",
+                        TRUE ~ "divergences not reduced")
+  ) |>
+  filter(!cens)
+lad_sum <- st |>
+  filter(clean) |>
+  group_by(outcome, estimate) |>
+  summarise(n = n(), med = median(abs(lr)), q90 = quantile(abs(lr), 0.9),
+            ext = extreme(lr), gt10 = sum(abs(lr) > log(1.1))) |>
+  ungroup()
+l <- function(o, e, col) {
+  lad_sum[[col]][lad_sum$outcome == o & lad_sum$estimate == e]
+}
+clean_rm <- st |>
+  filter(clean, outcome == "divergences removed", estimate == "ne")
+rho_l <- cor(abs(st$lr[st$clean]), abs(st$div_ratio - st$p_div)[st$clean],
+             method = "spearman")
+ex <- steps |> filter(anon_id == "R43", model == "ecxsigm")
+```
+
+The refits allow a direct check on single equations, because each refit samples the model and data of the fit before it again, with a smaller step size. In total `r nrow(steps)` refits of `r n_distinct(paste(steps$anon_id, steps$model))` equations in `r n_distinct(steps$anon_id)` records were compared with the fit before them. Many of the refitted equations had also failed on Rhat or ESS, and a refit that cures a poorly mixed chain can change an estimate for that reason (e.g. `ecxsigm` in R43, whose largest Rhat fell from `r fmt(ex$p_rhat)` to `r fmt(ex$max_rhat)` and whose EC10 changed by `r chg(log(ex$ec10_q50 / ex$p_ec10_q50), 0)`). The comparison was therefore restricted to the `r sum(steps$clean)` refits in which both fits passed Rhat and ESS, so that the share of divergent draws was the main difference between them.
+
+Where the divergences disappeared on refitting (`r l("divergences removed", "ne", "n")` equations, which had between `r pc(min(clean_rm$p_div), 2)` and `r pc(max(clean_rm$p_div), 1)` of their draws divergent before), the median absolute change in the equation's N(S)EC was `r achg(l("divergences removed", "ne", "med"))`, and the change exceeded 10% in `r l("divergences removed", "ne", "gt10")` of them (@tbl-ladder). This is similar to the change in refits whose divergences were not reduced (median `r achg(l("divergences not reduced", "ne", "med"))`, more than 10% in `r l("divergences not reduced", "ne", "gt10")` of `r l("divergences not reduced", "ne", "n")`), which indicates how much two runs of one equation differ when divergences are not the cause. The size of the change was also unrelated to the change in the share of divergent draws (@fig-ladder; Spearman correlation `r fmt(rho_l)` over the refits passing Rhat and ESS). For these equations and these estimates, the divergences therefore appear to have done little harm beyond the variation between runs. The comparison excludes equations that also failed Rhat or ESS, in which divergences and poor mixing cannot be separated.
+
+```{r}
+#| label: tbl-ladder
+#| tbl-cap: "Change in a single equation's median between a fit and its refit, for refits in which both fits pass Rhat and ESS, by what happened to the divergent draws. Medians at a bound are excluded."
+lad_sum |>
+  mutate(estimate = factor(est_labels[estimate], est_labels),
+         outcome = factor(outcome, c("divergences removed",
+                                     "divergences reduced",
+                                     "divergences not reduced"))) |>
+  arrange(outcome, estimate) |>
+  transmute(`Divergent draws` = outcome, Estimate = estimate, Refits = n,
+            `Median absolute change` = achg(med),
+            `90th percentile` = achg(q90),
+            `Largest change` = chg(ext), `Over 10%` = gt10) |>
+  knitr::kable(align = "llrrrrr")
 ```
 
 ```{r}
 #| label: fig-ladder
-#| fig-cap: "Change in each equation's median when it was refitted, against the change in its share of divergent draws. Each point is one refit of one equation."
-#| fig-height: 6
-step_long |>
-  filter(!is.na(log_ratio)) |>
+#| fig-cap: "Change in a single equation's median on refitting, against the change in its share of divergent draws. Each point is one refit. Blue points are refits in which both fits pass Rhat and ESS, and grey points are refits in which either fit fails."
+#| fig-height: 7
+st |>
   mutate(estimate = factor(est_labels[estimate], est_labels),
-         threshold = ifelse(grepl("^nec", model), "threshold equation",
-                            "smooth equation")) |>
-  ggplot(aes(d_div, log_ratio, shape = threshold)) +
-  geom_hline(yintercept = 0, colour = "grey50") +
-  geom_vline(xintercept = 0, colour = "grey50") +
-  geom_point(size = 2, colour = "#2a78d6", alpha = 0.8) +
-  scale_shape_manual(values = c(16, 1), name = NULL) +
+         pass = ifelse(clean, "both fits pass Rhat and ESS",
+                       "either fit fails Rhat or ESS")) |>
+  ggplot(aes(100 * (div_ratio - p_div), exp(lr), colour = pass)) +
+  geom_hline(yintercept = 1, colour = "grey50") +
+  geom_point(size = 1.6, alpha = 0.8) +
+  scale_colour_manual(values = c(`both fits pass Rhat and ESS` = blue,
+                                 `either fit fails Rhat or ESS` = grey),
+                      name = NULL) +
+  scale_y_log10(breaks = c(0.5, 0.8, 1, 1.25, 2),
+                labels = c(0.5, 0.8, 1, 1.25, 2)) +
   facet_wrap(~estimate, ncol = 1) +
-  labs(x = "change in the share of divergent draws",
-       y = "log(median after / median before)") +
-  theme(legend.position = "bottom")
+  labs(x = "change in the share of divergent draws (percentage points)",
+       y = "median after refitting relative to before")
 ```
+
+## Location of the divergent draws
+
+```{r}
+#| label: necbeta
+nb <- necbeta |> distinct(anon_id, model, fit_stage, .keep_all = TRUE)
+n4p <- nb |> filter(model == "nec4param", fit_stage == "primary")
+n4r <- nb |> filter(model == "nec4param", fit_stage == "refit")
+n3p <- nb |> filter(model == "nec3param", fit_stage == "primary")
+n4_all <- eq |> filter(model == "nec4param", route == "primary")
+br <- table(paste0(n4p$lo_level, "-", n4p$hi_level))
+br12 <- if ("1-2" %in% names(br)) br[["1-2"]] else 0
+br01 <- if ("0-1" %in% names(br)) br[["0-1"]] else 0
+```
+
+For `nec4param` and `nec3param`, the location of the divergent draws was recorded in the plane of the threshold (`nec`) and the rate of decline (`beta`). Each divergent draw was ranked within the marginal posterior of each parameter, and the ranks were averaged over the divergent draws, so that 0.5 indicates no tendency and a value near 1 indicates divergent draws in the upper tail. Of the `r nrow(n4_all)` default fits of `nec4param`, `r nrow(n4p)` had at least one divergent draw (@tbl-necbeta). In those fits the divergent draws were mainly in the upper part of the posterior of `beta` (median rank `r fmt(median(n4p$pct_beta_div))`, above 0.6 in `r sum(n4p$pct_beta_div > 0.6)` fits and below 0.4 in `r sum(n4p$pct_beta_div < 0.4)`), and less consistently in the upper part of `nec` (median rank `r fmt(median(n4p$pct_nec_div))`, above 0.6 in `r sum(n4p$pct_nec_div > 0.6)` fits). The `nec` and `beta` parameters were positively correlated in most fits (median correlation `r fmt(median(n4p$cor_nec_beta))`, range `r fmt(min(n4p$cor_nec_beta))` to `r fmt(max(n4p$cor_nec_beta))`), i.e. a later threshold went with a steeper decline. After the first refit, the divergent draws that remained were further into the upper tail of `beta` (median rank `r fmt(median(n4r$pct_beta_div))` over `r nrow(n4r)` fits). The default fits of `nec3param` with divergences (`r nrow(n3p)`) showed the same pattern, with a median rank of `r fmt(median(n3p$pct_beta_div))` for `beta` and `r fmt(median(n3p$pct_nec_div))` for `nec`, and a median correlation of `r fmt(median(n3p$cor_nec_beta))`.
+
+This is the pattern described for R15, where the divergent draws of `nec4param` combined a late threshold with a steep decline in the untested interval between the two lowest concentrations. Across records, however, the interval containing the posterior median of `nec` varied. It was between the two lowest tested concentrations (ranks 1 and 2, the control being 0) in `r br12` of the `r nrow(n4p)` default fits with divergences, between the control and the lowest concentration in `r br01`, and between higher concentrations in the remaining `r nrow(n4p) - br12 - br01`. A median of `r pc(median(n4p$share_bracket), 0)` of the `nec` draws were within that interval. The trade-off between `nec` and `beta` therefore appears to recur in most `nec4param` fits with divergences, wherever the threshold is, and not only where the second concentration is far above the first.
 
 ```{r}
 #| label: tbl-necbeta
-#| tbl-cap: "Location of the divergent draws of nec3param and nec4param fits with any divergence. Percentiles are the mean rank of the divergent draws within the marginal posterior (0.5 for no tendency)."
-necbeta |>
-  group_by(model, stage) |>
-  summarise(
-    fits = n(),
-    `median cor(nec, beta)` = fmt(median(cor_nec_beta)),
-    `median pct nec` = fmt(median(pct_nec_div)),
-    `median pct beta` = fmt(median(pct_beta_div)),
-    `pct nec > 0.6` = sum(pct_nec_div > 0.6, na.rm = TRUE),
-    `median share in bracket` = fmt(median(share_bracket, na.rm = TRUE)),
-    .groups = "drop"
-  ) |>
-  knitr::kable()
+#| tbl-cap: "Location of the divergent draws of nec3param and nec4param fits with at least one divergence, by the stage at which each fit was made. The rank of a divergent draw is its position within the marginal posterior (0 lowest, 1 highest), averaged over the divergent draws; 0.5 indicates no tendency."
+nb |>
+  mutate(fit_stage = factor(fit_stage, c("primary", "refit", "refit2"),
+                            c("default", "first refit", "second refit"))) |>
+  group_by(model, fit_stage) |>
+  summarise(fits = n(), ndiv = median(n_div),
+            cor = median(cor_nec_beta), rn = median(pct_nec_div),
+            rb = median(pct_beta_div), rb6 = sum(pct_beta_div > 0.6),
+            share = median(share_bracket, na.rm = TRUE)) |>
+  ungroup() |>
+  transmute(Equation = model, Fit = fit_stage, Fits = fits,
+            `Median divergent draws` = ndiv,
+            `Median cor(nec, beta)` = fmt(cor),
+            `Median rank of nec` = fmt(rn), `Median rank of beta` = fmt(rb),
+            `Rank of beta above 0.6` = rb6,
+            `Median share of nec draws in its interval` = fmt(share)) |>
+  knitr::kable(align = "llrrrrrrr")
 ```
+
+## Limitations
+
+Because the true concentration-response curves of these records are unknown, a change caused by dropping an equation may bring an estimate closer to the truth or take it further away, and the results do not show which rule gives the more accurate estimate. Part 2 measures that error on data simulated from known curves. In addition, the records come from one reanalysis, and the sensitivity may differ for other designs and response families.
+
+## Provenance
+
+The fits were made under `bayesnec` commit `873277eb` and read under `bayesnec` 3.0.0 (commit `bd160b83`), with R 4.6.1, `brms` 2.23.0, `loo` 2.10.1 and CmdStan 2.39.0, in the Singularity image of the reanalysis (SHA-256 `c2a7b74f9bec3f9bdb8150503c5dd4fd53f8c3d7e7df905d7d46945bca46ff45`). Each record was one task on the AIMS HPC (`cpuq`, four cores, 16 GB): R15 as job 949656 and the other 50 as array job 949670, after `bayesnec` was installed by job 949655. A task took `r round(min(meta$seconds))` to `r round(max(meta$seconds))` s (median `r round(median(meta$seconds))` s), and the tasks computed `r format(sum(meta$n_fits), big.mark = ",")` distinct equation fits in all. Each fit file read was checked against its SHA-256 in the snapshot of the reanalysis' fits taken for this analysis.
+
+The weights of a rule that drops equations were drawn after `set.seed(20261121 + 1000 n + 100 s + r)`, where `n` is the record number, `s` is 1 for the default fits and 2 for the refitted set, and `r` is the position of the rule in @tbl-rule-def. The ten noise seeds of a record add 500,000 to that base, with `r` from 1 to 10. The averaging route was checked against `amend()` as described in `notes/equivalence.md`, and one record (R27) computed on a workstation with `loo` 2.8.0 gave identical tables. The code is in `R/rules.R`, `R/average.R` and `R/part1_record.R`, the cluster scripts in `hpc/`, and the outputs in `data/part1/`, from which this report was rendered.

@@ -88,13 +88,13 @@ Normalisation: divide every concentration-scale quantity by `conc_scale`, the
 record's highest tested concentration on the reporting scale. Write `conc_scale` into the
 private key on the HPC and locally, never into `data/`.
 
-Reporting scale (changed by the Part 1 session on 2026-11-20): 33 of the 51 records are
+Reporting scale (changed by the Part 1 session on 2026-11-20): 32 of the 51 records are
 fitted on a column `log_conc = log1p(conc / offset)`, which is their recorded scale, and a
 ratio of two estimates on that scale is not a ratio of concentrations. Their estimates are
 taken on the concentration scale with `xform = function(z) offset * expm1(z)`, as the
 reanalysis reported them, the offset being recovered from `conc` in the set's
 `retained_data` (`reporting_scale()` in `R/average.R`); `conc_scale` is then the highest
-tested `conc`. The other 18 records are fitted on `conc` and use the default. The `xform` is
+tested `conc`. The other 19 records are fitted on `conc` and use the default. The `xform` is
 passed to every estimator, in the fast route and in the equivalence check alike.
 
 Weighting (found by the Part 1 session): `loo_controls` is `NULL` on every set, and
