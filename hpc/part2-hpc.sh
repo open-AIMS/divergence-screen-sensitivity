@@ -5,6 +5,7 @@
 #   hpc/part2-hpc.sh setup [after]                # install bayesnec; prints the job id
 #   hpc/part2-hpc.sh pilot <time> [after]         # the pilot, one task; prints the job id
 #   hpc/part2-hpc.sh array <name> <time> [dep]    # name: armA, armB or armBrefit; prints the job id
+#   hpc/part2-hpc.sh average <name> <time> [dep]  # name: armA or armB; estimates and rule averages
 #   hpc/part2-hpc.sh status                       # queue and finished replicates
 #   hpc/part2-hpc.sh fetch                        # summaries into ignore/part2/
 #
@@ -78,9 +79,16 @@ case "$cmd" in
     idx="${PART2_ARRAY:-1-$n}"
     remote "cd $CODE && sbatch --parsable --job-name=p2-$name --array=$idx%$MAX_TASKS --time=$t --output=$BASE/logs/%x-%A_%a.log --export=ALL,PART2_TASKS=$name.txt,PART2_OUT=$(out_of "$name") $dep ${PART2_SBATCH_ARGS:-} hpc/part2-task.slurm"
     ;;
+  average)
+    name="${1:?armA or armB}"; t="${2:?time limit}"; dep=""
+    [ -n "${3:-}" ] && dep="--dependency=$3"
+    n=$(grep -c . "hpc/part2-tasks/$name.txt")
+    idx="${PART2_ARRAY:-1-$n}"
+    remote "cd $CODE && sbatch --parsable --job-name=p2-avg-$name --array=$idx%$MAX_TASKS --time=$t --output=$BASE/logs/%x-%A_%a.log --export=ALL,PART2_TASKS=$name.txt,PART2_OUT=$(out_of "$name") $dep ${PART2_SBATCH_ARGS:-} hpc/part2-average.slurm"
+    ;;
   status)
     remote "squeue -u $RUSER -o '%.16i %.14j %.2t %.10M %.10l %R' | awk 'NR==1 || \$2 ~ /^p2-/'"
-    remote "cd $BASE && for a in pilot armA armB; do [ -d \$a/summary ] || continue; echo \"\$a: \$(find \$a/summary -name 'rep_*_primary.rds' | wc -l) primary, \$(find \$a/summary -name 'rep_*_refit.rds' | wc -l) refit summaries\"; done"
+    remote "cd $BASE && for a in pilot armA armB; do [ -d \$a/summary ] || continue; echo \"\$a: \$(find \$a/summary -name 'rep_*_primary.rds' | wc -l) primary, \$(find \$a/summary -name 'rep_*_refit.rds' | wc -l) refit summaries, \$(find \$a/average -name 'rep_*.rds' 2>/dev/null | wc -l) averaged\"; done"
     ;;
   fetch)
     mkdir -p ignore/part2
@@ -88,6 +96,9 @@ case "$cmd" in
       remote "[ -d $BASE/$a/summary ]" || continue
       rsync -az -e "$RSYNC_SSH" --include='*/' --include='*.rds' --exclude='*' \
         "$HOST:$BASE/$a/summary" "$HOST:$BASE/$a/priors" "ignore/part2/$a/"
+      if remote "[ -d $BASE/$a/average ]"; then
+        rsync -az -e "$RSYNC_SSH" "$HOST:$BASE/$a/average" "ignore/part2/$a/"
+      fi
     done
     rsync -az -e "$RSYNC_SSH" "$HOST:$BASE/logs/" ignore/part2/logs/
     echo "fetched into ignore/part2/"

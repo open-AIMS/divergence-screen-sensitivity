@@ -173,8 +173,9 @@ equation); and the `necbeta` summaries. Records are named only by `anon_id`.
   `index` is the scenario's row (1 to 18 in arm A, 101 and 102 in arm B) in
   `part2_scenarios()`. The default set for a gaussian response (`all`, 24 equations) and
   `prior_type = "uninformative"` were not used: `R15` was not fitted with them, and the reanalysis
-  applies the regularising set to every design of this kind (decided 2026-11-20 by the Part 2
-  session on reading `R15`'s stored fit request).
+  applies the regularising set to every design of this kind (proposed 2026-11-20 by the Part 2
+  session on reading `R15`'s stored fit request, and accepted by the coordinating session the
+  same day; no run at the `bnec()` defaults is made this weekend).
 - Priors are fixed per scenario so that the Stan code is identical across replicates and the
   compiled programs are reused. Simulate replicate 0 of the scenario with a
   fixed seed, fit nothing, obtain the default priors `bnec()` would set for that dataset for
@@ -199,10 +200,31 @@ equation); and the `necbeta` summaries. Records are named only by `anon_id`.
   (it depends on the posterior of the control), so it is reported but not scored. No true
   curve falls to half its control mean within the tested range: each declines to about 0.70 of
   it (`bot / top`), so every true absolute EC50 is greater than the highest concentration and
-  is set to `Inf`, the value `ecx()` gives such a draw. EC50 is scored by whether `q50` is censored (an estimate within the
-  range is an error) and coverage by whether `q975` is censored.
+  is set to `Inf`, the value `ecx()` gives such a draw. EC50 is scored by whether `q50` is
+  censored (an estimate within the range is an error) and coverage by whether `q975` is
+  censored.
+- A second EC50, `ec50r`, is computed under `type = "range"` (from the control towards the
+  lowest mean the curve predicts over the tested range), whose truth is finite (ruling of the
+  coordinating session, 2026-11-20; Part 2 only). Its truth is found by root-finding on the true
+  curve over [0, 1], the normalised tested range: 0.2072 for `T1`, 0.2138 for `T2`, and 0.134 to
+  0.324 in arm A. It is computed in the averaging stage from the stored fits, per equation and
+  for each rule's model average, and scored like EC10.
 - Scores per replicate, estimate and rule: `log(q50 / truth)`; `covered = truth in [q025,
-  q975]`; whether `q50` is censored.
+  q975]`; whether `q50` is censored. In the averaging stage, `summarise_draws()` of
+  `R/average.R` sets a quantile that falls among censored draws to the bound of the range (1 on
+  the normalised scale), so a censored `q50` is one whose `p_cens` is at least 0.5.
+- Averaging stage (`R/part2_average.R`, `hpc/part2-average.R`), one task per block of a fitting
+  task file, after the fitting tasks. Arm B: for each replicate and route, read the stored set,
+  compute each equation's draws with `equation_estimates()` plus `ec50r`, and the average under
+  each rule with `rule_averages()`; the `ec50r` average is mixed at the draw index each rule
+  used, rebuilt and checked against that rule's draw seed. Weights are pseudo-BMA with the
+  Bayesian bootstrap, the seed of rule `j` being `5e8 + 1e5 * index + 100 * replicate + 10 *
+  route + j` (route 1 primary, 2 refit), set before the weights as in Estimates and the model
+  average. The refit route reads the primary set where the refit task refitted nothing. Arm A:
+  each stored fit's estimates (`equation_estimates()` plus `ec50r`) and its verdict under each
+  rule (`passes_rule()`). Outputs to `part2/<arm>/average/<scenario>/rep_NNN.rds`. Run on the
+  HPC in the image (loo 2.10.1), not locally, because the bootstrap weights may differ between
+  `loo` versions.
 
 ### Arm A, `nec4param` alone
 
