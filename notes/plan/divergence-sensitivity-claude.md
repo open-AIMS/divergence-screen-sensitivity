@@ -195,8 +195,8 @@ equation); and the `necbeta` summaries. Records are named only by `anon_id`.
   as `route = "refit"`. As in the reanalysis, each failing equation is taken out with
   `pull_out()` and refitted with `update()`, and the set is rebuilt with
   `c(amend(x, drop = refitted), refits)`. Run the refit route as a second array if time is short.
-- Tasks: scenario x block of 5 replicates (40 tasks), 4 cores, time limit 4 h, sized from the
-  pilot.
+- Tasks: scenario x block of 5 replicates (40 tasks), 4 cores, time limit 1 h for the primary
+  fits and 2 h for the refit route, sized from the pilot.
 - Extension if time allows: a second design, the record whose `p0250` and `p0125` averages
   differ most in Part 1.
 
@@ -208,6 +208,16 @@ replicate, and complete outputs. Size the arrays from it, at most 8 tasks at onc
 The arm B refit route runs as a second array, each task after the matching primary task
 (`--dependency=aftercorr`). Outputs to
 `/export/scratch/rfisher/divsens/part2/<arm>/`, fetched to `data/part2/`.
+
+In the pilot (job 949635, 2026-11-20, one 4-core task) one replicate took: arm A
+(`A_D1_mid_k03`) 25 s for the first fit including its one compilation and 8 s for the second
+with none, then 138 to 178 s for the refit, which both replicates needed; arm B 290 to 310 s for
+a set including 15 compilations, with each equation sampling in 0.1 to 3 s, and 110 s for the
+per-equation estimates; the arm B refit route 440 s for the 8 failing equations of `B_T1`
+(`nec4param` 204 s) and 110 s for the estimates. The Stan program of each equation was identical
+across replicates and stages, and the second replicate compiled nothing. In the single replicate
+of each arm B truth, 8 (`B_T1`) and 9 (`B_T2`) of the 15 equations failed `p0125`, holding most
+of the model weight, as in `R15`.
 
 Report `analysis/part2.qmd`: for each arm, scenario and rule, the median and interquartile
 range of `log(q50 / truth)`, coverage, the share of fits or of weight removed, and for arm A
