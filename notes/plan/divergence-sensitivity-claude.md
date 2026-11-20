@@ -141,10 +141,13 @@ equation); and the `necbeta` summaries. Records are named only by `anon_id`.
 - Compiled-program cache: as in the Hg_DGVs HPC set-up (a `cmdstanr` cache directory keyed
   on the image digest; a separate directory per concurrent task, because `cmdstanr` does not
   lock compiled programs). One task runs all its replicates in sequence.
-- Store per replicate, never the fit (keep replicate 1 of each scenario in scratch only):
-  per equation `n_div, ndraws, max_rhat, min_ess, wi_full` and the four estimate summaries;
-  the model average under each rule exactly as in Estimates and the model average; the truth; and, for
-  `nec4param`, the `necbeta` quantities of Part 1.
+- Keep every fit on HPC scratch under `part2/<arm>/fits/` (never in the repository), so that
+  the summaries can be recomputed without refitting. Store per replicate, in a small summary
+  file: per equation `n_div, ndraws, max_rhat, min_ess, wi_full` and the four estimate
+  summaries; the model average under each rule exactly as in Estimates and the model average;
+  the truth; and, for `nec4param`, the `necbeta` quantities of Part 1. The fitting tasks need
+  not wait for the averaging code: where it has not yet passed its equivalence check, a later
+  summary job computes the averages from the stored fits.
 - Truth: EC10 and EC50 of the generating curve under the definition of `type = "absolute"`
   in `R/ecx.R` (control to 0), found by root-finding on the true mean; NEC is the generating
   `nec` for a `nec4param` truth and undefined for an `ecxll4` truth. NSEC has no fixed truth
