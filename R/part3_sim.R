@@ -40,9 +40,10 @@ part3_levels <- function(design, id) {
   )
 }
 
-#' Spacing of the geometric design, chosen from the records (data/part3)
+#' Spacing of the geometric design: the most common ratio and number of levels
+#' among the records (data/part3/designs.rds)
 #' @noRd
-part3_geo <- list(ratio = NA_real_, n_conc = NA_integer_)
+part3_geo <- list(ratio = 2, n_conc = 6L)
 
 #' The scenarios of Part 3
 #'
@@ -51,16 +52,17 @@ part3_geo <- list(ratio = NA_real_, n_conc = NA_integer_)
 #' observations. `group` is the order of priority. `index` fixes the seeds, so
 #' do not reorder the rows.
 #' @noRd
-part3_scenarios <- function(design, adequate_rep) {
+part3_scenarios <- function(design, adequate_rep = 3L) {
   t1 <- design$truth$nec4param
   t2 <- design$truth$ecxll4
+  ra <- paste0("r", adequate_rep)
   cells <- data.frame(
-    code = c("R15_r2_full", "R15_rA_p70", "geo_rA_p70", "geo_r2_p70",
-             "R15_rA_full", "geo_rA_full", "geo_r2_full"),
-    levels = c("R15", "R15", "geo", "geo", "R15", "geo", "geo"),
-    n_rep = c(2L, adequate_rep, adequate_rep, 2L, adequate_rep, adequate_rep, 2L),
-    plateau = c("full", "0.70", "0.70", "0.70", "full", "full", "full"),
-    group = c(1L, 2L, 3L, 4L, 5L, 5L, 6L),
+    code = c("R15_r2_full", paste0("R15_", ra, "_p70"), paste0("geo_", ra, "_p70"),
+             "geo_r2_p70", paste0("R15_", ra, "_full"), paste0("geo_", ra, "_full")),
+    levels = c("R15", "R15", "geo", "geo", "R15", "geo"),
+    n_rep = c(2L, adequate_rep, adequate_rep, 2L, adequate_rep, adequate_rep),
+    plateau = c("full", "0.70", "0.70", "0.70", "full", "full"),
+    group = c(1L, 2L, 3L, 4L, 5L, 5L),
     stringsAsFactors = FALSE
   )
   out <- do.call(rbind, lapply(seq_len(nrow(cells)), function(i) {
@@ -87,7 +89,7 @@ part3_scenarios <- function(design, adequate_rep) {
 
 #' One scenario as a list
 #' @noRd
-part3_scenario <- function(design, id, adequate_rep) {
+part3_scenario <- function(design, id, adequate_rep = 3L) {
   sc <- part3_scenarios(design, adequate_rep)
   row <- sc[sc$scenario == id, , drop = FALSE]
   if (nrow(row) != 1L) stop("unknown scenario ", id, call. = FALSE)

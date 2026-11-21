@@ -335,10 +335,10 @@ shows that is affordable). In order of priority, each for T1 and T2:
 |---|---|---|---|---|---|
 | (Part 2) | arm B | `R15` | 2 | 0.70 | regularising |
 | 1 | `R15_r2_full` | `R15` | 2 | 0 | regularising |
-| 2 | `R15_rA_p70` | `R15` | 3 | 0.70 | uninformative |
-| 3 | `geo_rA_p70` | geometric | 3 | 0.70 | uninformative |
+| 2 | `R15_r3_p70` | `R15` | 3 | 0.70 | uninformative |
+| 3 | `geo_r3_p70` | geometric | 3 | 0.70 | uninformative |
 | 4 | `geo_r2_p70` | geometric | 2 | 0.70 | regularising |
-| 5 | `R15_rA_full`, `geo_rA_full` | both | 3 | 0 | uninformative |
+| 5 | `R15_r3_full`, `geo_r3_full` | both | 3 | 0 | uninformative |
 
 The binomial records (45% of the 51) decline fully with one observation per concentration,
 and a median of 0.17 of their weight fails `p0125` in their primary sets. A binomial design is

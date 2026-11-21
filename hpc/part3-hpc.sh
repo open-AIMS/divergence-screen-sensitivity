@@ -10,7 +10,8 @@
 # `job` runs one R script in the image; `array` runs one task per line of a task
 # file under hpc/part3-tasks/, passing the file and the line number to the
 # script. Job names are prefixed with p3-. Arrays run at most MAX_TASKS (8) at
-# once. Settings are in hpc/local.conf, as for Part 2.
+# once. PART3_STAN_CACHE sets the compiled-program cache of an array (the pilot
+# writes to the shared seed cache). Settings are in hpc/local.conf, as for Part 2.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -49,7 +50,9 @@ case "$cmd" in
     extra=""; [ "${1:-}" = "--" ] && { shift; extra="$*"; }
     n=$(grep -c . "hpc/part3-tasks/$tasks")
     idx="${PART3_ARRAY:-1-$n}"
-    remote "cd $CODE && sbatch --parsable --job-name=p3-$name --array=$idx%$MAX_TASKS --time=$t --cpus-per-task=4 --output=$BASE/logs/%x-%A_%a.log --export=ALL,PART3_SCRIPT=$script,PART3_ARGS='hpc/part3-tasks/$tasks @ID@' $extra hpc/part3-job.slurm"
+    cache_env=""
+    [ -n "${PART3_STAN_CACHE:-}" ] && cache_env=",PART3_STAN_CACHE=$PART3_STAN_CACHE"
+    remote "cd $CODE && sbatch --parsable --job-name=p3-$name --array=$idx%$MAX_TASKS --time=$t --cpus-per-task=4 --output=$BASE/logs/%x-%A_%a.log --export=ALL,PART3_SCRIPT=$script,PART3_ARGS='hpc/part3-tasks/$tasks @ID@'$cache_env $extra hpc/part3-job.slurm"
     ;;
   status)
     remote "squeue -u $RUSER -o '%.16i %.14j %.2t %.10M %.10l %R' | awk 'NR==1 || \$2 ~ /^p3-/'"

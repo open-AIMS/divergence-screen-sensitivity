@@ -23,7 +23,8 @@ RENV=(--env R_LIBS="$LIB" --env R_LIBS_USER="$LIB" --env R_LIBS_SITE=
       --env R_ENVIRON_USER=/dev/null --env R_PROFILE_USER=/dev/null
       --env TMPDIR="$WORK" --env XDG_CACHE_HOME="$WORK/xdg-cache"
       --env XDG_DATA_HOME="$WORK/xdg-data" --env PART2_STAN_CACHE="$CACHE"
-      --env PART2_CORES="${SLURM_CPUS_PER_TASK:-1}" --env PART3_BASE="$BASE")
+      --env PART2_CORES="${SLURM_CPUS_PER_TASK:-1}" --env PART3_BASE="$BASE"
+      --env PART3_SEED_ROOT="$CACHE_ROOT/seed")
 echo "=== $(date -Is) $PART3_SCRIPT $ARGS on $(hostname)"
 singularity exec -B "$DIVSENS":"$DIVSENS" --pwd "$CODE" "${RENV[@]}" "$SIF" \
   Rscript "$PART3_SCRIPT" $ARGS
