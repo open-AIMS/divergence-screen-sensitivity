@@ -29,7 +29,7 @@ p2 <- data.frame(scenario = p2$scenario, cell = "R15_r2_p70",
                  plateau = "0.70", group = 0L, top = p2$top, bot = p2$bot,
                  beta = p2$beta, nec = p2$nec, ec50 = p2$ec50, sigma = p2$sigma,
                  prior_type = "regularizing", index = p2$index, arm = "B",
-                 stringsAsFactors = FALSE)
+                 family = "gaussian", shape = NA_real_, stringsAsFactors = FALSE)
 p2 <- truths(p2, function(s) part2_scenario(design, s))
 scenarios <- rbind(p2, p3[, names(p2)])
 
