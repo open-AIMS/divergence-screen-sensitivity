@@ -174,8 +174,8 @@ equation); and the `necbeta` summaries. Records are named only by `anon_id`.
   `part2_scenarios()`. The default set for a gaussian response (`all`, 24 equations) and
   `prior_type = "uninformative"` were not used: `R15` was not fitted with them, and the reanalysis
   applies the regularising set to every design of this kind (proposed 2026-11-20 by the Part 2
-  session on reading `R15`'s stored fit request, and accepted by the coordinating session the
-  same day; no run at the `bnec()` defaults is made this weekend).
+  session on reading `R15`'s stored fit request, and confirmed by RF on 2026-11-21; no run at
+  the `bnec()` defaults is planned).
 - Priors are fixed per scenario so that the Stan code is identical across replicates and the
   compiled programs are reused. Simulate replicate 0 of the scenario with a
   fixed seed, fit nothing, obtain the default priors `bnec()` would set for that dataset for
