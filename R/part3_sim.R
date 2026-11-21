@@ -36,8 +36,6 @@ part3_levels <- function(design, id) {
     R15 = design$levels,
     # A control and a geometric series ending at the highest concentration.
     geo = c(0, 1 / part3_geo$ratio^((part3_geo$n_conc - 2):0)),
-    # The levels shared by most Gamma records with a plateau.
-    gam = c(0, 0.001, 0.01, 0.1, 0.5, 1),
     stop("unknown levels ", id, call. = FALSE)
   )
 }
@@ -87,29 +85,23 @@ part3_scenarios <- function(design, adequate_rep = 3L) {
   }))
   out$family <- "gaussian"
   out$shape <- NA_real_
-  # Group 6: a Gamma response at the design most common among the Gamma
-  # records with a plateau, with the median residual CV of their fits.
-  gam <- out[out$cell == paste0("R15_", ra, "_p70"), ]
-  gam$scenario <- paste0(c("T1_", "T2_"), "gam_r3_p70")
-  gam$cell <- "gam_r3_p70"
-  gam$levels <- "gam"
-  gam$n_rep <- 3L
+  # Group 6: the Gamma counterpart of geo_r3_p70. Only the family changes; the
+  # shape gives the control the residual CV of R15's fit (sigma / top), so the
+  # variance falls with the mean along the curve. Indices 213 and 214 belonged
+  # to a cancelled design and are not reused.
+  gam <- out[out$cell == paste0("geo_", ra, "_p70"), ]
+  gam$scenario <- paste0(gam$scenario, "_gam")
+  gam$cell <- paste0(gam$cell, "_gam")
   gam$group <- 6L
-  gam$sigma <- NA_real_
-  gam$prior_type <- "uninformative"
   gam$family <- "gamma"
-  gam$shape <- part3_gamma_shape
-  gam$index <- 200L + 2L * nrow(cells) + 1:2
+  gam$shape <- (gam$top / gam$sigma)^2
+  gam$sigma <- NA_real_
+  gam$index <- 215:216
   out <- rbind(out, gam)
   rownames(out) <- NULL
   out$arm <- "C"
   out
 }
-
-#' Gamma shape of group 6: the median over the five Gamma records with a
-#' plateau of the shape of their highest-weight equation (residual CV 0.133)
-#' @noRd
-part3_gamma_shape <- 56.56617
 
 #' Family object of a scenario
 #'

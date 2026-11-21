@@ -1,2 +1,2 @@
-S T1_gam_r3_p70 1 1
-S T2_gam_r3_p70 1 1
+S T1_geo_r3_p70_gam 1 1
+S T2_geo_r3_p70_gam 1 1

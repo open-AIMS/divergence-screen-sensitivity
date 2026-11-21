@@ -339,20 +339,30 @@ shows that is affordable). In order of priority, each for T1 and T2:
 | 3 | `geo_r3_p70` | geometric | 3 | 0.70 | uninformative |
 | 4 | `geo_r2_p70` | geometric | 2 | 0.70 | regularising |
 | 5 | `R15_r3_full`, `geo_r3_full` | both | 3 | 0 | uninformative |
-| 6 | `gam_r3_p70` (Gamma) | 0, 0.001, 0.01, 0.1, 0.5, 1 | 3 | 0.70 | uninformative |
+| 6 | `geo_r3_p70_gam` (Gamma) | geometric | 3 | 0.70 | uninformative |
 
-Group 6 (added on the coordinating session's request of 2026-11-21) tests mechanism (a) in a
-second family. The largest family-specific share of weight failing `p0125` in the primary sets
-is that of the Gamma records with a plateau above 0.5 (median 0.88, 5 records), against a
-median of 0.02 for the binomial records declining below 0.1 of the control (19 records). Of the five Gamma plateau records,
-two share the levels 0, 0.001, 0.01, 0.1, 0.5 and 1 with three observations at each, and three
-of the five have three observations; that design is used. All eight Gamma records were fitted
-with the identity link, which is passed explicitly (`Gamma(link = "identity")`). The response
-is simulated from a Gamma distribution with the truth as its mean and shape 56.57, the median
-over the five records of the posterior median shape of their highest-weight equation (residual
-CV 0.133; the two records with this design had 0.048 and 0.061). `bnec()` excludes `neclin` and
-`ecxlin` for a Gamma response, so the set has 13 equations. Those records were fitted on
-`log1p(conc / offset)`; the simulation fits on the concentration scale, as the other groups do.
+Group 6 (added on the coordinating session's request of 2026-11-21) is the Gamma counterpart of
+`geo_r3_p70`, to test mechanism (a) in a second family with only the family changed. The
+largest family-specific share of weight failing `p0125` in the primary sets is that of the Gamma
+records with a plateau above 0.5 (median 0.88, 5 records), against a median of 0.02 for the
+binomial records declining below 0.1 of the control (19 records). The levels, replication,
+plateau, truths and priors are those of `geo_r3_p70`; the family is `Gamma(link = "identity")`,
+passed explicitly, the link of all eight Gamma records. The response is simulated from a Gamma
+distribution with the truth as its mean and shape `(top / sigma)^2` (520.7 for T1, 482.6 for
+T2), which gives the control the residual CV of `R15`'s fit (0.044 and 0.046), so the noise at
+the control matches the Gaussian group; the variance then falls with the mean along the curve,
+which is the family effect tested. That CV is just below the range of the two Gamma records
+with three observations per concentration (0.048 and 0.061). `bnec()` excludes `neclin` and
+`ecxlin` for a Gamma response, so the set has 13 equations. Scenario indices 215 and 216.
+
+A first version of group 6 (indices 213 and 214, cancelled on 2026-11-21 and its outputs
+deleted) used the levels shared by most Gamma records with a plateau (0, 0.001, 0.01, 0.1,
+0.5, 1) on the concentration scale. Those records were fitted on `log1p(conc / offset)`, on
+which the levels are close to evenly spaced; on the concentration scale four of the six sit
+near zero and the decline of the truths falls in the single interval from 0.1 to 0.5. That
+design would have changed the family, the spacing and the noise at once. Simulating the
+records' log-spaced Gamma design, with the fit and the truths on the `log1p` scale, is a next
+step, with the binomial design.
 
 The binomial records (45% of the 51) decline fully with one observation per concentration,
 and a median of 0.17 of their weight fails `p0125` in their primary sets. A binomial design is
