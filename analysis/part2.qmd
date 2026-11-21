@@ -1,0 +1,473 @@
+---
+title: "Divergence rules and simulated data"
+subtitle: "Part 2 of the divergence-screen sensitivity analysis"
+format:
+  html:
+    embed-resources: true
+    toc: true
+    fig-width: 8
+    fig-height: 6
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+options(dplyr.summarise.inform = FALSE)
+
+tabs <- readRDS("../data/part2/part2_tables.rds")
+design <- readRDS("../data/part2/design.rds")
+sc <- tabs$scenarios
+
+rule_levels <- c("none", "p0250", "p0125", "p0100", "zero")
+rule_labels <- c(none = "no screen", p0250 = "0.25%", p0125 = "0.125%",
+                 p0100 = "0.1%", zero = "zero")
+est_labels <- c(ne = "N(S)EC", ec10 = "EC10", ec50r = "range EC50")
+route_labels <- c(primary = "default fits", refit = "after refitting")
+pos_labels <- c(lo = "at c1", mid = "midway", hi = "near c2")
+blue <- "#2a78d6"
+orange <- "#eb6834"
+grey <- "#a3a29d"
+theme_set(theme_minimal(base_size = 11) +
+            theme(panel.grid.minor = element_blank(),
+                  strip.text = element_text(face = "bold"),
+                  legend.position = "bottom"))
+
+fmt <- function(x, d = 2) formatC(x, format = "f", digits = d)
+pc <- function(x, d = 0) paste0(formatC(100 * x, format = "f", digits = d), "%")
+# A median error, as a signed percentage of the truth, from a log ratio.
+err <- function(lr, d = 0) {
+  v <- round(100 * (exp(lr) - 1), d)
+  v[v == 0] <- 0
+  paste0(ifelse(v > 0, "+", ""), formatC(v, format = "f", digits = d), "%")
+}
+err_iqr <- function(lr) {
+  paste0(err(median(lr)), " (", err(quantile(lr, 0.25)), " to ",
+         err(quantile(lr, 0.75)), ")")
+}
+
+est_cols <- "^(ne|nsec|ec10|ec50|ec50r)_(q50|q025|q975|p_cens)$"
+score <- function(d) {
+  d |>
+    pivot_longer(matches(est_cols), names_to = c("estimate", ".value"),
+                 names_pattern = "^(ne|nsec|ec10|ec50r|ec50)_(.*)$") |>
+    mutate(
+      truth = case_when(estimate == "ne" ~ truth_ne,
+                        estimate == "ec10" ~ truth_ec10,
+                        estimate == "ec50r" ~ truth_ec50r,
+                        estimate == "ec50" ~ truth_ec50,
+                        TRUE ~ NA_real_),
+      # A median among censored draws is beyond the tested range.
+      cens = p_cens >= 0.5,
+      lr = ifelse(cens, Inf, log(q50 / truth)),
+      covered = truth >= q025 & truth <= q975
+    )
+}
+```
+
+```{r}
+#| label: arm-a
+fa <- tabs$a_fits |> left_join(sc, by = "scenario")
+refitted <- fa |> filter(stage == "refit") |> distinct(scenario, rep)
+# Default route: the first fit. Refit route: the refit where one was made.
+a_route <- bind_rows(
+  fa |> filter(stage == "primary") |> mutate(route = "primary"),
+  fa |> filter(stage == "primary") |>
+    anti_join(refitted, by = c("scenario", "rep")) |> mutate(route = "refit"),
+  fa |> filter(stage == "refit") |> mutate(route = "refit")
+)
+a_long <- score(a_route)
+a_sc <- a_long |> filter(estimate %in% names(est_labels))
+n_a <- n_distinct(paste(fa$scenario, fa$rep))
+prim <- fa |> filter(stage == "primary")
+ref <- fa |> filter(stage == "refit")
+```
+
+```{r}
+#| label: arm-b
+fb <- tabs$b_avg |> left_join(sc, by = "scenario")
+b_long <- score(fb)
+b_sc <- b_long |> filter(estimate %in% names(est_labels), !is.na(truth))
+eqb <- tabs$b_eq |> left_join(sc, by = "scenario")
+n_b <- n_distinct(paste(fb$scenario, fb$rep))
+```
+
+## Background
+
+A divergent transition is an iteration in which Stan's sampler departed from the path it was simulating, which may mean that part of the posterior was not explored. `bayesnec::check_sampling()` fails an equation whose share of divergent draws exceeds 0.125% (open-AIMS/bayesnec#597), and `screen_models()` then drops it from the model set and recomputes the model weights. Part 1 measured how much the model-averaged estimates of 51 reanalysis records change when that rule changes. The true values of those records are unknown, so Part 1 could measure sensitivity but not error. Here we simulated data from curves with known no-effect concentrations and EC values, fitted them again, and measured the error of the estimates under each rule.
+
+The simulation reproduces the motivating record, R15, in which `nec4param` held the largest model weight before screening and failed on divergences. Its divergent draws were where the threshold (`nec`) and the rate of decline (`beta`) trade off in the untested interval between the lowest and the second-lowest concentration. In arm A we measured how that trade-off affects the estimates of `nec4param` fitted without the other equations of the set. In arm B we measured the error that screening introduces into the model average when the equations that are hard to fit are dropped.
+
+## Design and truths
+
+The design is that of R15: a control and five concentrations, with two observations at each (12 in all). Concentrations were divided by the highest tested concentration, giving `r paste(fmt(design$levels, 3), collapse = ", ")`, so an estimate of 1 equals the highest tested concentration. The response is continuous and was modelled with a Gaussian distribution and the identity link, as in R15's fits. The truths are the posterior medians of R15's default fits of `nec4param` (`top` `r fmt(design$truth$nec4param[["top"]], 3)`, `bot` `r fmt(design$truth$nec4param[["bot"]], 3)`, `nec` `r fmt(design$truth$nec4param[["nec"]], 3)`, residual standard deviation `r fmt(design$truth$nec4param[["sigma"]], 3)`) and of `ecxll4` (`top` `r fmt(design$truth$ecxll4[["top"]], 3)`, `bot` `r fmt(design$truth$ecxll4[["bot"]], 3)`, `ec50` `r fmt(design$truth$ecxll4[["ec50"]], 3)`, residual standard deviation `r fmt(design$truth$ecxll4[["sigma"]], 3)`).
+
+In arm A, data were simulated from `nec4param` with the `top`, `bot` and residual standard deviation of R15's fit. The true `nec` was placed at the lowest tested concentration (c1 = 0.125), midway between c1 and the second concentration (c2 = 0.25), or at c1 + 0.9 (c2 − c1) = 0.2375. The steepness was set through k = exp(`beta`) (c2 − c1), at k = 1, 3 or 10, where 1 / exp(`beta`) is the concentration interval over which the remaining decline falls by a factor of e, so that k is the number of such intervals between c1 and c2. The posterior median of `beta` in R15's fit gives k = `r fmt(sc$k[sc$scenario == "B_T1"], 1)`. Each of these nine scenarios was repeated with one concentration added midway between c1 and c2 (0.1875), with two observations as at the others, to test whether that interval causes the divergences. The original design is called D1 and the design with the added concentration D2, giving 18 scenarios. In arm B, data were simulated at D1 from the `nec4param` truth (T1) and the `ecxll4` truth (T2), so that the truth is a threshold in one case and a smooth decline in the other. Each scenario has 100 simulated datasets.
+
+The true EC10 was found by root-finding on the true mean, under the definition `ecx()` uses by default (`type = "absolute"`, from the mean at the control towards zero). The N(S)EC is the no-effect estimate `nec()` returns: the `nec` parameter of a threshold equation, or the NSEC of a smooth equation (the concentration at which the curve falls below the 1% quantile of the posterior of the control), mixed in proportion to the model weights in a model average. We call the equations whose no-effect estimate is the NSEC NSEC-type equations. The true N(S)EC is the generating `nec` for a `nec4param` truth, and is undefined for the `ecxll4` truth. The absolute EC50 could not be scored. Each true curve declines to about 0.70 of its control mean (`bot / top`), so it never falls to half its control mean, and the true absolute EC50 is beyond the highest concentration. We therefore scored a second EC50 under `type = "range"`, measured from the control towards the lowest mean the curve predicts over the tested range, whose truth is finite (`r fmt(sc$truth_ec50r[sc$scenario == "B_T1"], 3)` for T1 and `r fmt(sc$truth_ec50r[sc$scenario == "B_T2"], 3)` for T2, and `r fmt(min(sc$truth_ec50r[sc$arm == "A"]), 3)` to `r fmt(max(sc$truth_ec50r[sc$arm == "A"]), 3)` in arm A). The NSEC has no fixed truth, because its reference is the posterior of the control, so it was computed but not scored.
+
+## Fitting and scoring
+
+Each dataset was fitted with `bnec()` as R15 was fitted in the reanalysis: only `nec4param` in arm A and the 15 equations of the `decline` set in arm B, with `prior_type = "regularizing"` and the sampler defaults (4 chains, 10,000 iterations of which 8,000 are warm-up, `adapt_delta = 0.8`, 8,000 retained draws). The reanalysis applies the regularising priors to any design in which some concentration has fewer than three observations, and the results therefore describe the screen applied to the fits such a sparse design receives. They do not describe a fit at the `bnec()` defaults (the `all` set of 24 equations with uninformative priors), in which the `top`, `bot`, `nec` and `ec50` priors are wider; the `beta` prior is normal(0, 5) in both sets. We expect the wider priors to give more divergent transitions, and the screen to remove more weight, although this was not tested here.
+
+The priors were fixed for each scenario so that all datasets of a scenario compiled to one Stan program. They were the priors `bnec()` builds for one further dataset of the scenario (replicate 0), obtained without sampling from `get_priors()`. Each fit that failed the 0.125% rule was then refitted with `update()` at `adapt_delta = 0.99`, `max_treedepth = 12`, 16,000 iterations per chain of which 8,000 are warm-up, and a thinning of four (again 8,000 draws), the settings of the reanalysis. In arm B the refitted equations replaced their default fits in the set, which was rebuilt with `amend()` and `c()`. Each estimate was scored for the default fits and again after refitting.
+
+The five rules of Part 1 were applied to the diagnostics stored with each fit (@tbl-rule-def). Each rule also fails an equation whose largest Rhat exceeds 1.01 or whose smallest effective sample size (ESS) is below 400, so the rule with no divergence screen still drops equations that fail on those criteria.
+
+| Rule | An equation fails when its divergent draws exceed |
+|---|---|
+| no screen | never |
+| 0.25% | 20 of 8,000 |
+| 0.125% (the current default) | 10 of 8,000 |
+| 0.1% | 8 of 8,000 |
+| zero | 0 |
+
+: The divergence rules compared. {#tbl-rule-def}
+
+In arm A an estimate under a rule is that of the fit if it passes, and there is no estimate if it fails. In arm B the model average under a rule was recomputed over the equations that pass, with pseudo-BMA weights (based on each equation's leave-one-out predictive performance) and a Bayesian bootstrap, by the route checked against `amend()`, `ecx()`, `nsec()` and `nec()` in Part 1 (`notes/equivalence.md`); the range EC50 was checked against `amend()` and `ecx(type = "range")` separately (`notes/part2_equivalence.md`). For each estimate we report the median over the 100 datasets of the error of the posterior median (the median divided by the truth, less one) with its interquartile range, and the share of datasets whose 95% credible interval contained the truth.
+
+## Single-equation fits of `nec4param`
+
+### Divergent transitions
+
+```{r}
+#| label: a-div
+any_div <- mean(prim$n_div > 0)
+fail <- function(d, r) mean(!d[[paste0("pass_", r)]])
+a_div <- a_route |>
+  group_by(route, design, pos, k) |>
+  summarise(any = mean(n_div > 0), div = median(div_ratio),
+            none = mean(!pass_none), p0250 = mean(!pass_p0250),
+            p0125 = mean(!pass_p0125), zero = mean(!pass_zero)) |>
+  ungroup()
+d2lo <- prim |> filter(scenario == "A_D2_lo_k01")
+by_design <- prim |> group_by(design) |>
+  summarise(div = median(div_ratio), p0125 = mean(!pass_p0125))
+bd <- function(d, col) by_design[[col]][by_design$design == d]
+```
+
+For each fit we recorded the share of the 8,000 retained draws that were divergent, and applied the five rules. Divergent transitions were almost universal in the default fits of `nec4param`: `r pc(any_div, 1)` of the `r format(n_a, big.mark = ",")` fits had at least one, and the median share of divergent draws was `r pc(median(prim$div_ratio), 2)` (@tbl-a-div). Consequently, the 0.25% rule failed `r pc(fail(prim, "p0250"), 1)` of the default fits, the 0.125% rule `r pc(fail(prim, "p0125"), 1)` and the zero rule `r pc(fail(prim, "zero"), 1)`. The rule with no divergence screen failed `r pc(fail(prim, "none"))` of them on Rhat or ESS, from `r pc(min(a_div$none[a_div$route == "primary"]))` to `r pc(max(a_div$none[a_div$route == "primary"]))` across scenarios. Divergences were less common only in the shallowest decline with the threshold at c1 and the added concentration (`A_D2_lo_k01`), where `r pc(fail(d2lo, "p0125"))` of fits failed the 0.125% rule.
+
+The refit at `adapt_delta = 0.99` reduced the median share of divergent draws from `r pc(median(prim$div_ratio[prim$scenario %in% unique(ref$scenario)]), 2)` to `r pc(median(ref$div_ratio), 2)`, but `r pc(fail(ref, "p0125"))` of the `r format(nrow(ref), big.mark = ",")` refits still failed the 0.125% rule. Adding a concentration between c1 and c2 did not make divergences rare: the median share of divergent draws was `r pc(bd("D1", "div"), 2)` in D1 and `r pc(bd("D2", "div"), 2)` in D2, and the 0.125% rule failed `r pc(bd("D1", "p0125"), 1)` and `r pc(bd("D2", "p0125"), 1)` of the default fits respectively.
+
+```{r}
+#| label: tbl-a-div
+#| tbl-cap: "Divergent transitions in the fits of nec4param, by scenario. Fail columns give the share of the 100 fits failing each rule; the 0.1% rule failed at least as many fits as 0.125%. The refit columns describe the fits refitted after failing the 0.125% rule."
+a_div |>
+  select(route, design, pos, k, div, none, p0250, p0125, zero, any) |>
+  pivot_wider(names_from = route, values_from = c(any, div, none, p0250, p0125, zero)) |>
+  arrange(design, factor(pos, names(pos_labels)), k) |>
+  transmute(Design = design, `Threshold` = pos_labels[pos], k = k,
+            `Median divergent` = pc(div_primary, 2),
+            `Fail no screen` = pc(none_primary),
+            `Fail 0.25%` = pc(p0250_primary),
+            `Fail 0.125%` = pc(p0125_primary),
+            `Fail zero` = pc(zero_primary),
+            `Refit: median divergent` = pc(div_refit, 2),
+            `Refit: fail 0.125%` = pc(p0125_refit)) |>
+  knitr::kable(align = "llrrrrrrrr")
+```
+
+### Error of the estimates
+
+```{r}
+#| label: a-err
+a_err <- a_sc |>
+  filter(route == "primary") |>
+  group_by(scenario, design, pos, k, estimate) |>
+  summarise(lr_med = median(lr), txt = err_iqr(lr), cov = mean(covered),
+            q50 = median(q50), truth = first(truth)) |>
+  ungroup()
+ae <- function(s, e, col) a_err[[col]][a_err$scenario == s & a_err$estimate == e]
+lo_cov <- a_err |> filter(design == "D1", pos == "lo", estimate == "ne")
+a_ec50 <- a_long |> filter(estimate == "ec50")
+# Change between a fit and its refit, for refits in which both pass Rhat and ESS.
+pair <- fa |>
+  select(scenario, rep, stage, ne_q50, ec10_q50, ec50r_q50, max_rhat,
+         min_ess, div_ratio) |>
+  pivot_wider(names_from = stage,
+              values_from = c(ne_q50, ec10_q50, ec50r_q50, max_rhat, min_ess,
+                              div_ratio)) |>
+  filter(!is.na(ne_q50_refit),
+         max_rhat_primary <= 1.01, min_ess_primary >= 400,
+         max_rhat_refit <= 1.01, min_ess_refit >= 400)
+pch <- function(col) {
+  median(abs(log(pair[[paste0(col, "_refit")]] / pair[[paste0(col, "_primary")]])))
+}
+```
+
+We compared the posterior medians of the default fits with the true values, without screening. The error of the estimates of `nec4param` depended mainly on where the true threshold was relative to the tested concentrations (@tbl-a-err, @fig-a-err). Where the threshold was at c1, its estimate was too high in D1 for each steepness (median `r err(ae("A_D1_lo_k01", "ne", "lr_med"))` for k = 1, `r err(ae("A_D1_lo_k03", "ne", "lr_med"))` for k = 3 and `r err(ae("A_D1_lo_k10", "ne", "lr_med"))` for k = 10). For example, in `A_D1_lo_k01` the median estimate of `nec` was `r fmt(ae("A_D1_lo_k01", "ne", "q50"), 3)` against a true value of `r fmt(ae("A_D1_lo_k01", "ne", "truth"), 3)`. The response at c1 is still at the control mean, and any threshold between c1 and c2 can fit the data about as well, given a correspondingly steeper decline, so the posterior median of `nec` is likely to fall inside that untested interval. With the steeper declines the 95% interval often excluded the truth (coverage `r pc(ae("A_D1_lo_k03", "ne", "cov"))` for k = 3 and `r pc(ae("A_D1_lo_k10", "ne", "cov"))` for k = 10). Where the threshold was midway between c1 and c2, the error was small for k = 3 and 10 (`r err(ae("A_D1_mid_k03", "ne", "lr_med"))` and `r err(ae("A_D1_mid_k10", "ne", "lr_med"))`). Where it was near c2, the estimate was too high for the shallower declines (`r err(ae("A_D1_hi_k01", "ne", "lr_med"))` for k = 1) and too low for k = 10 (`r err(ae("A_D1_hi_k10", "ne", "lr_med"))`). The EC10 and range EC50 showed a similar pattern, mostly with smaller errors, although the EC10 was `r err(ae("A_D1_lo_k10", "ec10", "lr_med"))` with `r pc(ae("A_D1_lo_k10", "ec10", "cov"))` coverage for the threshold at c1 and k = 10. The median of the absolute EC50 was censored at the top of the tested range in `r pc(mean(a_ec50$cens))` of the fits, which is consistent with its true value beyond that range.
+
+Refitting changed these estimates very little. Over the `r format(nrow(pair), big.mark = ",")` refits in which both the default fit and the refit passed Rhat and ESS, the median absolute change in the median was `r pc(exp(pch("ne_q50")) - 1, 1)` for the N(S)EC, `r pc(exp(pch("ec10_q50")) - 1, 1)` for the EC10 and `r pc(exp(pch("ec50r_q50")) - 1, 1)` for the range EC50, while the median share of divergent draws fell from `r pc(median(pair$div_ratio_primary), 2)` to `r pc(median(pair$div_ratio_refit), 2)`. The errors in @tbl-a-err are therefore not caused by the divergences in the sense that a smaller step size would remove them, and they appear to be a property of the design and the threshold position.
+
+```{r}
+#| label: tbl-a-err
+#| tbl-cap: "Error of the posterior median of nec4param's estimates, as a percentage of the truth: median over 100 datasets, with the interquartile range in parentheses, and the share of 95% credible intervals containing the truth. Default fits, without screening."
+a_err |>
+  mutate(cell = paste0(txt, "; ", pc(cov))) |>
+  select(design, pos, k, estimate, cell) |>
+  pivot_wider(names_from = estimate, values_from = cell) |>
+  arrange(design, factor(pos, names(pos_labels)), k) |>
+  transmute(Design = design, Threshold = pos_labels[pos], k = k,
+            `N(S)EC` = ne, EC10 = ec10, `Range EC50` = ec50r) |>
+  knitr::kable(align = "llrlll")
+```
+
+```{r}
+#| label: fig-a-err
+#| fig-cap: "Posterior median of each estimate of nec4param relative to its true value, for the 100 default fits of each scenario, by the position of the true threshold (columns) and the steepness k. Blue boxes are the original design (D1) and orange boxes the design with a concentration added midway between c1 and c2 (D2). The line at 1 marks an unbiased estimate."
+#| fig-height: 7
+a_sc |>
+  filter(route == "primary") |>
+  mutate(estimate = factor(est_labels[estimate], est_labels),
+         pos = factor(pos_labels[pos], pos_labels), k = factor(k)) |>
+  ggplot(aes(k, exp(lr), fill = design)) +
+  geom_hline(yintercept = 1, colour = "grey50") +
+  geom_boxplot(outlier.size = 0.6, width = 0.7, alpha = 0.8) +
+  scale_fill_manual(values = c(D1 = blue, D2 = orange), name = NULL) +
+  scale_y_log10(breaks = c(0.5, 0.8, 1, 1.25, 1.5, 2, 3)) +
+  facet_grid(estimate ~ pos) +
+  labs(x = "k", y = "posterior median relative to the truth")
+```
+
+### Error against the rules
+
+```{r}
+#| label: a-rules
+a_rule <- lapply(rule_levels, function(r) {
+  a_sc |>
+    mutate(kept = .data[[paste0("pass_", r)]]) |>
+    group_by(route, estimate) |>
+    summarise(rule = r, removed = mean(!kept), n_kept = sum(kept),
+              n_sc = n_distinct(scenario[kept]),
+              top_sc = if (any(kept)) names(sort(table(scenario[kept]), decreasing = TRUE))[1] else NA,
+              top_n = if (any(kept)) max(table(scenario[kept])) else 0L,
+              lr_kept = median(lr[kept]), cov_kept = mean(covered[kept]),
+              lr_all = median(lr), cov_all = mean(covered)) |>
+    ungroup()
+}) |> bind_rows()
+ar <- function(ro, r, e, col) {
+  a_rule[[col]][a_rule$route == ro & a_rule$rule == r & a_rule$estimate == e]
+}
+# Within a scenario, fits kept and removed by the rule with no divergence screen.
+within <- a_sc |>
+  filter(route == "primary") |>
+  group_by(scenario, estimate) |>
+  filter(sum(pass_none) >= 10, sum(!pass_none) >= 10) |>
+  summarise(kept = median(abs(lr[pass_none])), removed = median(abs(lr[!pass_none]))) |>
+  ungroup()
+rho <- a_sc |>
+  filter(route == "primary") |>
+  group_by(scenario, estimate) |>
+  summarise(rho = cor(abs(lr), div_ratio, method = "spearman")) |>
+  group_by(estimate) |>
+  summarise(med = median(rho), lo = min(rho), hi = max(rho))
+rh <- function(e, col) rho[[col]][rho$estimate == e]
+```
+
+To relate the error to the screen, we compared the fits each rule kept with those it failed. Because the divergence rules failed nearly all fits, a rule from 0.25% to zero would have left no estimate for most datasets (@tbl-a-rules). Under the 0.125% rule only `r ar("primary", "p0125", "ne", "n_kept")` of the `r format(n_a, big.mark = ",")` default fits were kept, `r ar("primary", "p0125", "ne", "top_n")` of them from `r ar("primary", "p0125", "ne", "top_sc")`. After refitting, `r ar("refit", "p0125", "ne", "n_kept")` were kept, from `r ar("refit", "p0125", "ne", "n_sc")` scenarios. The errors of the kept fits were smaller than those of all fits (for example, a median N(S)EC error of `r err(ar("refit", "p0125", "ne", "lr_kept"))` for the refitted fits kept by the 0.125% rule, against `r err(ar("refit", "p0125", "ne", "lr_all"))` for all refitted fits). However, the kept fits came mostly from scenarios with small errors (e.g. thresholds midway between c1 and c2), so this comparison mixes scenarios and is likely to overstate the accuracy of the fits a rule keeps.
+
+Within scenarios, the divergences appear to have been only weakly related to the error. The Spearman correlation between the absolute error of a fit and its share of divergent draws had a median across the 18 scenarios of `r fmt(rh("ne", "med"))` for the N(S)EC (range `r fmt(rh("ne", "lo"))` to `r fmt(rh("ne", "hi"))`), `r fmt(rh("ec10", "med"))` for the EC10 and `r fmt(rh("ec50r", "med"))` for the range EC50. In the `r n_distinct(within$scenario)` scenarios with at least ten fits kept and ten removed by the rule with no divergence screen (i.e. on Rhat and ESS), the removed fits had the larger median absolute error of the N(S)EC in `r sum(within$removed > within$kept & within$estimate == "ne")` and of the EC10 in `r sum(within$removed > within$kept & within$estimate == "ec10")`, so the fits failing Rhat or ESS do not appear to have been less accurate either.
+
+```{r}
+#| label: tbl-a-rules
+#| tbl-cap: "Fits of nec4param removed by each rule, over all 18 scenarios (1,800 datasets), and the error and coverage of the N(S)EC and EC10 among the fits kept. The kept fits are not a random sample of scenarios, so their errors are not comparable across rules."
+a_rule |>
+  filter(estimate %in% c("ne", "ec10")) |>
+  select(route, rule, estimate, removed, n_kept, lr_kept, cov_kept) |>
+  pivot_wider(names_from = estimate, values_from = c(lr_kept, cov_kept)) |>
+  mutate(route = factor(route_labels[route], route_labels),
+         rule = factor(rule_labels[rule], rule_labels)) |>
+  arrange(route, rule) |>
+  transmute(Stage = route, Rule = rule, `Fits removed` = pc(removed, 1),
+            `Fits kept` = n_kept,
+            `N(S)EC error` = ifelse(n_kept > 0, err(lr_kept_ne), "–"),
+            `N(S)EC coverage` = ifelse(n_kept > 0, pc(cov_kept_ne), "–"),
+            `EC10 error` = ifelse(n_kept > 0, err(lr_kept_ec10), "–"),
+            `EC10 coverage` = ifelse(n_kept > 0, pc(cov_kept_ec10), "–")) |>
+  knitr::kable(align = "llrrrrrr")
+```
+
+### The added concentration
+
+```{r}
+#| label: a-d2
+d12 <- a_err |>
+  select(pos, k, design, estimate, lr_med, cov) |>
+  pivot_wider(names_from = design, values_from = c(lr_med, cov))
+dd <- function(p, kk, e, col) d12[[col]][d12$pos == p & d12$k == kk & d12$estimate == e]
+better <- d12 |> group_by(estimate) |> summarise(n = sum(abs(lr_med_D2) < abs(lr_med_D1)))
+bt <- function(e) better$n[better$estimate == e]
+```
+
+We compared D2 with D1 for each threshold position and steepness. Adding a concentration midway between c1 and c2 reduced the error of the N(S)EC in `r bt("ne")` of the nine combinations of threshold position and steepness, and of the EC10 in `r bt("ec10")` (@fig-a-err). The largest improvement was where the threshold was at c1, whose N(S)EC error fell from `r err(dd("lo", 3, "ne", "lr_med_D1"))` in D1 to `r err(dd("lo", 3, "ne", "lr_med_D2"))` in D2 (k = 3). In both designs the median estimate was about halfway across the untested interval above the threshold (`r fmt(ae("A_D1_lo_k03", "ne", "q50"), 3)` in D1 and `r fmt(ae("A_D2_lo_k03", "ne", "q50"), 3)` in D2, against a true value of 0.125), so the narrower interval of D2 halved the error. Where the threshold was midway, however, the error increased for k = 3 and 10 (from `r err(dd("mid", 10, "ne", "lr_med_D1"))` to `r err(dd("mid", 10, "ne", "lr_med_D2"))` for k = 10), because the added concentration coincides with the threshold, which is then in the position of a threshold at c1. The added concentration therefore reduced the error where the threshold fell within a narrower interval, but it did not reduce the divergences, which suggests that the width of that interval is not their only cause.
+
+### Location of the divergent draws
+
+```{r}
+#| label: a-necbeta
+nb <- tabs$a_necbeta |> left_join(sc, by = "scenario") |> filter(stage == "primary")
+```
+
+As in Part 1, each divergent draw was ranked within the marginal posteriors of `nec` and `beta`, and the ranks were averaged over the divergent draws of a fit. The divergent draws of the default fits were mainly in the upper part of the posterior of `beta` (median rank `r fmt(median(nb$pct_div_beta, na.rm = TRUE))`, where 0.5 indicates no tendency) and less so in that of `nec` (`r fmt(median(nb$pct_div_nec, na.rm = TRUE))`), and `nec` and `beta` were positively correlated (median `r fmt(median(nb$cor_nec_beta))`). A median of `r pc(median(nb$share_nec_bracket))` of the `nec` draws were between the tested concentrations immediately below and above the posterior median of `nec`. This suggests that the simulation reproduced the trade-off between `nec` and `beta` seen in R15.
+
+## Fits of the `decline` set
+
+### Weight removed
+
+```{r}
+#| label: b-weight
+bw <- fb |>
+  group_by(scenario, route, rule) |>
+  summarise(n_pass = median(n_pass), wr = median(weight_removed),
+            gt_half = sum(weight_removed > 0.5),
+            share = median(ne_nsec_share, na.rm = TRUE)) |>
+  ungroup()
+w <- function(s, ro, r, col) bw[[col]][bw$scenario == s & bw$route == ro & bw$rule == r]
+top6 <- c("nec4param", "ecx4param", "ecxwb1", "ecxwb2", "ecxll5", "ecxll4")
+eq_sum <- eqb |>
+  group_by(scenario, route, model) |>
+  summarise(wi = median(wi_full), fail = mean(!pass_p0125),
+            div = median(div_ratio),
+            ec10 = median(log(ec10_q50 / truth_ec10)),
+            ec10_cens = mean(ec10_p_cens >= 0.5),
+            ec50r = median(log(ec50r_q50 / truth_ec50r))) |>
+  ungroup()
+t6 <- eq_sum |> filter(model %in% top6, route == "primary")
+rest <- eq_sum |> filter(!model %in% top6, route == "primary")
+```
+
+For each dataset and rule, the weight removed is the sum of the unscreened model weights of the equations the rule drops. Six equations held most of the model weight in the default fits (`nec4param`, `ecx4param`, `ecxwb1`, `ecxwb2`, `ecxll5` and `ecxll4`, each with a median weight of `r fmt(min(t6$wi))` to `r fmt(max(t6$wi))`, summing to `r fmt(sum(t6$wi[t6$scenario == "B_T1"]))` for T1), and each of them failed the 0.125% rule in at least `r pc(min(t6$fail))` of the datasets (@tbl-b-eq). Their median shares of divergent draws ranged from `r pc(min(t6$div), 1)` (`nec4param`) to `r pc(max(t6$div), 0)`. Each divergence rule therefore removed a median of about `r fmt(w("B_T1", "primary", "p0125", "wr"), 3)` of the weight for T1 and `r fmt(w("B_T2", "primary", "p0125", "wr"), 3)` for T2, and more than half the weight in `r w("B_T1", "primary", "p0125", "gt_half")` and `r w("B_T2", "primary", "p0125", "gt_half")` of the 100 datasets respectively (@tbl-b-weight). Refitting did not change this, because the six equations still failed the 0.125% rule in at least `r pc(min(eq_sum$fail[eq_sum$route == "refit" & eq_sum$model %in% top6]))` of the refits. The rule with no divergence screen removed a median of `r fmt(w("B_T1", "primary", "none", "wr"))` (T1) and `r fmt(w("B_T2", "primary", "none", "wr"))` (T2) of the weight from the default fits through Rhat and ESS, and a median of 0 after refitting. At least one equation passed each rule in each dataset.
+
+```{r}
+#| label: tbl-b-weight
+#| tbl-cap: "Model weight removed by each rule in arm B, over 100 datasets per truth. The NSEC share is the median share of the model-averaged N(S)EC draws that come from equations whose no-effect estimate is an NSEC."
+bw |>
+  mutate(route = factor(route_labels[route], route_labels),
+         rule = factor(rule_labels[rule], rule_labels),
+         truth = ifelse(scenario == "B_T1", "T1 (nec4param)", "T2 (ecxll4)")) |>
+  arrange(truth, route, rule) |>
+  transmute(Truth = truth, Stage = route, Rule = rule,
+            `Median equations passing` = n_pass,
+            `Median weight removed` = fmt(wr, 3),
+            `Datasets with more than half removed` = gt_half,
+            `NSEC share` = fmt(share)) |>
+  knitr::kable(align = "lllrrrr")
+```
+
+### Error of the model average
+
+```{r}
+#| label: b-err
+b_err <- b_sc |>
+  group_by(scenario, route, rule, estimate) |>
+  summarise(lr_med = median(lr), txt = err_iqr(lr), cov = mean(covered),
+            width = median(log(q975 / q025)), cens = mean(cens)) |>
+  ungroup()
+be <- function(s, ro, r, e, col) {
+  b_err[[col]][b_err$scenario == s & b_err$route == ro & b_err$rule == r &
+                 b_err$estimate == e]
+}
+# Screened average against the average with no divergence screen, per dataset.
+vs_none <- b_sc |>
+  select(scenario, rep, route, rule, estimate, q50) |>
+  group_by(scenario, rep, route, estimate) |>
+  mutate(lr_none = log(q50 / q50[rule == "none"])) |>
+  ungroup() |>
+  filter(rule != "none") |>
+  group_by(scenario, route, rule, estimate) |>
+  summarise(med = median(lr_none), higher = mean(lr_none > 0)) |>
+  ungroup()
+vn <- function(s, ro, r, e, col) {
+  vs_none[[col]][vs_none$scenario == s & vs_none$route == ro & vs_none$rule == r &
+                   vs_none$estimate == e]
+}
+b_ec50 <- b_long |> filter(estimate == "ec50")
+```
+
+We compared the model average under each rule with the truth. Without a divergence screen, the model average was close to the truth for both truths (@tbl-b-err, @fig-b-err). For T1 the median error was `r err(be("B_T1", "primary", "none", "ne", "lr_med"), 1)` for the N(S)EC, `r err(be("B_T1", "primary", "none", "ec10", "lr_med"), 1)` for the EC10 and `r err(be("B_T1", "primary", "none", "ec50r", "lr_med"), 1)` for the range EC50, and `r pc(be("B_T1", "primary", "none", "ec10", "cov"))` of the 95% intervals of the EC10 contained the truth. For T2 the EC10 error was `r err(be("B_T2", "primary", "none", "ec10", "lr_med"), 1)` and the range EC50 error `r err(be("B_T2", "primary", "none", "ec50r", "lr_med"), 1)`.
+
+Under the 0.125% rule, the screened average of the default fits overestimated each of the scored estimates. For T1 the median error was `r err(be("B_T1", "primary", "p0125", "ne", "lr_med"))` for the N(S)EC, `r err(be("B_T1", "primary", "p0125", "ec10", "lr_med"))` for the EC10 and `r err(be("B_T1", "primary", "p0125", "ec50r", "lr_med"))` for the range EC50, and for T2 `r err(be("B_T2", "primary", "p0125", "ec10", "lr_med"))` and `r err(be("B_T2", "primary", "p0125", "ec50r", "lr_med"))` for the EC10 and range EC50. The 0.25%, 0.1% and zero rules gave errors within a few per cent of the 0.125% rule, because they dropped nearly identical sets of equations, and refitting did not reduce the errors (e.g. `r err(be("B_T1", "refit", "p0125", "ec10", "lr_med"))` for the EC10 of T1 after refitting). Compared with the average with no divergence screen on that dataset, the screened EC10 was higher in `r pc(vn("B_T1", "primary", "p0125", "ec10", "higher"))` of the T1 datasets and `r pc(vn("B_T2", "primary", "p0125", "ec10", "higher"))` of the T2 datasets.
+
+The 95% intervals of the screened averages were much wider (for the EC10 of T1, a median ratio of upper to lower limit of `r fmt(exp(be("B_T1", "primary", "p0125", "ec10", "width")), 0)` under the 0.125% rule, against `r fmt(exp(be("B_T1", "primary", "none", "ec10", "width")), 1)` without a screen), so their coverage remained high for the EC10 (`r pc(be("B_T1", "primary", "p0125", "ec10", "cov"))` for T1). However, the coverage of the range EC50 fell to `r pc(be("B_T1", "primary", "p0125", "ec50r", "cov"))` (T1) and `r pc(be("B_T2", "primary", "p0125", "ec50r", "cov"))` (T2), and under the zero rule to `r pc(be("B_T2", "primary", "zero", "ec50r", "cov"))` for T2. The median of the absolute EC50 was censored at the top of the tested range in `r pc(mean(b_ec50$cens))` of the averages, under each rule, which is consistent with its true value.
+
+```{r}
+#| label: tbl-b-err
+#| tbl-cap: "Error of the model-averaged posterior median, as a percentage of the truth: median over 100 datasets with the interquartile range in parentheses, and the share of 95% credible intervals containing the truth. The N(S)EC is not scored for the ecxll4 truth, which has no threshold. The 0.1% rule, whose errors were within a few per cent of those under 0.125%, is omitted."
+b_err |>
+  filter(rule != "p0100") |>
+  mutate(cell = paste0(txt, "; ", pc(cov))) |>
+  select(scenario, route, rule, estimate, cell) |>
+  pivot_wider(names_from = estimate, values_from = cell) |>
+  mutate(route = factor(route_labels[route], route_labels),
+         rule = factor(rule_labels[rule], rule_labels),
+         truth = ifelse(scenario == "B_T1", "T1 (nec4param)", "T2 (ecxll4)")) |>
+  arrange(truth, route, rule) |>
+  transmute(Truth = truth, Stage = route, Rule = rule,
+            `N(S)EC` = ifelse(is.na(ne), "–", ne), EC10 = ec10,
+            `Range EC50` = ec50r) |>
+  knitr::kable(align = "llllll")
+```
+
+```{r}
+#| label: fig-b-err
+#| fig-cap: "Model-averaged posterior median relative to its true value, for the 100 datasets of each truth, by rule. Blue boxes are the default fits and orange boxes the sets after refitting. The line at 1 marks an unbiased estimate. The N(S)EC is not scored for the ecxll4 truth."
+#| fig-height: 7
+b_sc |>
+  mutate(estimate = factor(est_labels[estimate], est_labels),
+         rule = factor(rule_labels[rule], rule_labels),
+         route = factor(route_labels[route], route_labels),
+         truth = ifelse(scenario == "B_T1", "T1 (nec4param)", "T2 (ecxll4)")) |>
+  ggplot(aes(rule, exp(lr), fill = route)) +
+  geom_hline(yintercept = 1, colour = "grey50") +
+  geom_boxplot(outlier.size = 0.6, width = 0.7, alpha = 0.8) +
+  scale_fill_manual(values = unname(c(blue, orange)), name = NULL) +
+  scale_y_log10(breaks = c(0.25, 0.5, 1, 2, 4)) +
+  facet_grid(estimate ~ truth) +
+  labs(x = "rule", y = "posterior median relative to the truth")
+```
+
+### Equations kept and dropped
+
+To find the source of this bias, we compared each equation's own estimates with the truth. The screened average appears to have been biased because the equations that passed the divergence rules described these data poorly. Each of the six equations with most of the weight estimated the EC10 within `r pc(max(abs(exp(t6$ec10) - 1)))` of the truth and the range EC50 within `r pc(max(abs(exp(t6$ec50r) - 1)))` (medians over datasets, @tbl-b-eq). In contrast, the equations that usually passed (e.g. `ecxexp`, `ecxlin`, `ecxll3` and `ecxwb2p3`) overestimated the EC10 by `r pc(min(exp(rest$ec10[rest$model %in% c("ecxexp", "ecxlin", "ecxll3", "ecxwb2p3")]) - 1))` to `r pc(max(exp(rest$ec10[rest$model %in% c("ecxexp", "ecxlin", "ecxll3", "ecxwb2p3")]) - 1))` and the range EC50 by more than `r pc(min(exp(rest$ec50r[rest$model %in% c("ecxexp", "ecxlin", "ecxll3", "ecxwb2p3")]) - 1))`, `ecxsigm` underestimated the EC10 by about a third, and `ecxflat` estimated no decline at all. Their weights were small (medians of at most `r fmt(max(rest$wi), 3)`), so they changed the unscreened average little, but once the six were dropped their weights were rescaled to sum to one. The share of the N(S)EC draws that came from NSEC-type equations rose accordingly, from a median of `r fmt(w("B_T1", "primary", "none", "share"))` without a divergence screen to `r fmt(w("B_T1", "primary", "p0125", "share"))` under the 0.125% rule for T1 (@tbl-b-weight). This suggests that the screened N(S)EC was almost entirely an NSEC from smooth equations whose decline begins well above the true threshold.
+
+```{r}
+#| label: tbl-b-eq
+#| tbl-cap: "Equations of the decline set in arm B, default fits: median model weight, share of the 100 datasets in which the equation failed the 0.125% rule, median share of divergent draws, and the median error of the equation's own EC10 and (for T1) range EC50. The ecxflat curve does not decline, so its EC10 is censored at the top of the tested range."
+eq_sum |>
+  filter(route == "primary") |>
+  mutate(truth = ifelse(scenario == "B_T1", "T1", "T2"),
+         ec10_txt = ifelse(ec10_cens >= 0.5, "censored", err(ec10)),
+         ec50r_txt = ifelse(ec10_cens >= 0.5, "censored", err(ec50r))) |>
+  select(model, truth, wi, fail, div, ec10_txt, ec50r_txt) |>
+  pivot_wider(names_from = truth, values_from = c(wi, fail, div, ec10_txt, ec50r_txt)) |>
+  arrange(desc(wi_T1)) |>
+  transmute(Equation = model,
+            `Weight (T1)` = fmt(wi_T1, 3), `Fail 0.125% (T1)` = pc(fail_T1),
+            `Divergent (T1)` = pc(div_T1, 1), `EC10 error (T1)` = ec10_txt_T1,
+            `Range EC50 error (T1)` = ec50r_txt_T1,
+            `Weight (T2)` = fmt(wi_T2, 3), `Fail 0.125% (T2)` = pc(fail_T2),
+            `EC10 error (T2)` = ec10_txt_T2) |>
+  knitr::kable(align = "lrrrrrrrr")
+```
+
+## Limitations
+
+The simulation used a single design, the sparse design of R15 with two observations at each of six concentrations, a Gaussian response and the regularising priors, and its results may not apply to designs with more concentrations or replicates, other response families, or fits at the `bnec()` defaults. The truths were the posterior medians of two fits to one record, so the scenarios of arm B share R15's shallow decline to about 0.70 of the control, which is why the absolute EC50 could not be scored. In arm A, the rules from 0.25% to zero failed so many fits that the error of the fits they kept rests on few fits from few scenarios. The model average with no divergence screen still applies the Rhat and ESS criteria, so it is not the average `bnec()` itself returns, although after refitting it dropped no equation in most datasets and was then identical to it. The bias of the screened average would probably be smaller in a design where the equations failing the screen held less of the weight, or where the equations that pass described the data well. A second design for arm B, taken from the record whose averages under 0.25% and 0.125% differed most in Part 1, was planned if time allowed and was not run.
+
+## Provenance
+
+```{r}
+#| label: provenance
+at <- tabs$a_timing
+bt_ <- tabs$b_timing
+```
+
+The fits were made with `bayesnec` 3.0.0 (commit `bd160b83`), R 4.6.1, `brms` 2.23.0, `cmdstanr` 0.9.0, CmdStan 2.39.0 and `loo` 2.10.1, in the Singularity image of the reanalysis (SHA-256 `c2a7b74f9bec3f9bdb8150503c5dd4fd53f8c3d7e7df905d7d46945bca46ff45`), on the AIMS HPC (`cpuq`, four cores and 16 GB per task). `bayesnec` was installed by job 949631, and a pilot (job 949635) measured run times and confirmed that the second dataset of a scenario reused the compiled programs. The fits were made by array jobs 949638 (arm A, 72 tasks of 25 datasets), 949641 (arm B, 40 tasks of 5) and 949642 (arm B refits, 40 tasks of 5), and the estimates and averages by jobs 949684 (arm B), 949695 and 949709 (arm A). A default fit of `nec4param` took a median of `r round(median(at$elapsed_s[at$stage == "primary"]))` s and its refit `r round(median(at$elapsed_s[at$stage == "refit"]))` s; a default fit of the set took a median of `r round(median(bt_$elapsed_s[bt_$route == "primary"]))` s and its refits `r round(median(bt_$elapsed_s[bt_$route == "refit"]))` s. The fitting tasks recorded compendium commits `86f25c7` and `b2a3775`, between which the fitting code did not change.
+
+The data of replicate `i` of a scenario were simulated after `set.seed(1000 j + i)`, with the Mersenne-Twister, Inversion and Rejection generators, where `j` is the scenario's index (1 to 18 in arm A in the order of @tbl-a-div, 101 for T1 and 102 for T2), and that seed was also passed to `bnec()` and `update()`. The weights of a rule that drops equations were drawn after `set.seed(5e8 + 1e5 j + 100 i + 10 s + r)`, where `s` is 1 for the default fits and 2 for the refitted set and `r` is the position of the rule in @tbl-rule-def. The averages were computed on the HPC because the Bayesian bootstrap weights of `loo` 2.10.1 and 2.8.0 differed for the pilot datasets (`notes/part2_equivalence.md`). The code is in `R/simulate.R`, `R/part2_fit.R`, `R/part2_summary.R`, `R/part2_run.R`, `R/part2_average.R` and the shared `R/rules.R` and `R/average.R`, the cluster scripts in `hpc/`, and the collated outputs in `data/part2/part2_tables.rds` (by `analysis/part2_collate.R`), from which this report was rendered. The fits themselves are kept on the HPC scratch disk.
