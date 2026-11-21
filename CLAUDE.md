@@ -22,8 +22,10 @@ Part 1 reads model fits made for a reanalysis whose repository is not public.
 Those records appear here only under anonymised IDs `R01` to `R51`.
 
 - The key linking an ID to its source record, file paths and SHA-256 hashes is
-  `private/record_key.csv`. It is git-ignored, and a copy is kept on the HPC
-  under `/export/scratch/<user>/divsens/private/`. Never commit it, and never
+  `private/record_key.csv`. It is git-ignored. Copies are kept on the HPC
+  under `/export/scratch/<user>/divsens/private/` and in the author's AIMS
+  OneDrive under `divergence-screen-sensitivity-private/`. Update all three
+  together. Never commit it, and never
   write a source record name, study code or source file name to a tracked
   file, a commit message, an issue or a pull request.
 - Concentrations in tracked files are divided by the record's highest tested
