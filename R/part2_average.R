@@ -111,8 +111,9 @@ part2_rule_index <- function(x, est, tab, row, ctl) {
 
 #' Model averages under each rule, with the range EC50
 #' @noRd
-part2_rule_averages <- function(x, est, tab, seeds) {
-  avg <- rule_averages(x, est, tab, seeds)
+part2_rule_averages <- function(x, est, tab, seeds,
+                                rules = divergence_rules()) {
+  avg <- rule_averages(x, est, tab, seeds, rules)
   ctl <- if (inherits(x, "bayesmanecfit")) weight_controls(x)
   extra <- lapply(seq_len(nrow(avg)), function(i) {
     index <- part2_rule_index(x, est, tab, avg[i, ], ctl)
@@ -128,7 +129,8 @@ part2_rule_averages <- function(x, est, tab, seeds) {
 
 #' Per-equation table and rule averages of one fitted set or single fit
 #' @noRd
-part2_average_fit <- function(x, seeds, cores = 1) {
+part2_average_fit <- function(x, seeds, cores = 1,
+                              rules = divergence_rules()) {
   scale <- reporting_scale(x)
   if (!isTRUE(all.equal(scale$conc_scale, 1))) {
     stop("the fit is not on the normalised concentration scale", call. = FALSE)
@@ -144,13 +146,11 @@ part2_average_fit <- function(x, seeds, cores = 1) {
                stringsAsFactors = FALSE),
     dplyr::bind_rows(lapply(est, part2_equation_summary))
   )
-  for (r in divergence_rules()$rule) {
-    eq[[paste0("pass_", r)]] <- passes_rule(
-      tab, divergence_rules()$div_max[divergence_rules()$rule == r]
-    )
+  for (r in rules$rule) {
+    eq[[paste0("pass_", r)]] <- passes_rule(tab, rules$div_max[rules$rule == r])
   }
   rownames(eq) <- NULL
-  list(eq = eq, avg = part2_rule_averages(x, est, tab, seeds),
+  list(eq = eq, avg = part2_rule_averages(x, est, tab, seeds, rules),
        notes = unique(unlist(lapply(est, `[[`, "notes"))))
 }
 

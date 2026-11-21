@@ -1,0 +1,71 @@
+#!/bin/bash
+# Part 3 on the AIMS HPC: deploy, submit, check and fetch.
+#
+#   hpc/part3-hpc.sh deploy
+#   hpc/part3-hpc.sh job <name> <script> <time> <cpus> [args] [-- sbatch options]
+#   hpc/part3-hpc.sh array <name> <script> <task file> <time> [-- sbatch options]
+#   hpc/part3-hpc.sh status
+#   hpc/part3-hpc.sh fetch
+#
+# `job` runs one R script in the image; `array` runs one task per line of a task
+# file under hpc/part3-tasks/, passing the file and the line number to the
+# script. Job names are prefixed with p3-. Arrays run at most MAX_TASKS (8) at
+# once. Settings are in hpc/local.conf, as for Part 2.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+# shellcheck source=/dev/null
+[ -f hpc/local.conf ] && . ./hpc/local.conf
+: "${HOST:?set HOST in hpc/local.conf}"
+MAX_TASKS="${MAX_TASKS:-8}"
+SSH_ARGS=(-o BatchMode=yes -o UpdateHostKeys=no -o LogLevel=ERROR)
+RSYNC_SSH="ssh -o BatchMode=yes -o UpdateHostKeys=no -o LogLevel=ERROR"
+remote() { ssh -n "${SSH_ARGS[@]}" "$HOST" "module load slurm >/dev/null 2>&1 || true; $*"; }
+
+RUSER=$(remote 'echo $USER')
+BASE="/export/scratch/$RUSER/divsens/part3"
+CODE="$BASE/code"
+
+cmd="${1:-}"; shift || true
+case "$cmd" in
+  deploy)
+    dirty=$(git status --porcelain -- R hpc data/part2 data/part3 | wc -l)
+    remote "mkdir -p $CODE/data/part2 $CODE/data/part3 $BASE/logs"
+    rsync -az --delete -e "$RSYNC_SSH" --exclude local.conf R hpc DESCRIPTION "$HOST:$CODE/"
+    rsync -az -e "$RSYNC_SSH" data/part2/design.rds "$HOST:$CODE/data/part2/"
+    printf 'deploy: %s\ncompendium_commit: %s (%s changed or new file(s) under R/, hpc/ and data/)\nbayesnec_commit: bd160b834d6f\n' \
+      "$(date -Is)" "$(git rev-parse HEAD)" "$dirty" | ssh "${SSH_ARGS[@]}" "$HOST" "cat > $CODE/PROVENANCE"
+    remote "cat $CODE/PROVENANCE"
+    ;;
+  job)
+    name="$1"; script="$2"; t="$3"; cpus="$4"; shift 4
+    args=""; extra=""
+    while [ $# -gt 0 ] && [ "$1" != "--" ]; do args="$args $1"; shift; done
+    [ "${1:-}" = "--" ] && { shift; extra="$*"; }
+    remote "cd $CODE && sbatch --parsable --job-name=p3-$name --time=$t --cpus-per-task=$cpus --output=$BASE/logs/%x-%j.log --export=ALL,PART3_SCRIPT=$script,PART3_ARGS='${args# }' $extra hpc/part3-job.slurm"
+    ;;
+  array)
+    name="$1"; script="$2"; tasks="$3"; t="$4"; shift 4
+    extra=""; [ "${1:-}" = "--" ] && { shift; extra="$*"; }
+    n=$(grep -c . "hpc/part3-tasks/$tasks")
+    idx="${PART3_ARRAY:-1-$n}"
+    remote "cd $CODE && sbatch --parsable --job-name=p3-$name --array=$idx%$MAX_TASKS --time=$t --cpus-per-task=4 --output=$BASE/logs/%x-%A_%a.log --export=ALL,PART3_SCRIPT=$script,PART3_ARGS='hpc/part3-tasks/$tasks @ID@' $extra hpc/part3-job.slurm"
+    ;;
+  status)
+    remote "squeue -u $RUSER -o '%.16i %.14j %.2t %.10M %.10l %R' | awk 'NR==1 || \$2 ~ /^p3-/'"
+    remote "cd $BASE && for d in out armB_rules; do [ -d \$d ] && echo \"\$d: \$(find \$d -name 'rep_*.rds' | wc -l) replicates\"; done; true"
+    ;;
+  fetch)
+    mkdir -p ignore/part3
+    for d in out armB_rules priors; do
+      if remote "[ -d $BASE/$d ]"; then
+        rsync -az -e "$RSYNC_SSH" "$HOST:$BASE/$d" ignore/part3/
+      fi
+    done
+    remote "[ -f $BASE/designs.rds ]" && rsync -az -e "$RSYNC_SSH" "$HOST:$BASE/designs.rds" ignore/part3/
+    rsync -az -e "$RSYNC_SSH" "$HOST:$BASE/logs/" ignore/part3/logs/
+    echo "fetched into ignore/part3/"
+    ;;
+  *)
+    sed -n '2,14p' "$0"; exit 1 ;;
+esac

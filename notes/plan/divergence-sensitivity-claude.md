@@ -280,6 +280,94 @@ range of `log(q50 / truth)`, coverage, the share of fits or of weight removed, a
 the error against `div_ratio` and the share of fits each rule removes. For arm B, the error of
 the screened average against the unscreened one, by truth.
 
+## Part 3, other designs
+
+Requested by RF on 2026-11-21 ("test a few more designs to understand the generality of this
+result"), after Part 2 found at `R15`'s design that each divergence rule removed about 0.99 of
+the weight and the screened average overestimated the EC10 by about 30% and the range EC50 by
+about 110%, whereas the average screened on Rhat and ESS alone was within 2-4% with about 99%
+coverage. Mechanisms to test: (a) the bias arises because the equations that pass cannot
+describe a curve that levels off above zero; (b) the divergences come from sparse replication
+and the spacing of the design; (c) the divergent share does not track the error. Branch
+`part3`, from `part2`.
+
+### Step 0, the designs of the records
+
+`R/part3_designs.R`, run on the HPC by `hpc/part3-designs.R` on the 51 primary fits of the
+snapshot, writes one row per record (`data/part3/designs.rds`, keyed by `anon_id`; levels
+divided by `conc_scale`, the reporting scale of `reporting_scale()`): family and link; `x_fit`;
+number of observations and of concentrations (control included); minimum, median and largest
+observations per concentration; median trials (binomial families); lowest non-zero level;
+median, smallest and largest ratio of successive non-zero levels and the coefficient of
+variation of their logs; the observed plateau (mean response at the highest level over that
+at the control); `bot / top` of the highest-weight equation on the response scale where it
+has both; that equation and its weight; the equation set and `prior_type`; and the weight and
+number of equations failing `p0125` in the primary set. Result (2026-11-21):
+
+- Families: 23 binomial, 11 gaussian, 8 gamma, 5 beta-binomial, 4 negative binomial.
+- Concentrations including the control: 6 in 25 records (4 to 8 overall).
+- Spacing: median ratio of successive levels 2.0 (quartiles 1.5 and 3.1); 19 records are
+  close to geometric (CV of log ratios below 0.3), with a median ratio of 2.
+- Replication: the continuous records (gaussian, gamma) have at least three observations per
+  concentration in 10 of 19 and two in 3; 21 of the 23 binomial records have one observation
+  per concentration (median 60 trials).
+- Plateau: the observed plateau is at least 0.5 in 13 records and below 0.1 in 29.
+- Weight failing `p0125` in the primary set: median 0.86 for records with a plateau of at
+  least 0.5 and two or fewer observations per concentration (7 records), 0.51 with a plateau
+  and three or more (6), and 0.16-0.17 for records declining below half the control (38).
+
+### Scenarios
+
+Decline set, gaussian, identity link, sampler defaults, and the fit, refit and averaging
+workflow of arm B. Truths keep `R15`'s `top`, `beta`, `nec` (T1, `nec4param`) or `ec50` (T2,
+`ecxll4`) and residual standard deviation; only the factor under test changes. Factors:
+plateau, `bot` as fitted to `R15` (`bot / top` = 0.70) or 0 (full decline); replication, two
+observations per concentration or three (the most common adequate replication of the
+continuous records); spacing, `R15`'s levels (0, 0.125, 0.25, 0.625, 0.75, 1) or a geometric
+series with ratio 2 and six levels (0, 1/16, 1/8, 1/4, 1/2, 1), the most common spacing and
+number of levels. The true `nec` (0.185) and `ec50` (0.214) lie between 0.125 and 0.25 in both
+spacings. Priors follow the reanalysis rule (D134): `prior_type = "regularizing"` where some
+concentration has fewer than three observations, `"uninformative"` otherwise, fixed per scenario
+from dataset 0 with `get_priors()` as in Part 2. Fifty datasets per scenario (100 if the pilot
+shows that is affordable). In order of priority, each for T1 and T2:
+
+| Group | Cell | Levels | Observations | Plateau | Priors |
+|---|---|---|---|---|---|
+| (Part 2) | arm B | `R15` | 2 | 0.70 | regularising |
+| 1 | `R15_r2_full` | `R15` | 2 | 0 | regularising |
+| 2 | `R15_rA_p70` | `R15` | 3 | 0.70 | uninformative |
+| 3 | `geo_rA_p70` | geometric | 3 | 0.70 | uninformative |
+| 4 | `geo_r2_p70` | geometric | 2 | 0.70 | regularising |
+| 5 | `R15_rA_full`, `geo_rA_full` | both | 3 | 0 | uninformative |
+
+The binomial records (45% of the 51) decline fully with one observation per concentration,
+and a median of 0.17 of their weight fails `p0125` in their primary sets. A binomial design is
+the next step, after the gaussian designs: it needs a trials term in the simulation, the
+formula and the priors, and the reanalysis' prior rule for them (`uninformative` in all 23
+binomial records) differs from D134 as stated for continuous responses. Scenario indices (seeds) are 201 onwards in the row order of
+`part3_scenarios()`.
+
+### Rules, averaging and scoring
+
+`part3_rules()`: the five rules of Part 2, then `p0500`, `p1000`, `p2000`, `p5000`, `p10000`
+and `p20000` (fail when `n_div / ndraws` exceeds 0.5%, 1%, 2%, 5%, 10% or 20%; Rhat and ESS
+criteria as before). Seeds of rule `j` for dataset `i` and route `s`: `5e8 + 1e5 index + 100 i
++ 10 s + j` for `j` up to 5 (as in Part 2) and `5e8 + 1e5 index + 100 i + 10 s + 50 + (j - 5)`
+for the added rules, so no seed is shared. Part 2's arm B fits are averaged again under all 11
+rules (`part3_reaverage_b()`); the first five must reproduce Part 2's averages exactly.
+Averaging and per-equation estimates as in Part 2 (`part2_average_fit()`, with the rules
+table passed through). Scores as in Part 2 for each average, plus each equation's own error
+against the truth. The absolute EC50 is finite under a full decline and is scored there as
+well.
+
+### Computing
+
+One task fits, refits and averages each dataset in turn (`part3_run_rep()`), keeping the fits
+on scratch under `/export/scratch/rfisher/divsens/part3/fits/` and the result under `out/`.
+Pilot: one task per scenario, dataset 1, compiling each scenario's programs into a shared
+seed cache that the production tasks link to. Production: blocks of five datasets, 4 cores,
+time limit sized from the pilot, at most 8 tasks at once per array, `cpuq` only.
+
 ## Working rules
 
 - Commit each step; never commit `private/` or a fit. Commit messages short, ending with the

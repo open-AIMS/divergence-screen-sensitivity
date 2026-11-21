@@ -1,0 +1,113 @@
+# Scenarios, rules and seeds of Part 3, which repeats Part 2's model-set arm
+# (arm B) at other designs. Truths keep R15's top, beta, nec and ec50; only the
+# lower plateau, the replication and the spacing of the design change.
+
+#' The rules of Part 3: Part 2's five, then six wider cutoffs
+#'
+#' The first five rows are `divergence_rules()`, in its order, so that their
+#' seeds and results are those of Part 2.
+#' @noRd
+part3_rules <- function() {
+  rbind(divergence_rules(), data.frame(
+    rule = c("p0500", "p1000", "p2000", "p5000", "p10000", "p20000"),
+    div_max = c(0.005, 0.01, 0.02, 0.05, 0.1, 0.2),
+    stringsAsFactors = FALSE
+  ))
+}
+
+#' Seeds of the reweighted averages, one per rule
+#'
+#' Rules 1 to 5 take Part 2's seeds (`part2_avg_seeds()`); the added rules take
+#' 50 more, so that no seed is shared between a route and a rule.
+#' @noRd
+part3_avg_seeds <- function(spec, rep, route_i, rules = part3_rules()) {
+  j <- seq_len(nrow(rules))
+  base <- 5e8 + spec$index * 1e5 + rep * 100 + route_i * 10
+  stats::setNames(ifelse(j <= 5, base + j, base + 50 + (j - 5)), rules$rule)
+}
+
+#' Concentration levels of a design
+#'
+#' @param design The Part 2 design list (R15's levels).
+#' @param id `"R15"` or `"geo"`.
+#' @noRd
+part3_levels <- function(design, id) {
+  switch(id,
+    R15 = design$levels,
+    # A control and a geometric series ending at the highest concentration.
+    geo = c(0, 1 / part3_geo$ratio^((part3_geo$n_conc - 2):0)),
+    stop("unknown levels ", id, call. = FALSE)
+  )
+}
+
+#' Spacing of the geometric design, chosen from the records (data/part3)
+#' @noRd
+part3_geo <- list(ratio = NA_real_, n_conc = NA_integer_)
+
+#' The scenarios of Part 3
+#'
+#' One row per truth and design. `prior_type` follows the reanalysis: the
+#' regularising set where some concentration has fewer than three
+#' observations. `group` is the order of priority. `index` fixes the seeds, so
+#' do not reorder the rows.
+#' @noRd
+part3_scenarios <- function(design, adequate_rep) {
+  t1 <- design$truth$nec4param
+  t2 <- design$truth$ecxll4
+  cells <- data.frame(
+    code = c("R15_r2_full", "R15_rA_p70", "geo_rA_p70", "geo_r2_p70",
+             "R15_rA_full", "geo_rA_full", "geo_r2_full"),
+    levels = c("R15", "R15", "geo", "geo", "R15", "geo", "geo"),
+    n_rep = c(2L, adequate_rep, adequate_rep, 2L, adequate_rep, adequate_rep, 2L),
+    plateau = c("full", "0.70", "0.70", "0.70", "full", "full", "full"),
+    group = c(1L, 2L, 3L, 4L, 5L, 5L, 6L),
+    stringsAsFactors = FALSE
+  )
+  out <- do.call(rbind, lapply(seq_len(nrow(cells)), function(i) {
+    cl <- cells[i, ]
+    full <- identical(cl$plateau, "full")
+    data.frame(
+      scenario = paste0(c("T1_", "T2_"), cl$code),
+      cell = cl$code, truth_model = c("nec4param", "ecxll4"),
+      levels = cl$levels, n_rep = cl$n_rep, plateau = cl$plateau,
+      group = cl$group,
+      top = c(t1[["top"]], t2[["top"]]),
+      bot = if (full) c(0, 0) else c(t1[["bot"]], t2[["bot"]]),
+      beta = c(t1[["beta"]], t2[["beta"]]),
+      nec = c(t1[["nec"]], NA_real_), ec50 = c(NA_real_, t2[["ec50"]]),
+      sigma = c(t1[["sigma"]], t2[["sigma"]]),
+      prior_type = if (cl$n_rep < 3) "regularizing" else "uninformative",
+      index = 200L + 2L * (i - 1L) + 1:2,
+      stringsAsFactors = FALSE
+    )
+  }))
+  out$arm <- "C"
+  out
+}
+
+#' One scenario as a list
+#' @noRd
+part3_scenario <- function(design, id, adequate_rep) {
+  sc <- part3_scenarios(design, adequate_rep)
+  row <- sc[sc$scenario == id, , drop = FALSE]
+  if (nrow(row) != 1L) stop("unknown scenario ", id, call. = FALSE)
+  as.list(row)
+}
+
+#' Simulate one dataset of a Part 3 scenario
+#' @noRd
+part3_simulate <- function(spec, design, rep) {
+  conc <- rep(part3_levels(design, spec$levels), each = spec$n_rep)
+  set.seed(part2_seed(spec, rep), kind = "Mersenne-Twister",
+           normal.kind = "Inversion", sample.kind = "Rejection")
+  mu <- part2_mean(conc, spec)
+  data.frame(conc = conc, response = stats::rnorm(length(conc), mu, spec$sigma))
+}
+
+#' Fixed priors of a scenario, from dataset 0
+#' @noRd
+part3_priors <- function(spec, design) {
+  d0 <- part3_simulate(spec, design, 0)
+  bayesnec::get_priors(part2_formula("decline"), data = d0,
+                       family = stats::gaussian(), prior_type = spec$prior_type)
+}

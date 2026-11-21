@@ -46,6 +46,16 @@ The second arm fits the set of 15 equations fitted to the motivating record, wit
 
 Each scenario has 100 simulated datasets. For each arm and rule we tabulate the median error of each estimate relative to the truth, how often the 95% interval contains the truth, and how many fits or how much weight the rule removed. Part 2 is done when those tables exist for both arms.
 
+## Other designs
+
+In Part 3 we test whether the main result of Part 2 is also found at designs other than the motivating record's. RF asked for it on 2026-11-21: the decision whether to keep divergent fits in the reanalysis depends on that result, and needs a justification that does not rest on one design.
+
+At the motivating record's design, the equations able to describe a decline that levels off above zero diverged in nearly every dataset, so every divergence rule removed almost all of the model weight. The equations that remained declined towards zero, or were linear or flat, and the screened average overestimated the EC10 by about 30% and the EC50 by about 110%. The average screened on Rhat and ESS alone was within a few per cent of the truth. Three explanations are tested: that the bias arises because the equations that pass cannot describe a curve that levels off above zero; that the divergences come from sparse replication and the spacing of the concentrations; and that the share of divergent draws does not track the error.
+
+The designs of the 51 reanalysis records are tabulated first (family, number of concentrations, replication, spacing, and how far the response declines), so that the simulated designs can be chosen to represent common cases. The simulation then repeats Part 2's model-set arm, changing one factor at a time from the motivating record's design: a decline to zero in place of a decline to about 0.70 of the control, three observations per concentration in place of two, and concentrations spaced by a factor of two in place of the record's spacing. The truths keep the record's control level, rate of decline and threshold. Each design is simulated 50 times for each of the two truths of Part 2, fitted with the full workflow (fit, refit of the equations that fail, model averaging), and scored as in Part 2. The rules compared add six wider cutoffs (0.5% to 20% of draws) to the five of Part 2, and the Part 2 fits are averaged again under them. Each equation's own error is also recorded, to show which equations are biased and which diverge.
+
+Part 3 is done when a report gives, for each design and rule, the error and coverage of the screened and unscreened averages and the weight removed, states which share of the 51 records each simulated design resembles, and says where keeping divergent equations gives accurate estimates and where it does not.
+
 ## Data and anonymisation
 
 The reanalysis repository is not public, so its records appear here only as `R01` to `R51`, and concentrations are divided by each record's highest tested concentration. A key outside the repository links each ID to its source record and to the SHA-256 hash of each fit, so the link can be published if the reanalysis is. The fits are read from a fixed copy on the HPC, not from the reanalysis repository, which other work is still changing.
