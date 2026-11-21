@@ -93,3 +93,18 @@ part3_design_levels <- function(id, path) {
   tab <- table(conc)
   data.frame(anon_id = id, level = as.numeric(names(tab)), n = as.vector(tab))
 }
+
+#' Residual shape of a record's highest-weight equation
+#'
+#' The posterior median of the `shape` parameter of a Gamma fit, and the
+#' residual coefficient of variation it implies, 1 / sqrt(shape).
+#' @noRd
+part3_record_shape <- function(id, path) {
+  x <- readRDS(path)
+  wi <- stats::setNames(x$mod_stats$wi, x$mod_stats$model)
+  best <- names(wi)[which.max(wi)]
+  dr <- as.data.frame(posterior::as_draws_df(equation_fits(x)[[best]]))
+  shape <- stats::median(dr$shape)
+  data.frame(anon_id = id, best_model = best, shape = shape,
+             cv = 1 / sqrt(shape), stringsAsFactors = FALSE)
+}

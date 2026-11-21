@@ -19,7 +19,12 @@ w <- function(x, name) {
   utils::write.table(x, file.path(out, name), quote = FALSE, row.names = FALSE,
                      col.names = FALSE)
 }
-w(data.frame(route = "S", scenario = sc$scenario, from = 1L, to = 1L), "pilot.txt")
+g5 <- sc$group <= 5
+w(data.frame(route = "S", scenario = sc$scenario[g5], from = 1L, to = 1L), "pilot.txt")
 w(blocks("S", sc$scenario[sc$group <= 2], n_rep, block), "prod1.txt")
-w(blocks("S", sc$scenario[sc$group >= 3], n_rep, block), "prod2.txt")
+w(blocks("S", sc$scenario[sc$group >= 3 & g5], n_rep, block), "prod2.txt")
+# Group 6, the Gamma scenarios, added after the first arrays were submitted.
+w(data.frame(route = "S", scenario = sc$scenario[sc$group == 6], from = 1L, to = 1L),
+  "pilot6.txt")
+w(blocks("S", sc$scenario[sc$group == 6], n_rep, block), "prod3.txt")
 w(blocks("R", c("B_T1", "B_T2"), 100L, 5L), "armB_rules.txt")

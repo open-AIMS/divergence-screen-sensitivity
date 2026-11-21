@@ -53,7 +53,11 @@ part3_run_rep <- function(spec, design, rep, root, prior, cores = 4,
   data <- part3_simulate(spec, design, rep)
   fit_design <- list(fit_request = list(prior_type = spec$prior_type))
   fit1 <- part2_timed(function() {
-    part2_bnec(data, "decline", prior, seed, fit_design, cores)
+    if (identical(spec$family, "gamma")) {
+      part3_bnec_family(data, prior, seed, spec, cores)
+    } else {
+      part2_bnec(data, "decline", prior, seed, fit_design, cores)
+    }
   })
   part2_save(fit1$value, p$fit_primary)
   diag1 <- part2_diagnostics(fit1$value)
