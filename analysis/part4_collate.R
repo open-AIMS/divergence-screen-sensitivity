@@ -1,0 +1,99 @@
+# Collate the Part 4 outputs into the tables the report reads.
+#
+#   Rscript analysis/part4_collate.R <fetched directory>
+#
+# Reads the files fetched by `PART_DIR=part4 hpc/part3-hpc.sh fetch` (by default
+# into ignore/part4/): sbc/priors/<cell>.rds, sbc/out/<cell>/draw_NNN.rds and
+# out/<scenario>/rep_NNN.rds. Writes data/part4/part4_tables.rds, a list of
+# `sbc_cells` (cells with their priors and prior ESS), `sbc_draws` (one row per
+# draw: true values, flags, fit errors), `sbc_diag` (one row per draw and
+# route: sampler diagnostics), `sbc_ranks` (one row per draw, route and
+# quantity), `scenarios`, `avg`, `eq`, `fits` (the pipeline designs, as in
+# Part 3) and `meta`. Concentrations are on the normalised scale.
+args <- commandArgs(trailingOnly = TRUE)
+src <- if (length(args)) args[1] else "ignore/part4"
+for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
+            "R/part4_sim.R", "R/part4_sbc.R")) {
+  source(f)
+}
+design <- part2_read_design("data/part2/design.rds")
+read_all <- function(dir, pattern) {
+  files <- list.files(dir, pattern = pattern, recursive = TRUE, full.names = TRUE)
+  lapply(files, readRDS)
+}
+
+# SBC
+cells <- part4_sbc_cells()
+pri <- read_all(file.path(src, "sbc", "priors"), "\\.rds$")
+sbc_cells <- dplyr::bind_rows(lapply(pri, function(p) {
+  ps <- p$prior_summary[p$prior_summary$source == "user", ]
+  data.frame(cell = p$cell$cell, equation = p$cell$equation, design = p$cell$design,
+             priors = paste0(ifelse(nzchar(ps$nlpar), ps$nlpar, ps$class), " ~ ",
+                             ps$prior, ifelse(nzchar(ps$ub), paste0(" [", ps$lb, ", ",
+                                                                   ps$ub, "]"), ""),
+                             collapse = "; "),
+             min_prior_ess = min(p$ess), stringsAsFactors = FALSE)
+}))
+draws <- read_all(file.path(src, "sbc", "out"), "^draw_[0-9]+\\.rds$")
+sbc_draws <- dplyr::bind_rows(lapply(draws, function(o) {
+  th <- as.list(o$theta)
+  names(th) <- sub("^b_(.*)_Intercept$", "\\1", names(th))
+  cbind(data.frame(cell = o$cell, equation = o$equation, design = o$design,
+                   i = o$i, flat = o$flags[["flat"]], rising = o$flags[["rising"]],
+                   fit_error = !is.null(o$error),
+                   refit_error = !is.null(o$refit_error), seconds = o$seconds,
+                   stringsAsFactors = FALSE),
+        as.data.frame(th))
+}))
+tag <- function(o, d) {
+  if (is.null(d) || !nrow(d)) return(NULL)
+  cbind(cell = o$cell, equation = o$equation, design = o$design, i = o$i, d,
+        stringsAsFactors = FALSE)
+}
+sbc_diag <- dplyr::bind_rows(lapply(draws, function(o) tag(o, o$diag)))
+sbc_ranks <- dplyr::bind_rows(lapply(draws, function(o) tag(o, o$ranks)))
+
+# Pipeline designs
+sc <- part4_scenarios(design)
+t <- t(vapply(sc$scenario, function(s) part2_truth_all(part4_scenario(design, s)),
+              numeric(4)))
+colnames(t) <- paste0("truth_", colnames(t))
+scenarios <- cbind(sc, as.data.frame(t), row.names = NULL)
+new <- read_all(file.path(src, "out"), "^rep_[0-9]+\\.rds$")
+tag2 <- function(x, d) {
+  if (is.null(d) || !nrow(d)) return(NULL)
+  cbind(scenario = x$scenario, rep = x$rep, d, stringsAsFactors = FALSE)
+}
+avg <- dplyr::bind_rows(lapply(new, function(x) tag2(x, x$avg)))
+eq <- dplyr::bind_rows(lapply(new, function(x) tag2(x, x$eq)))
+fits <- dplyr::bind_rows(lapply(new, function(x) {
+  data.frame(scenario = x$scenario, rep = x$rep,
+             n_fitted = nrow(x$diag_primary),
+             not_fitted = paste(setdiff(c("nec3param", "nec4param", "neclin",
+                                          "ecxlin", "ecxexp", "ecxsigm", "ecx4param",
+                                          "ecxwb1", "ecxwb2", "ecxwb1p3", "ecxwb2p3",
+                                          "ecxll5", "ecxll4", "ecxll3", "ecxflat"),
+                                        x$diag_primary$model), collapse = ","),
+             n_refitted = length(x$refitted), fit_s = x$timing$fit_s,
+             refit_s = x$timing$refit_s, average_s = x$timing$average_s,
+             new_programs = x$timing$new_programs, stringsAsFactors = FALSE)
+}))
+sessions <- c(lapply(draws, `[[`, "session"), lapply(new, `[[`, "session"))
+meta <- list(
+  n_sbc = length(draws), n_pipe = length(new),
+  bayesnec_sha = unique(vapply(sessions, function(s) {
+    if (is.null(s$bayesnec_sha)) NA_character_ else s$bayesnec_sha
+  }, "")),
+  provenance = unique(unlist(lapply(sessions, function(s) {
+    grep("^compendium_commit", s$provenance, value = TRUE)
+  }))),
+  sigma_prior = part4_sigma_prior, L = part4_sbc_L, rules = part3_rules()
+)
+dir.create("data/part4", showWarnings = FALSE)
+saveRDS(list(sbc_cells = sbc_cells, sbc_draws = sbc_draws, sbc_diag = sbc_diag,
+             sbc_ranks = sbc_ranks, scenarios = scenarios, avg = avg, eq = eq,
+             fits = fits, meta = meta),
+        "data/part4/part4_tables.rds")
+cat("SBC draws:", nrow(sbc_draws), " pipeline datasets:", length(new), "\n")
+print(table(sbc_draws$cell))
+print(table(avg$scenario[avg$rule == "none" & avg$route == "primary"]))
