@@ -92,6 +92,8 @@ part2_scenario <- function(design, id) {
 #' @return A numeric vector of means.
 #' @noRd
 part2_mean <- function(x, spec) {
+  # A design fitted on log1p(conc / offset) (Part 4) defines its curve there.
+  if (identical(spec$x_fit, "log1p")) x <- log1p(x / spec$offset)
   switch(spec$truth_model,
     nec4param = spec$bot + (spec$top - spec$bot) *
       exp(-exp(spec$beta) * pmax(x - spec$nec, 0)),
@@ -154,6 +156,8 @@ part2_true_ecx <- function(spec, ecx_val, upper = 1) {
 #' @return A named numeric vector with `ne`, `ec10` and `ec50`.
 #' @noRd
 part2_truth <- function(spec) {
-  c(ne = if (identical(spec$truth_model, "nec4param")) spec$nec else NA_real_,
+  ne <- if (identical(spec$truth_model, "nec4param")) spec$nec else NA_real_
+  if (identical(spec$x_fit, "log1p")) ne <- spec$offset * expm1(ne)
+  c(ne = ne,
     ec10 = part2_true_ecx(spec, 10), ec50 = part2_true_ecx(spec, 50))
 }

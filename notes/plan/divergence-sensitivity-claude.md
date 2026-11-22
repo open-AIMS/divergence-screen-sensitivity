@@ -392,6 +392,106 @@ Pilot: one task per scenario, dataset 1, compiling each scenario's programs into
 seed cache that the production tasks link to. Production: blocks of five datasets, 4 cores,
 time limit sized from the pilot, at most 8 tasks at once per array, `cpuq` only.
 
+## Part 4, calibration and further designs
+
+Approved by RF on 2026-11-21 ("yes add the simulation-based calibration too"), after Part 3.
+Branch `part4`, from `part3` at b53247c. Outputs on the HPC under
+`/export/scratch/rfisher/divsens/part4/`; jobs named `p3-` or `p4-`; at most 16 tasks at once;
+tasks sized to about 1 h against a 2 h limit. The design choices below are the coordinating
+session's unless a reason for a different choice is given; each implementation choice is the
+Part 4 session's, with its reason.
+
+### A. Simulation-based calibration (SBC)
+
+Purpose: Part 3 found that the six equations with a lower asymptote (`nec4param`, `ecx4param`,
+`ecxll4`, `ecxll5`, `ecxwb1`, `ecxwb2`) give accurate medians while failing every divergence
+rule. SBC tests whether their posteriors are calibrated, and whether calibration fails in the
+fits that diverge.
+
+- Equations, each fitted alone (`bnec()` with `model = <eq>`): the six above and `ecxexp` as the
+  reference. `ecxexp` is the equation of the decline set, other than the non-declining
+  `ecxflat`, with the fewest divergences in Part 3's plateau designs: 4.0% of its default fits
+  had any divergent transition and 1.3% failed the 0.125% rule (600 fits; `$eq` of
+  `data/part3/part3_tables.rds`), against more than 99% for the six.
+- Designs, all Gaussian: `R15_r2_p70` (regularising priors), `geo_r3_p70` and `geo_r3_full`
+  (uninformative priors). 21 cells (equation x design), index 1 to 21 in the order of
+  `part4_sbc_cells()`: designs in the order above, equations in the order `nec4param`,
+  `ecx4param`, `ecxll4`, `ecxll5`, `ecxwb1`, `ecxwb2`, `ecxexp`.
+- Fixed prior per cell: `get_priors()` for the equation on dataset 0 of the design's T1 scenario
+  (as Part 3 fixes them), plus an explicit prior on `sigma`. Implementation choice:
+  `sigma ~ lognormal(log(0.044), 0.5)`, centred on R15's residual SD. Without it, brms sets
+  `student_t(3, 0, 2.5)` (scale `max(2.5, mad(y))`), which is data-dependent in general and, on
+  this response scale, would draw residual SDs around 2 and so data dominated by noise, unlike
+  the records. The prior summary of the dataset-0 fit is stored to confirm that every
+  parameter, `sigma` included, has an explicit prior.
+- True values: the same model refitted with `sample_prior = "only"` (`update()` of the
+  dataset-0 fit; 4 chains, 2,000 iterations of which 1,000 warm-up), so the bounds of the
+  `nec` and `ec50` priors are respected; every eighth of the 4,000 draws is kept (500). No draw
+  is rejected. Each draw is flagged as flat (the curve changes by less than 1% of its control
+  over the tested range) or rising (the curve ends above its control).
+- Data: the design's concentrations and replication, `y = f(x; theta) + N(0, sigma)`, seed
+  `7e8 + 1e4 cell + i`. The fit uses an independent seed, `8e8 + 1e4 cell + i`.
+- Fitting: the Part 3 primary settings; where the fit fails the 0.125% rule, also the refit
+  settings (D126: `adapt_delta = 0.99`, `max_treedepth = 12`, 16,000 iterations, 8,000 warm-up,
+  thinning 4) with `update()`. Both routes are kept, with the divergent share, Rhat and ESS of
+  each. Fits are not stored (implementation choice: the ranks and diagnostics are all the
+  analysis needs, and 10,500 fits would add about 10 GB of small files on scratch).
+- Ranks: of each parameter (`top`, `bot`, `beta`, `nec` or `ec50`, `f` for `ecxll5`,
+  `sigma`), the EC10 (`type = "absolute"`) and the range EC50 (`type = "range"`), among L = 99
+  posterior draws spaced evenly over the 8,000 (ranks 0 to 99). The N(S)EC of `nec4param` is its
+  `nec` parameter; the NSEC of the smooth equations has no truth defined by the same rule (its
+  reference is a quantile of the posterior of the control) and is not ranked. The true EC10 and
+  range EC50 are computed by bayesnec's own grid search (`ecx_from_posterior()` on the
+  500-point grid `ecx()` uses, from 0 to 1, with the control at 0), so the truth and the
+  posterior draws share one definition; checked against `ecx(posterior = TRUE)` on a fit. A
+  value beyond the tested range is `Inf` (not reached) or `-Inf` (passed before the grid
+  begins), for the truth and the draws alike. Ties, which occur for such values, are broken
+  uniformly at random, which keeps the rank uniform when the sampler is correct.
+- Tests: ECDF-difference plots of the ranks with simultaneous 95% bands (Säilynoja et al.
+  2022), using `bayesplot`'s band adjustment where installed (1.11.1 locally, 1.16.0 in the
+  image) and otherwise a simulated band; coverage of central 50%, 80% and 95% intervals (from
+  all 8,000 draws, order-statistic quantiles).
+- Strata: the fit's divergent share, in the bins 0, (0, 0.125%], (0.125%, 1%], (1%, 5%] and
+  above 5%. This stratification is valid: given `y`, the true value and an exact posterior draw
+  are exchangeable, and the sampler's seed is independent of both, so the rank is uniform
+  conditional on any function of `y` and the sampler's output, the divergent share included. A
+  non-uniform stratum therefore means that the sampler is not drawing from the posterior in
+  those fits.
+- Size: 500 draws per cell; the task file lists draws 1 to 200 of every cell first, plateau
+  designs first and `nec4param` and `ecx4param` first within them, then draws 201 to 500.
+  Block size from the pilot.
+- A check from existing data: the coverage, in Part 3's `$eq`, of the correctly specified
+  equation (`nec4param` for T1, `ecxll4` for T2), by the same divergence bins.
+
+### B and C. Further designs in the Part 3 pipeline
+
+The decline set, the 11 rules of Part 3 and both routes, 50 datasets per truth (T1 and T2),
+scenario indices 217 to 222 (`part4_scenarios()`), fitted by `part3_run_rep()`.
+
+- `binfull_r1_full`: the binomial records' full-decline design with geometric spacing and one
+  observation per concentration. Of the seven such binomial records, three share the levels 0,
+  1/12, 1/6, 1/3, 2/3 and 1, each with 15 trials (`data/part3/designs.rds`); that design is used.
+- `geo_r3_p70_bin`: the binomial counterpart of `geo_r3_p70` (geometric levels, three
+  observations, plateau 0.70), with 60 trials, the median over the 23 binomial records.
+- Binomial truths: R15's curves scaled to a control of 0.95 (implementation choice: the
+  `ecxll4` truth's control of 1.006 is not a probability; scaling leaves an absolute ECx
+  unchanged). `binomial(link = "identity")`, the link of all 23 binomial records. Priors
+  uninformative: the reanalysis applies the regularising set only to families with a free
+  dispersion (`fit_plan()`), and all 23 binomial records were fitted with uninformative priors.
+  `bnec()` excludes `neclin` and `ecxlin` for these data, leaving 13 equations.
+- `gamlog_r3_p70`: the Gamma records' design (levels 0, 0.001, 0.01, 0.1, 0.5 and 1, three
+  observations), fitted on a column `log_conc = log1p(conc / offset)` as those records were.
+  Offset 1.6e-4 on the normalised scale, the two records' value rounded to two significant
+  figures (the unrounded value and the unscaled offset stay in the key). Residual CV 0.0545,
+  the mean of the two records' 0.048 and 0.061 (shape 336.7). Priors uninformative (three
+  observations). Truths are defined on the fitted scale: the curve is `nec4param` or `ecxll4`
+  in `log_conc` with R15's `top` and `bot`, the threshold or EC50 at the concentration of the
+  Gaussian truth (`log1p(0.185 / offset)`, `log1p(0.214 / offset)`), and `beta` chosen so that
+  the EC10 is the Gaussian truth's (0.198 and 0.192). The averaging stage reads the offset from
+  the fit data (`reporting_scale()`) and returns every estimate on the concentration scale
+  through `xform = offset * expm1(z)`, the route of Part 1; the truths are root-found on the
+  concentration scale of the same curve.
+
 ## Working rules
 
 - Commit each step; never commit `private/` or a fit. Commit messages short, ending with the

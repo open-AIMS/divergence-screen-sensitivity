@@ -1,0 +1,6 @@
+S T1_binfull_r1_full 1 1
+S T2_binfull_r1_full 1 1
+S T1_geo_r3_p70_bin 1 1
+S T2_geo_r3_p70_bin 1 1
+S T1_gamlog_r3_p70 1 1
+S T2_gamlog_r3_p70 1 1

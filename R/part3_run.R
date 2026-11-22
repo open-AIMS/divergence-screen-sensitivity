@@ -53,7 +53,7 @@ part3_run_rep <- function(spec, design, rep, root, prior, cores = 4,
   data <- part3_simulate(spec, design, rep)
   fit_design <- list(fit_request = list(prior_type = spec$prior_type))
   fit1 <- part2_timed(function() {
-    if (identical(spec$family, "gamma")) {
+    if (spec$family %in% c("gamma", "binomial") || identical(spec$x_fit, "log1p")) {
       part3_bnec_family(data, prior, seed, spec, cores)
     } else {
       part2_bnec(data, "decline", prior, seed, fit_design, cores)

@@ -56,6 +56,16 @@ The designs of the 51 reanalysis records are tabulated first (family, number of 
 
 Part 3 is done when a report gives, for each design and rule, the error and coverage of the screened and unscreened averages and the weight removed, states which share of the 51 records each simulated design resembles, and says where keeping divergent equations gives accurate estimates and where it does not.
 
+## Calibration of the divergent equations
+
+Part 4 asks whether the posteriors of the equations that diverge are calibrated, i.e. whether their credible intervals contain the true values as often as they claim. RF approved it on 2026-11-21, after Part 3 showed that the equations able to describe a decline levelling off above zero estimate the EC10 and EC50 accurately while failing every divergence rule. Accurate medians do not show that the intervals are right, and a decision to keep divergent fits needs both.
+
+The check is simulation-based calibration. For each of the six equations that diverged in Part 3, and one reference equation that rarely diverges (`ecxexp`), at three designs (the motivating record's, the geometric design with three observations and a plateau, and the geometric design with a full decline), we draw 500 sets of true parameter values from the equation's prior, simulate data from each, fit the equation with that prior, and record the rank of each true value among the posterior draws. If the sampler draws from the posterior, those ranks are uniform. They must also be uniform within any group of fits defined from the data and the sampler's own output, so grouping the fits by their share of divergent transitions shows directly whether calibration fails in the fits that diverge. Each fit that fails the 0.125% rule is also refitted at the reanalysis' refit settings and ranked again. The first 200 draws of every combination are run first, so that a usable result exists before all 500 finish.
+
+Part 4 also adds three designs to the Part 3 comparison of rules: the binomial records' most common design with a full decline (geometric spacing, one observation per concentration), a binomial counterpart of the geometric design with a plateau, and the Gamma records' design fitted on the log scale they were fitted on.
+
+Part 4 is done when a report gives, for each equation and design, the rank distributions with simultaneous 95% bands and the coverage of 50%, 80% and 95% intervals, overall and by divergent share, together with the error and coverage of the screened and unscreened averages at the three added designs.
+
 ## Data and anonymisation
 
 The reanalysis repository is not public, so its records appear here only as `R01` to `R51`, and concentrations are divided by each record's highest tested concentration. A key outside the repository links each ID to its source record and to the SHA-256 hash of each fit, so the link can be published if the reanalysis is. The fits are read from a fixed copy on the HPC, not from the reanalysis repository, which other work is still changing.

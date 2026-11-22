@@ -36,6 +36,10 @@ part3_levels <- function(design, id) {
     R15 = design$levels,
     # A control and a geometric series ending at the highest concentration.
     geo = c(0, 1 / part3_geo$ratio^((part3_geo$n_conc - 2):0)),
+    # Part 4: the binomial records' full-decline design, and the Gamma
+    # records' design (normalised levels, as in data/part3/designs.rds).
+    binfull = c(0, 1 / 12, 1 / 6, 1 / 3, 2 / 3, 1),
+    gamlog = c(0, 0.001, 0.01, 0.1, 0.5, 1),
     stop("unknown levels ", id, call. = FALSE)
   )
 }
@@ -109,7 +113,22 @@ part3_scenarios <- function(design, adequate_rep = 3L) {
 #' identity link of the records is passed explicitly.
 #' @noRd
 part3_family <- function(spec) {
-  if (identical(spec$family, "gamma")) stats::Gamma(link = "identity") else stats::gaussian()
+  switch(if (is.null(spec$family)) "gaussian" else spec$family,
+    gamma = stats::Gamma(link = "identity"),
+    binomial = stats::binomial(link = "identity"),
+    stats::gaussian()
+  )
+}
+
+#' Model formula of a scenario's decline set
+#'
+#' A binomial response carries its trials; a design fitted on the log1p scale
+#' (Part 4) uses the column `log_conc`, as the reanalysis records did.
+#' @noRd
+part3_formula <- function(spec) {
+  x <- if (identical(spec$x_fit, "log1p")) "log_conc" else "conc"
+  y <- if (identical(spec$family, "binomial")) "response | trials(trials)" else "response"
+  stats::as.formula(paste0(y, ' ~ crf(', x, ', model = "decline")'))
 }
 
 #' One scenario as a list
@@ -128,21 +147,29 @@ part3_simulate <- function(spec, design, rep) {
   set.seed(part2_seed(spec, rep), kind = "Mersenne-Twister",
            normal.kind = "Inversion", sample.kind = "Rejection")
   mu <- part2_mean(conc, spec)
-  y <- if (identical(spec$family, "gamma")) {
-    stats::rgamma(length(conc), shape = spec$shape, rate = spec$shape / mu)
+  if (identical(spec$family, "binomial")) {
+    trials <- rep(as.integer(spec$trials), length(conc))
+    out <- data.frame(conc = conc, response = stats::rbinom(length(conc), trials, mu),
+                      trials = trials)
   } else {
-    stats::rnorm(length(conc), mu, spec$sigma)
+    y <- if (identical(spec$family, "gamma")) {
+      stats::rgamma(length(conc), shape = spec$shape, rate = spec$shape / mu)
+    } else {
+      stats::rnorm(length(conc), mu, spec$sigma)
+    }
+    out <- data.frame(conc = conc, response = y)
   }
-  data.frame(conc = conc, response = y)
+  if (identical(spec$x_fit, "log1p")) out$log_conc <- log1p(out$conc / spec$offset)
+  out
 }
 
 #' Fixed priors of a scenario, from dataset 0
 #' @noRd
 part3_priors <- function(spec, design) {
   d0 <- part3_simulate(spec, design, 0)
-  if (identical(spec$family, "gamma")) {
+  if (spec$family %in% c("gamma", "binomial")) {
     fam <- part3_family(spec)
-    return(bayesnec::get_priors(part2_formula("decline"), data = d0,
+    return(bayesnec::get_priors(part3_formula(spec), data = d0,
                                 family = fam, prior_type = spec$prior_type))
   }
   bayesnec::get_priors(part2_formula("decline"), data = d0,
@@ -156,7 +183,7 @@ part3_priors <- function(spec, design) {
 part3_bnec_family <- function(data, prior, seed, spec, cores = 4) {
   set.seed(seed)
   fam <- part3_family(spec)
-  bayesnec::bnec(part2_formula("decline"), data = data, family = fam,
+  bayesnec::bnec(part3_formula(spec), data = data, family = fam,
                  prior = prior, prior_type = spec$prior_type, seed = seed,
                  backend = "cmdstanr", cores = cores, refresh = 0, silent = 2)
 }
