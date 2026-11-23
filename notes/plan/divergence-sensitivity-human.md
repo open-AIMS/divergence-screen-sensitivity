@@ -66,6 +66,18 @@ Part 4 also adds three designs to the Part 3 comparison of rules: the binomial r
 
 Part 4 is done when a report gives, for each equation and design, the rank distributions with simultaneous 95% bands and the coverage of 50%, 80% and 95% intervals, overall and by divergent share, together with the error and coverage of the screened and unscreened averages at the three added designs.
 
+## The NSEC and the binomial full-decline design
+
+Part 5 settles two questions that Part 4 left open, so that RF can rule on keeping divergent equations in the reanalysis. RF approved the overnight run on 2026-11-23.
+
+The first question is whether the NSEC is calibrated in fits that diverge. In Part 4 the rate of decline (`beta`) was miscalibrated in fits with more than 5% of transitions divergent, and the NSEC depends on the shape of the curve near the control, but Part 4 did not rank the NSEC. Part 5 repeats the first 200 draws of five of Part 4's equations (`nec4param`, `ecx4param`, `ecxll4`, `ecxwb1`, and `ecxexp` as the reference) at its three designs, with the same data, priors and seeds, and ranks the NSEC as well. The NSEC is read against a reference taken from the fitted posterior of the control, so its true value depends on the data as well as on the true curve; such a quantity is still uniformly ranked when the sampler is correct (specification, Part 5 B). Because the seeds are Part 4's, these fits should reproduce Part 4's ranks, which serves as a check of reproducibility.
+
+The second question is whether the binomial design with one observation per concentration, where the screen improved the EC10 in Part 4, shows a failure of the sampler or an effect of weak data under uninformative priors. Part 5 runs SBC at that design for the equations that generated the truths (`nec4param`, `ecxll4`), the two that held the most weight (`ecxll3`, `nec3param`) and the one that did not diverge (`ecxsigm`). Each is fitted on the concentration scale, as Part 4 did, and on `log1p(conc / offset)`, as the three records with this design were fitted, with 15 trials per observation (as in those records) and with 60 (the binomial median). If the equations' posteriors are calibrated there, the bias Part 4 found comes from the data and priors and not from the sampler.
+
+Every fit now also stores its thinned posterior draws, so that any further quantity can be scored without refitting, including the dependence of the EC10 on `beta` that Part 4 could not measure. The run is ordered so that, if the night runs short, the binomial `log1p` cells with 15 trials and the NSEC cells at the two designs with a plateau finish first.
+
+Part 5 is done when a report gives the calibration of the NSEC by divergent share, the calibration of each binomial equation on each scale and at each number of trials, and the agreement with Part 4's ranks.
+
 ## Data and anonymisation
 
 The reanalysis repository is not public, so its records appear here only as `R01` to `R51`, and concentrations are divided by each record's highest tested concentration. A key outside the repository links each ID to its source record and to the SHA-256 hash of each fit, so the link can be published if the reanalysis is. The fits are read from a fixed copy on the HPC, not from the reanalysis repository, which other work is still changing.

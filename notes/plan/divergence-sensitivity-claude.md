@@ -492,6 +492,139 @@ scenario indices 217 to 222 (`part4_scenarios()`), fitted by `part3_run_rep()`.
   through `xform = offset * expm1(z)`, the route of Part 1; the truths are root-found on the
   concentration scale of the same curve.
 
+## Part 5, the NSEC and the binomial full-decline design
+
+Approved by RF on 2026-11-23 ("yes set up the overnight run"), after Part 4. Branch `part5`, from
+`part4` at 1f93edc. Outputs on the HPC under `/export/scratch/rfisher/divsens/part5/`; jobs named
+`p5-`; `cpuq` only, at most 16 tasks at once, tasks sized to about 1 h against a 2 h limit. The
+design (A to E below) is the coordinating session's; the implementation choices are the Part 5
+session's, each with its reason. Code: `R/part5_sbc.R`, `hpc/part5-run.R`, `hpc/part5-tasks.R`,
+`analysis/part5_collate.R`.
+
+Part 4 left two questions. (1) Is the NSEC calibrated in divergent fits? `beta` is miscalibrated
+above 5% divergent, and the NSEC depends on the shape of the curve near the control; Part 4 did
+not rank it. (2) Is the counter-example `binfull_r1_full` (binomial, one observation of 15
+trials, full decline), where the 0.125% screen improved the EC10, a failure of the sampler or an
+effect of the data and priors? The three records with that design were fitted on `log1p`, and
+Part 4 fitted it on the concentration scale.
+
+### A. Stored posterior draws
+
+Every SBC fit and route stores its thinned draws (the L = 99 used for ranks) of every parameter,
+the EC10, the range EC50 and the NSEC (`res$thin`, one data frame per route), the NSEC reference
+(`res$nsec_ref`) and the NSEC check (`res$nsec_check`, below). The rest of the output is Part 4's,
+so `R/part4_score.R` applies. Implementation choice: the collation writes the thinned draws to the
+git-ignored `ignore/part5/part5_thin.rds` and keeps in the tracked tables only per-fit summaries
+computed from them (`sbc_post`: Spearman correlations of `beta` with the EC10, range EC50 and
+NSEC within each thinned posterior). Reason: about 10 KB per fit over about 16,000 fits and routes
+is of the order of 100 MB, too large for the repository; the per-draw files on scratch and in
+`ignore/part5/` keep them.
+
+### B. The NSEC in the SBC
+
+The NSEC of `nsec()` is read against a reference set from the data: the lower `sig_val` (0.01)
+quantile, type 7, of the posterior of the control mean at the control concentration. It is
+therefore a data-dependent test quantity f(theta, y). Such quantities are valid in SBC (Modrák et
+al. 2023, Bayesian Analysis): given y, the true theta and the posterior draws are exchangeable, so
+the rank of f(theta, y) among f(theta_post, y), with the same y and so the same reference, is
+uniform under a correct sampler. The true NSEC is where the true curve first falls below the fit's
+own reference, read with `nsec()`'s own rule.
+
+The rule at bd160b83 (`R/nsec.R`, `nsec_from_posterior()`, `nsec_decreasing_crossing()`), with the
+defaults `sig_val = 0.01`, `resolution = 500`, `x_range = NA`, `x_control = "own"`,
+`extrapolate = FALSE`:
+- grid: `seq(min(x), max(x), length = 500)` on the fitted predictor (`prediction_grid()`), with
+  `trials = 1` for a binomial response, so that the curve is a probability;
+- control: the curve at `control_x()`, the lowest observed concentration (0 here);
+- NSEC of a draw: the first index j with `d[j] >= 0` and `d[j+1] < 0`, where `d` is the curve
+  minus the reference with the control prepended, interpolated linearly; if there is none, the
+  control at or below the reference gives the control concentration (or censored above if the
+  curve first rises and later exceeds the reference); otherwise censored above (`Inf`). Censored
+  below (`-Inf`) does not arise with these defaults.
+
+Implementation choices:
+- `part5_fit_ranks()` takes the posterior NSEC from `nsec(fit, posterior = TRUE)` itself, and
+  rebuilds it from the parameter draws (the `pred_*` curve on the grid, the reference as the 1%
+  quantile of the control column, then `bayesnec:::nsec_from_posterior()`). The rebuilt reference
+  is stored and used for the truth. Every fit records the comparison of the rebuilt and `nsec()`
+  draws: `n`, `mismatch` (draws differing in censoring or by more than 1e-8) and `max_diff`.
+  Checked locally before submission on two fits with all 4,000 NSEC draws finite (`nec4param`,
+  Gaussian, `geo_r3_full` T1 dataset 1; `ecxll4`, binomial, 15 trials, T2 dataset 1): 0
+  mismatches, largest difference 0, and the thinned draws equal `nsec()` at the ranked indices.
+- Ties among censored values are broken at random as in Part 4. The tie-break uses Part 4's seed
+  and order with the NSEC last, so that the Part 4 quantities of a repeated fit get Part 4's ranks.
+- Cells: `nec4param`, `ecx4param`, `ecxll4`, `ecxwb1` and `ecxexp` at `R15_r2_p70`, `geo_r3_p70`
+  and `geo_r3_full`, draws 1 to 200. They keep Part 4's cell names and `cell_index`, so the data
+  and fit seeds are Part 4's, and read Part 4's prior files (copied into `part5/sbc/priors/` on the
+  HPC). Part 4's compiled programs are hard-linked into Part 5's seed cache. The data of draw 1
+  of `geo_r3_p70__ecxll4` were checked identical to Part 4's.
+- Reproducibility: the collation compares every rank of these cells with Part 4's for the same
+  draw, route and quantity (`repro`). Agreement is expected where the task ran on the same kind of
+  node, not required.
+
+### C. SBC at the binomial full-decline design
+
+- Design: levels 0, 1/12, 1/6, 1/3, 2/3 and 1, one observation each, `binomial(link =
+  "identity")`, uninformative priors.
+- Equations: `nec4param` and `ecxll4` (the truths of T1 and T2), `ecxll3` and `nec3param` (the
+  most weight there in Part 4), and `ecxsigm` (no divergences there).
+- Scales: the concentration scale, as Part 4's pipeline, and `log_conc = log1p(conc / offset)`,
+  as the three records with this design (R11, R13, R29) were fitted. Their offsets, divided by
+  their highest tested concentration (`hpc/part4-offset.R`, job 951645), agree to two significant
+  figures: 0.083 (`part5_binfull_offset`). The unrounded value stays in the key. On this scale the
+  levels are about 0, 0.70, 1.10, 1.61, 2.20 and 2.57.
+- Trials: 15 (the records) and 60 (the binomial median). 20 cells; target 300 draws each.
+
+Implementation choices:
+- `cell_index` 101 to 120, in the order of `part5_cells()` (equation fastest, then scale with
+  `log1p` first, then trials with 15 first), fixes the seeds `7e8 + 1e4 k + i` (data) and
+  `8e8 + 1e4 k + i` (fit), as in Part 4; the prior draws use `9e8 + k`.
+- Priors: `get_priors()` for the equation on dataset 0 of `T1_binfull_r1_full` with the cell's
+  trials and scale, `prior_type = "uninformative"`. Every parameter gets an explicit prior at the
+  level of its non-linear parameter (`source = "user"`); the class-level rows that `brms` adds below
+  them have an empty prior and inherit it. The priors are `top ~ beta(5, 2)`, `bot ~ beta(2, 5)`,
+  `beta ~ normal(0, 5)`, `d ~ normal(0, 5)` for `ecxsigm`, and a lognormal on `nec` or `ec50`
+  bounded to the tested range. On the concentration scale that lognormal is (−1.10, 0.71) on
+  [0, 1]; on the `log1p` scale `get_priors()` gives (0.48, 0.43) on [0, 2.57]. Both are the
+  priors with which the reanalysis was fitted on each scale, so they are kept.
+- True values: as Part 4 (`sample_prior = "only"`, four chains of 2,000 iterations, every eighth
+  of 4,000 draws). Because `top` and `bot` have beta priors on [0, 1], every drawn curve is a
+  probability.
+- Data: one `rbinom()` count per concentration with the drawn curve as its probability.
+- Ranks: the parameters, the EC10, the range EC50, the NSEC and, for `nec4param` and
+  `nec3param`, the `nec` parameter. On the `log1p` scale the EC values and NSEC are ranked on the
+  fitted scale; the back-transformation is increasing, so the ranks are the same.
+- The step share of a binomial dataset reads each count as a proportion of its trials.
+
+### D. Pilot, size and order
+
+- Prep (job 951659): the priors and prior draws of the 20 binomial cells, compiling their programs
+  into the seed cache. Pilot (job 951660, after prep): draws 1 to 3 of each binomial cell and
+  draws 1 to 2 of three NSEC cells (one per design), kept.
+- Block size per cell: `floor(3600 / s)` draws, between 2 and 50, where s is the mean seconds per
+  draw from the pilot (binomial cells) or from Part 4 scaled by the pilot's NSEC overhead (NSEC
+  cells). Written to `hpc/part5-tasks/blocks.csv` by `hpc/part5-tasks.R`.
+- Order of `sbc.txt`, cycling through the cells of each step block by block: (1) the `log1p`
+  15-trial cells, draws 1 to 150, with the NSEC cells at `R15_r2_p70` and `geo_r3_p70`, draws 1
+  to 150; then draws 151 to 300 of the `log1p` 15-trial cells and 151 to 200 of those NSEC cells;
+  (2) the concentration-scale 15-trial cells, draws 1 to 150, with the NSEC cells at
+  `geo_r3_full` (1 to 200); then the 60-trial cells, draws 1 to 150; (3) draws 151 to 300 of the
+  concentration-scale 15-trial cells, then of the 60-trial cells. This reads D's priority (the
+  `log1p` 15-trial cells and the two plateau NSEC designs complete first) as overriding C's "first
+  150 of every cell first" for those cells only. If the run would pass about 08:00 AWST on
+  24 November, draws are cut from step (3) first.
+- Memory: 8 GB per task (Part 4's SBC tasks peaked at 7.5 GB over 40 draws; the cluster's free
+  slots on 2026-11-23 were 8 GB), with `gc()` after each draw.
+
+### E. Collation and scoring
+
+`analysis/part5_collate.R` writes `data/part5/part5_tables.rds` (`sbc_cells`, `sbc_draws`,
+`sbc_diag`, `sbc_ranks` in Part 4's format; `sbc_nsec`, `sbc_post`, `repro`, `meta`) and
+`ignore/part5/part5_thin.rds`. The report (`analysis/part5.qmd`) follows the run and scores with
+Part 4's rules: rank-based coverage with the exact expectation for L; bins by divergent share of
+the same draw and route; uniformity never tested on a subset chosen by the truth, while a subset
+chosen by the sampler's output (e.g. all posterior EC10 draws finite) is valid.
+
 ## Working rules
 
 - Commit each step; never commit `private/` or a fit. Commit messages short, ending with the
