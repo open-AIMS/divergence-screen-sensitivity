@@ -1,0 +1,422 @@
+---
+title: "Divergence rules at other designs"
+subtitle: "Part 3 of the divergence-screen sensitivity analysis"
+format:
+  html:
+    embed-resources: true
+    toc: true
+    fig-width: 8
+    fig-height: 6
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+options(dplyr.summarise.inform = FALSE)
+
+tabs <- readRDS("../data/part3/part3_tables.rds")
+designs <- readRDS("../data/part3/designs.rds")$designs
+repro <- readRDS("../data/part3/reproduce.rds")
+sc <- tabs$scenarios
+
+rule_levels <- c("none", "p0250", "p0125", "p0100", "zero", "p0500", "p1000",
+                 "p2000", "p5000", "p10000", "p20000")
+rule_labels <- c(none = "no screen", p0250 = "0.25%", p0125 = "0.125%",
+                 p0100 = "0.1%", zero = "zero", p0500 = "0.5%", p1000 = "1%",
+                 p2000 = "2%", p5000 = "5%", p10000 = "10%", p20000 = "20%")
+cutoff <- c(none = Inf, p0250 = 0.25, p0125 = 0.125, p0100 = 0.1, zero = 0,
+            p0500 = 0.5, p1000 = 1, p2000 = 2, p5000 = 5, p10000 = 10,
+            p20000 = 20)
+est_labels <- c(ne = "N(S)EC", ec10 = "EC10", ec50r = "range EC50")
+route_labels <- c(primary = "default fits", refit = "after refitting")
+truth_labels <- c(nec4param = "T1 (nec4param)", ecxll4 = "T2 (ecxll4)")
+cell_levels <- c("R15_r2_p70", "R15_r3_p70", "geo_r2_p70", "geo_r3_p70",
+                 "geo_r3_p70_gam", "R15_r2_full", "R15_r3_full", "geo_r3_full")
+cell_info <- data.frame(
+  cell = cell_levels,
+  spacing = c("R15", "R15", "geometric", "geometric", "geometric", "R15", "R15",
+              "geometric"),
+  obs = c(2, 3, 2, 3, 3, 2, 3, 3),
+  plateau = c(rep("0.70", 5), rep("none", 3)),
+  family = c(rep("Gaussian", 4), "Gamma", rep("Gaussian", 3)),
+  stringsAsFactors = FALSE
+)
+cell_label <- with(cell_info, setNames(
+  paste0(spacing, ", ", obs, " obs., ",
+         ifelse(plateau == "none", "full decline", "plateau 0.70"),
+         ifelse(family == "Gamma", ", Gamma", "")), cell))
+blue <- "#2a78d6"
+orange <- "#eb6834"
+grey <- "#a3a29d"
+theme_set(theme_minimal(base_size = 11) +
+            theme(panel.grid.minor = element_blank(),
+                  strip.text = element_text(face = "bold"),
+                  legend.position = "bottom"))
+
+fmt <- function(x, d = 2) formatC(x, format = "f", digits = d)
+pc <- function(x, d = 0) paste0(formatC(100 * x, format = "f", digits = d), "%")
+# A median error, as a signed percentage of the truth, from a log ratio.
+err <- function(lr, d = 0) {
+  v <- round(100 * (exp(lr) - 1), d)
+  v[v == 0] <- 0
+  paste0(ifelse(v > 0, "+", ""), formatC(v, format = "f", digits = d), "%")
+}
+rng <- function(v, f = err) paste(f(min(v)), "to", f(max(v)))
+
+avg <- tabs$avg |>
+  left_join(sc |> select(scenario, cell, truth_model, starts_with("truth_")),
+            by = "scenario")
+long <- avg |>
+  pivot_longer(matches("^(ne|ec10|ec50r|ec50)_(q50|q025|q975|p_cens)$"),
+               names_to = c("estimate", ".value"),
+               names_pattern = "^(ne|ec10|ec50r|ec50)_(.*)$") |>
+  mutate(truth = case_when(estimate == "ne" ~ truth_ne,
+                           estimate == "ec10" ~ truth_ec10,
+                           estimate == "ec50r" ~ truth_ec50r,
+                           TRUE ~ truth_ec50),
+         # A median among censored draws is beyond the tested range.
+         lr = ifelse(p_cens >= 0.5, Inf, log(q50 / truth)),
+         covered = truth >= q025 & truth <= q975) |>
+  filter(!is.na(truth), is.finite(truth))
+score <- long |>
+  group_by(cell, truth_model, route, rule, estimate) |>
+  summarise(n = n(), lr = median(lr), cov = mean(covered)) |>
+  ungroup()
+weight <- avg |>
+  group_by(cell, truth_model, route, rule) |>
+  summarise(wr = median(weight_removed), n_pass = median(n_pass),
+            half = mean(weight_removed > 0.5)) |>
+  ungroup()
+s <- function(cl, tm, ro, r, e, col = "lr") {
+  score[[col]][score$cell == cl & score$truth_model == tm & score$route == ro &
+                 score$rule == r & score$estimate == e]
+}
+w <- function(cl, tm, ro, r, col = "wr") {
+  weight[[col]][weight$cell == cl & weight$truth_model == tm &
+                  weight$route == ro & weight$rule == r]
+}
+plat <- cell_levels[1:5]
+full <- cell_levels[6:8]
+div_rules <- c("p0250", "p0125", "p0100", "zero")
+```
+
+## Background
+
+In Part 2 we simulated data at the design of the motivating record, R15 (a control and five concentrations, two observations at each, a decline to about 0.70 of the control mean), fitted the 15 equations of the `decline` set with the regularising priors, and screened the fits by their share of divergent transitions. The equations able to describe a decline that levels off above zero (`nec4param`, `ecx4param`, `ecxwb1`, `ecxwb2`, `ecxll5` and `ecxll4`) diverged in nearly all datasets, so each divergence rule removed almost all of the model weight. The equations that remained declined towards zero, or were linear or flat, and the screened average overestimated the EC10 and the range EC50 (the EC50 measured from the control towards the lowest mean the curve predicts over the tested range, used because the absolute EC50 of a curve levelling off at 0.70 of the control is beyond the tested range). The average screened only on Rhat and ESS was within a few per cent of the truth, with nominal coverage (the share of datasets whose 95% credible interval contained the truth).
+
+On 2026-11-21 RF asked whether this result is also found at other designs: the decision whether to keep divergent fits in the reanalysis depends on it, and needs a justification resting on more than one design. Here we repeated Part 2's model-set arm at designs that differ from R15's in one factor at a time, and in a second response family. Three explanations were tested: (a) that the bias arises because the equations that pass the screen cannot describe a curve that levels off above zero; (b) that the divergences come from sparse replication and the spacing of the design; and (c) that the share of divergent draws does not track the error of an equation's estimates.
+
+## Designs of the records
+
+```{r}
+#| label: records
+fam_names <- c(binomial = "binomial", gaussian = "Gaussian", gamma = "Gamma",
+               beta_binomial = "beta-binomial", negbinomial = "negative binomial")
+x <- designs |>
+  mutate(fam = fam_names[family],
+         plateau = ifelse(plateau_observed >= 0.5, "0.70", "none"),
+         obs = ifelse(min_rep >= 3, 3, 2),
+         spacing = ifelse(log_ratio_cv < 0.3, "geometric", "R15"),
+         cell = paste0(ifelse(spacing == "geometric", "geo", "R15"), "_r", obs, "_",
+                       ifelse(plateau == "none", "full", "p70")))
+n_rec <- nrow(x)
+fam <- table(x$family)
+wf_plat <- median(x$weight_failing_p0125[x$plateau == "0.70"])
+wf_full <- median(x$weight_failing_p0125[x$plateau == "none"])
+n_plat <- sum(x$plateau == "0.70")
+cont <- x$family %in% c("gaussian", "gamma")
+```
+
+We tabulated the designs of the `r n_rec` reanalysis records from their default fits (`data/part3/designs.rds`, `R/part3_designs.R`): `r fam[["binomial"]]` binomial, `r fam[["gaussian"]]` Gaussian, `r fam[["gamma"]]` Gamma, `r fam[["beta_binomial"]]` beta-binomial and `r fam[["negbinomial"]]` negative binomial. The most common number of concentrations was six, including the control (`r sum(x$n_conc == 6)` records), and the median ratio of successive concentrations was `r fmt(median(x$ratio_median), 1)`, with `r sum(x$log_ratio_cv < 0.3)` records close to a geometric series. Of the `r sum(cont)` Gaussian and Gamma records, `r sum(cont & x$min_rep >= 3)` had at least three observations at each concentration, whereas `r sum(x$family == "binomial" & x$min_rep == 1)` of the binomial records had one observation (a count over trials) at each.
+
+The records appear to differ most in how far the response declined. We measured this as the observed plateau, the mean response at the highest concentration divided by that at the control. It was at least 0.5 in `r n_plat` records and below 0.1 in `r sum(x$plateau_observed < 0.1)`. The weight of the equations failing the 0.125% rule in each record's default fits was much larger where the response levelled off (median `r fmt(wf_plat)` for an observed plateau of at least 0.5, against `r fmt(wf_full)` below it; @tbl-records), which is consistent with explanation (a), although the records also differ in family and design.
+
+```{r}
+#| label: tbl-records
+#| tbl-cap: "Reanalysis records grouped as the simulated designs are: by the observed plateau (at least 0.5, or below it, i.e. a decline close to zero), by the minimum number of observations per concentration (three or more, or fewer), and by spacing (geometric where the logs of successive concentration ratios have a coefficient of variation below 0.3, otherwise irregular). The last column is the median, over the records in each group, of the model weight failing the 0.125% rule in their default fits."
+x |>
+  group_by(plateau, obs, spacing) |>
+  summarise(records = n(),
+            families = paste(names(sort(table(fam), decreasing = TRUE)),
+                             sort(table(fam), decreasing = TRUE),
+                             sep = " ", collapse = ", "),
+            wf = median(weight_failing_p0125)) |>
+  ungroup() |>
+  arrange(desc(plateau), obs, desc(spacing)) |>
+  transmute(Plateau = ifelse(plateau == "none", "below 0.5", "0.5 or above"),
+            `Observations per concentration` = ifelse(obs == 3, "3 or more", "1 or 2"),
+            Spacing = ifelse(spacing == "geometric", "geometric", "irregular"),
+            Records = records, Families = families,
+            `Median weight failing 0.125%` = fmt(wf)) |>
+  knitr::kable(align = "lllrlr")
+```
+
+## Simulated designs
+
+```{r}
+#| label: design-shares
+share <- function(pl, ob, sp = NULL) {
+  k <- x$plateau == pl & x$obs == ob
+  if (!is.null(sp)) k <- k & x$spacing == sp
+  sum(k)
+}
+nf <- tabs$fits |> left_join(sc |> select(scenario, cell, truth_model, n_rep),
+                             by = "scenario")
+ll5 <- nf |> filter(grepl("ecxll5", not_fitted))
+ll5_r3 <- table(ll5$scenario[ll5$n_rep == 3])
+ll5_r2 <- sum(ll5$n_rep == 2)
+```
+
+Each simulated design changes one factor of R15's design, and the truths keep R15's control mean, rate of decline and threshold (`nec` 0.185 for T1, the `nec4param` truth; `ec50` 0.214 for T2, the `ecxll4` truth), so that only the factor under test changes. The plateau was either R15's (a decline to about 0.70 of the control) or a full decline to zero. Replication was two observations per concentration, as in R15, or three, the most common number among the Gaussian and Gamma records. The spacing was either R15's levels (0, 0.125, 0.25, 0.625, 0.75 and 1, which are irregular) or a geometric series with ratio 2 (0, 1/16, 1/8, 1/4, 1/2 and 1), the most common ratio and number of concentrations among the records. The true `nec` and `ec50` lie between 0.125 and 0.25 in each spacing. Following the reanalysis, the fits used the regularising priors where some concentration had fewer than three observations and the uninformative priors otherwise, fixed per design from one further dataset as in Part 2. The response was Gaussian with R15's residual standard deviation.
+
+The eighth design is the Gamma counterpart of `geo_r3_p70` (geometric spacing, three observations, plateau 0.70). It changes only the family: the response was simulated from a Gamma distribution with the true curve as its mean and a shape that gives the control the residual coefficient of variation of R15's fit (0.044 for T1 and 0.046 for T2), so that the variance falls with the mean along the curve, and it was fitted with `Gamma(link = "identity")`, the link of all eight Gamma records. Gamma was chosen because the Gamma records with a plateau of at least 0.5 had the largest median weight failing the 0.125% rule of any family (0.88 over five records). `bnec()` does not fit `neclin` or `ecxlin` to a Gamma response, so the Gamma set has 13 equations.
+
+Each design was simulated 50 times for each truth (Part 2's design, reused here, 100 times) and fitted with Part 2's workflow: a default fit of the set, a refit of each equation failing the 0.125% rule at `adapt_delta = 0.99` with 16,000 iterations per chain and a thinning of four, and the model average under each rule for the default fits (at the sampler defaults of `bnec()`) and after refitting (@tbl-designs). The scored estimates are the N(S)EC for the `nec4param` truth (the no-effect estimate `nec()` returns for a model set: the `nec` parameter of the threshold equations mixed with the NSEC of the others), the EC10 and the range EC50, and, under a full decline, the absolute EC50. `ecxll5` did not fit (an error in `bnec()`, which then continues without it) in `r nrow(ll5)` of the `r nrow(nf)` new datasets: in `r min(ll5_r3)` to `r max(ll5_r3)` of the 50 datasets of each design and truth with three observations per concentration, and in `r ll5_r2` with two. The rules are Part 2's five and six wider cutoffs, at which an equation fails when more than 0.5%, 1%, 2%, 5%, 10% or 20% of its draws are divergent; each also fails an equation with an Rhat above 1.01 or an ESS below 400. Averaging Part 2's fits again under the eleven rules reproduced Part 2's averages for its five rules (largest difference `r max(c(repro$avg_max_diff, repro$eq_max_diff))` over `r nrow(repro)` datasets).
+
+```{r}
+#| label: tbl-designs
+#| tbl-cap: "Simulated designs. Records resembling a design are those of the 51 in its group of @tbl-records; the Gamma design is counted with its Gaussian counterpart. Binomial records with one observation per concentration are counted under 1 or 2 observations, although each observation is a count over many trials."
+cell_info |>
+  mutate(records = c(share("0.70", 2, "R15"), share("0.70", 3, "R15"),
+                     share("0.70", 2, "geometric"), share("0.70", 3, "geometric"),
+                     NA, share("none", 2, "R15"), share("none", 3, "R15"),
+                     share("none", 3, "geometric")),
+         datasets = ifelse(cell == "R15_r2_p70", 100, 50),
+         priors = ifelse(obs == 2, "regularising", "uninformative")) |>
+  transmute(Design = cell, Spacing = spacing, Observations = obs,
+            Plateau = ifelse(plateau == "none", "full decline", plateau),
+            Family = family, Priors = priors, `Datasets per truth` = datasets,
+            `Records resembling` = ifelse(is.na(records), "–", records)) |>
+  knitr::kable(align = "lllllllr")
+```
+
+The groups of @tbl-records that the designs with a plateau represent hold all `r share("0.70", 2) + share("0.70", 3)` records with a plateau, and those that the designs with a full decline represent hold `r share("none", 2, "R15") + share("none", 3)` of the `r sum(x$plateau == "none")` records with a full decline. A full decline with geometric spacing and two or fewer observations per concentration (`r share("none", 2, "geometric")` records, `r sum(x$plateau == "none" & x$obs == 2 & x$spacing == "geometric" & x$family == "binomial")` of them binomial) was not simulated.
+
+## Weight removed
+
+```{r}
+#| label: weight-numbers
+wp <- weight |> filter(cell %in% plat, rule %in% div_rules)
+wf <- weight |> filter(cell %in% full, rule %in% div_rules)
+wn <- weight |> filter(rule == "none")
+```
+
+For each dataset and rule, the weight removed is the sum of the unscreened model weights of the equations the rule drops. In each of the five designs with a plateau, the divergence rules from 0.25% to zero removed a median of `r rng(wp$wr[wp$route == "primary"], fmt)` of the model weight from the default fits and `r rng(wp$wr[wp$route == "refit"], fmt)` after refitting (@tbl-weight, @fig-weight). This was the case with two or three observations per concentration, with R15's spacing or the geometric one, and for the Gamma response, so the divergences do not appear to have been caused by sparse replication or the spacing of the design, which does not support explanation (b). Without a divergence screen, the Rhat and ESS criteria removed a median of `r rng(wn$wr[wn$cell %in% plat & wn$route == "primary"], fmt)` from the default fits and `r rng(wn$wr[wn$cell %in% plat & wn$route == "refit"], fmt)` after refitting.
+
+In the three designs with a full decline, the divergence rules also removed most of the weight (`r rng(wf$wr[wf$route == "primary"], fmt)` from the default fits, `r rng(wf$wr[wf$route == "refit"], fmt)` after refitting), but there the Rhat and ESS criteria by themselves removed `r rng(wn$wr[wn$cell %in% full & wn$route == "primary"], fmt)` from the default fits, and `r rng(wn$wr[wn$cell %in% full & wn$route == "refit"], fmt)` after refitting. The equations that diverged in these designs were mainly those declining towards zero (`nec3param`, `ecxwb2p3`, `ecxll3`, `ecxwb1p3`) together with the six with a lower asymptote (@tbl-eq).
+
+```{r}
+#| label: tbl-weight
+#| tbl-cap: "Median model weight removed by each rule, over the datasets of each design and truth (100 for R15_r2_p70, 50 otherwise), default fits / after refitting. The 0.1%, 0.5% and 10% rules are omitted; @fig-weight shows all eleven."
+weight |>
+  filter(rule %in% c("none", "p0250", "p0125", "zero", "p1000", "p2000", "p5000",
+                     "p20000")) |>
+  mutate(v = fmt(wr)) |>
+  select(cell, truth_model, route, rule, v) |>
+  pivot_wider(names_from = route, values_from = v) |>
+  mutate(v = paste0(primary, " / ", refit)) |>
+  select(-primary, -refit) |>
+  pivot_wider(names_from = rule, values_from = v) |>
+  mutate(cell = factor(cell, cell_levels)) |>
+  arrange(cell, truth_model) |>
+  transmute(Design = cell, Truth = ifelse(truth_model == "nec4param", "T1", "T2"),
+            `No screen` = none, `0.25%` = p0250, `0.125%` = p0125, Zero = zero,
+            `1%` = p1000, `2%` = p2000, `5%` = p5000, `20%` = p20000) |>
+  knitr::kable(align = "llllllllll")
+```
+
+```{r}
+#| label: fig-weight
+#| fig-cap: "Median model weight removed against the divergence cutoff, for each design and truth, on the default fits (left) and after refitting (right). Designs with a plateau are blue, the Gamma design orange and the designs with a full decline grey. The zero rule is plotted at 0.01% and the rule with no divergence screen at 100%."
+#| fig-height: 6
+weight |>
+  mutate(x = pmin(pmax(cutoff[rule], 0.01), 100),
+         kind = case_when(cell == "geo_r3_p70_gam" ~ "plateau, Gamma",
+                          cell %in% plat ~ "plateau, Gaussian",
+                          TRUE ~ "full decline, Gaussian"),
+         route = factor(route_labels[route], route_labels),
+         line = paste(cell, truth_model)) |>
+  ggplot(aes(x, wr, group = line, colour = kind)) +
+  geom_line(alpha = 0.8) +
+  geom_point(size = 1.4) +
+  scale_x_log10(breaks = c(0.01, 0.1, 0.125, 0.25, 0.5, 1, 2, 5, 10, 20, 100),
+                labels = c("zero", "0.1", "", "0.25", "0.5", "1", "2", "5", "10",
+                           "20", "none")) +
+  scale_colour_manual(values = c(`plateau, Gaussian` = blue,
+                                 `plateau, Gamma` = orange,
+                                 `full decline, Gaussian` = grey), name = NULL) +
+  facet_wrap(~route) +
+  labs(x = "divergence cutoff (% of draws)", y = "median weight removed")
+```
+
+## Error of the model average
+
+```{r}
+#| label: error-numbers
+sp <- score |> filter(cell %in% plat)
+sf <- score |> filter(cell %in% full)
+pick <- function(d, ro, r, e, col = "lr") d[[col]][d$route == ro & d$rule == r & d$estimate == e]
+cov_none <- score |> filter(rule == "none", estimate %in% c("ec10", "ec50r"))
+```
+
+We compared the model average under each rule with the truth. Without a divergence screen, the model average was close to the truth in each design for the range EC50 (median error `r rng(pick(score, "primary", "none", "ec50r"))` on the default fits and `r rng(pick(score, "refit", "none", "ec50r"))` after refitting) and in the designs with a plateau for the EC10 (`r rng(pick(sp, "primary", "none", "ec10"))`), with 95% intervals containing the truth in at least `r pc(min(pick(sp, "primary", "none", "ec50r", "cov")))` of datasets (@tbl-error, @fig-error).
+
+In the designs with a plateau, the 0.125% rule produced the bias found in Part 2 in each design and for each family. The median error of the screened range EC50 was `r rng(pick(sp, "primary", "p0125", "ec50r"))` on the default fits, and that of the EC10 `r rng(pick(sp, "primary", "p0125", "ec10"))`. For the `nec4param` truth the N(S)EC was overestimated by `r rng(pick(sp |> filter(truth_model == "nec4param"), "primary", "p0125", "ne"))`. The coverage of the range EC50 fell to between `r pc(min(pick(sp, "primary", "p0125", "ec50r", "cov")))` and `r pc(max(pick(sp, "primary", "p0125", "ec50r", "cov")))`. Refitting did not appear to remove the bias (range EC50 `r rng(pick(sp, "refit", "p0125", "ec50r"))`), probably because the six equations with a lower asymptote still diverged after the refit.
+
+In the designs with a full decline, the screen did not bias the EC50. The range EC50, which for a full decline is close to the absolute EC50, was within `r rng(pick(sf, "primary", "p0125", "ec50r"))` of the truth under the 0.125% rule, and the absolute EC50 within `r rng(pick(sf, "primary", "p0125", "ec50"))`. However, for the threshold truth the screen biased the EC10 and the N(S)EC downwards: under the 0.125% rule the EC10 of T1 was `r rng(pick(sf |> filter(truth_model == "nec4param"), "refit", "p0125", "ec10"))` after refitting, with coverage of `r rng(pick(sf |> filter(truth_model == "nec4param"), "refit", "p0125", "ec10", "cov"), pc)`, and the N(S)EC `r rng(pick(sf |> filter(truth_model == "nec4param"), "refit", "p0125", "ne"))`, against `r rng(pick(sf |> filter(truth_model == "nec4param"), "refit", "none", "ec10"))` and `r rng(pick(sf |> filter(truth_model == "nec4param"), "refit", "none", "ne"))` without a divergence screen. The zero rule also biased the EC50 of the threshold truth (`r rng(pick(sf |> filter(truth_model == "nec4param"), "refit", "zero", "ec50r"))` after refitting). In these designs the screen therefore appears to bias the estimates that depend on where the decline begins, and not the EC50.
+
+```{r}
+#| label: tbl-error
+#| tbl-cap: "Median error of the model-averaged posterior median, as a percentage of the truth, with the share of 95% credible intervals containing the truth, without a divergence screen and under the 0.125% rule, for the default fits and after refitting. The N(S)EC is scored for the nec4param truth only."
+score |>
+  filter(rule %in% c("none", "p0125"), estimate %in% names(est_labels)) |>
+  mutate(v = paste0(err(lr), "; ", pc(cov))) |>
+  select(cell, truth_model, route, rule, estimate, v) |>
+  pivot_wider(names_from = c(estimate, rule), values_from = v) |>
+  mutate(cell = factor(cell, cell_levels)) |>
+  arrange(cell, truth_model, route) |>
+  transmute(Design = cell, Truth = ifelse(truth_model == "nec4param", "T1", "T2"),
+            Stage = route_labels[route],
+            `N(S)EC, no screen` = ifelse(is.na(ne_none), "–", ne_none),
+            `N(S)EC, 0.125%` = ifelse(is.na(ne_p0125), "–", ne_p0125),
+            `EC10, no screen` = ec10_none, `EC10, 0.125%` = ec10_p0125,
+            `Range EC50, no screen` = ec50r_none, `Range EC50, 0.125%` = ec50r_p0125) |>
+  knitr::kable(align = "lllllllll")
+```
+
+```{r}
+#| label: fig-error
+#| fig-cap: "Median error of the model-averaged range EC50 (top) and EC10 (bottom) against the divergence cutoff, for each design and truth, on the default fits (left) and after refitting (right). Colours as in @fig-weight. The zero rule is plotted at 0.01% and the rule with no divergence screen at 100%."
+#| fig-height: 7
+score |>
+  filter(estimate %in% c("ec50r", "ec10")) |>
+  mutate(x = pmin(pmax(cutoff[rule], 0.01), 100),
+         kind = case_when(cell == "geo_r3_p70_gam" ~ "plateau, Gamma",
+                          cell %in% plat ~ "plateau, Gaussian",
+                          TRUE ~ "full decline, Gaussian"),
+         route = factor(route_labels[route], route_labels),
+         estimate = factor(est_labels[estimate], est_labels[c("ec50r", "ec10")]),
+         line = paste(cell, truth_model)) |>
+  ggplot(aes(x, 100 * (exp(lr) - 1), group = line, colour = kind)) +
+  geom_hline(yintercept = 0, colour = "grey50") +
+  geom_line(alpha = 0.8) +
+  geom_point(size = 1.2) +
+  scale_x_log10(breaks = c(0.01, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 100),
+                labels = c("zero", "0.1", "0.25", "0.5", "1", "2", "5", "10", "20",
+                           "none")) +
+  scale_colour_manual(values = c(`plateau, Gaussian` = blue,
+                                 `plateau, Gamma` = orange,
+                                 `full decline, Gaussian` = grey), name = NULL) +
+  facet_grid(estimate ~ route, scales = "free_y") +
+  labs(x = "divergence cutoff (% of draws)", y = "median error (%)")
+```
+
+## The added cutoffs
+
+```{r}
+#| label: cutoffs
+# The smallest cutoff at which the median range EC50 and EC10 errors are both
+# within 10% of the truth, by design, truth and route.
+ok <- score |>
+  filter(estimate %in% c("ec10", "ec50r"), rule %in% names(cutoff)[cutoff > 0 & is.finite(cutoff)]) |>
+  group_by(cell, truth_model, route, rule) |>
+  summarise(good = all(abs(exp(lr) - 1) <= 0.1)) |>
+  ungroup() |>
+  mutate(cut = cutoff[rule]) |>
+  group_by(cell, truth_model, route) |>
+  summarise(first = {
+    o <- order(cut); g <- good[o]; ct <- cut[o]
+    # The smallest cutoff from which every wider cutoff is also within 10%.
+    k <- which(rev(cumprod(rev(g))) == 1)
+    if (length(k)) ct[min(k)] else NA_real_
+  }) |>
+  ungroup()
+fp <- ok |> filter(cell %in% plat)
+p5 <- score |> filter(cell %in% plat, rule == "p5000", estimate == "ec50r")
+p1 <- score |> filter(cell %in% plat, rule == "p1000", estimate == "ec50r")
+```
+
+The cutoffs from 0.5% to 20% were added to locate the cutoff at which the outcome changes. In the designs with a plateau, the median errors of the range EC50 and the EC10 were within 10% of the truth at cutoffs of `r rng(fp$first[fp$route == "primary"], function(v) paste0(v, "%"))` or wider on the default fits, and of `r rng(fp$first[fp$route == "refit"], function(v) paste0(v, "%"))` or wider after refitting (@fig-error). At 1% the range EC50 of the default fits was still overestimated by `r rng(p1$lr[p1$route == "primary"])`, but after refitting by `r rng(p1$lr[p1$route == "refit"])`. At 5% it was within `r rng(p5$lr[p5$route == "primary"])` on the default fits, although the 5% rule still removed a median of `r rng(weight$wr[weight$cell %in% plat & weight$rule == "p5000" & weight$route == "primary"], fmt)` of the weight. The change appears to occur because `nec4param`, whose divergent share was the lowest of the six equations with a lower asymptote (median `r pc(median(tabs$eq$div_ratio[tabs$eq$model == "nec4param" & tabs$eq$route == "primary" & tabs$eq$scenario %in% sc$scenario[sc$cell %in% plat]]), 1)` of draws on the default fits), passes a rule of 2% to 5% and then receives most of the remaining weight, whereas the five ECx equations with a lower asymptote had median divergent shares of 8% to 51% and pass only the widest cutoffs, if any. The outcome therefore depends on one equation passing, and it does not show that the five ECx equations' divergences would be tolerable at any of these cutoffs.
+
+## The Gamma design and its Gaussian counterpart
+
+```{r}
+#| label: gamma
+g <- function(cl, tm, ro, r, e, col = "lr") s(cl, tm, ro, r, e, col)
+```
+
+The Gamma design changes only the family relative to `geo_r3_p70`, and the Gamma and Gaussian responses gave similar results. Under the 0.125% rule the median weight removed from the default fits was `r rng(c(w("geo_r3_p70_gam", "nec4param", "primary", "p0125"), w("geo_r3_p70_gam", "ecxll4", "primary", "p0125")), fmt)` for the Gamma design and `r rng(c(w("geo_r3_p70", "nec4param", "primary", "p0125"), w("geo_r3_p70", "ecxll4", "primary", "p0125")), fmt)` for the Gaussian one (T1 and T2). The screened range EC50 was overestimated by `r err(g("geo_r3_p70_gam", "nec4param", "primary", "p0125", "ec50r"))` (T1) and `r err(g("geo_r3_p70_gam", "ecxll4", "primary", "p0125", "ec50r"))` (T2) for the Gamma response, and by `r err(g("geo_r3_p70", "nec4param", "primary", "p0125", "ec50r"))` and `r err(g("geo_r3_p70", "ecxll4", "primary", "p0125", "ec50r"))` for the Gaussian one, while without a divergence screen the errors were `r err(g("geo_r3_p70_gam", "nec4param", "primary", "none", "ec50r"))` and `r err(g("geo_r3_p70_gam", "ecxll4", "primary", "none", "ec50r"))` (Gamma) against `r err(g("geo_r3_p70", "nec4param", "primary", "none", "ec50r"))` and `r err(g("geo_r3_p70", "ecxll4", "primary", "none", "ec50r"))` (Gaussian). After refitting, the screened Gamma average was less biased for T2 (`r err(g("geo_r3_p70_gam", "ecxll4", "refit", "p0125", "ec50r"))`, against `r err(g("geo_r3_p70", "ecxll4", "refit", "p0125", "ec50r"))` for the Gaussian design), although the 0.125% rule still removed `r fmt(w("geo_r3_p70_gam", "ecxll4", "refit", "p0125"))` of the weight. The result at this design therefore does not appear to depend on the family, at least for a Gamma response whose variance falls with its mean, which suggests that it arises from the shape of the curve and not from the error distribution.
+
+## Equations kept and dropped
+
+```{r}
+#| label: eq-table
+eqs <- tabs$eq |>
+  left_join(sc |> select(scenario, cell, starts_with("truth_")), by = "scenario") |>
+  filter(route == "primary")
+eq_sum <- eqs |>
+  group_by(cell, model) |>
+  summarise(wi = median(wi_full), div = median(div_ratio), fail = mean(!pass_p0125),
+            ec10 = median(log(ec10_q50 / truth_ec10)),
+            ec10_cens = mean(ec10_p_cens >= 0.5),
+            ec50r = median(log(ec50r_q50 / truth_ec50r)),
+            rho = suppressWarnings(cor(div_ratio, abs(log(ec50r_q50 / truth_ec50r)),
+                                       method = "spearman"))) |>
+  ungroup()
+six <- c("nec4param", "ecx4param", "ecxwb1", "ecxwb2", "ecxll5", "ecxll4")
+e6 <- eq_sum |> filter(cell %in% plat, model %in% six)
+rho6 <- e6$rho
+```
+
+To find the source of the bias, we compared each equation's own estimates with the truth. In each design with a plateau, the six equations with a lower asymptote held a median weight of `r fmt(min(e6$wi))` to `r fmt(max(e6$wi))` each and estimated the range EC50 within `r rng(e6$ec50r)` of the truth (medians over datasets, @tbl-eq), yet each failed the 0.125% rule in at least `r pc(min(e6$fail))` of datasets. The equations that passed declined towards zero or were linear or flat, and on their own overestimated the range EC50 by more than 100% (e.g. `ecxexp`, `ecxll3` and `ecxwb2p3`). This supports explanation (a), at least for these designs, and suggests that the screen removed the equations that described these curves best. In the designs with a full decline, the equations that pass include smooth ones such as `ecxsigm`, whose EC10 was too low for the threshold truth, whereas the equations declining to zero estimated the EC50 well, which may explain why the screened EC50 was unbiased and the EC10 was not.
+
+Across the datasets of a design, the divergent share of each of the six equations was only weakly related to the error of its range EC50 (Spearman correlations from `r fmt(min(rho6, na.rm = TRUE))` to `r fmt(max(rho6, na.rm = TRUE))`, with no consistent sign across designs). This is consistent with explanation (c): the equations that diverged most were not the ones with the largest errors, and a divergent share of 10% to 50% (e.g. `ecxll5`) went with estimates within a few per cent of the truth.
+
+```{r}
+#| label: tbl-eq
+#| tbl-cap: "Equations of the decline set in two designs, default fits, pooled over T1 and T2: median model weight, median share of divergent draws, share of datasets failing the 0.125% rule, and the median error of the equation's own EC10 and range EC50. The ecxflat curve does not decline, so its estimates are censored at the top of the tested range."
+eq_sum |>
+  filter(cell %in% c("geo_r3_p70", "geo_r3_full")) |>
+  mutate(ec10_txt = ifelse(ec10_cens >= 0.5, "censored", err(ec10)),
+         ec50r_txt = ifelse(ec10_cens >= 0.5, "censored", err(ec50r))) |>
+  select(cell, model, wi, div, fail, ec10_txt, ec50r_txt) |>
+  pivot_wider(names_from = cell, values_from = c(wi, div, fail, ec10_txt, ec50r_txt)) |>
+  arrange(desc(wi_geo_r3_p70)) |>
+  transmute(Equation = model,
+            `Weight (plateau)` = fmt(wi_geo_r3_p70, 3),
+            `Divergent (plateau)` = pc(div_geo_r3_p70, 1),
+            `Fail 0.125% (plateau)` = pc(fail_geo_r3_p70),
+            `Range EC50 error (plateau)` = ec50r_txt_geo_r3_p70,
+            `Weight (full)` = fmt(wi_geo_r3_full, 3),
+            `Divergent (full)` = pc(div_geo_r3_full, 1),
+            `Fail 0.125% (full)` = pc(fail_geo_r3_full),
+            `EC10 error (full)` = ec10_txt_geo_r3_full) |>
+  knitr::kable(align = "lrrrrrrrr")
+```
+
+## Scope of the conclusions
+
+Across the seven Gaussian designs and the Gamma design, keeping divergent equations and screening only on Rhat and ESS gave a model-averaged range EC50 within `r rng(pick(score, "refit", "none", "ec50r"))` of the truth after refitting, with at least `r pc(min(pick(score, "refit", "none", "ec50r", "cov")))` coverage, and an EC10 within `r rng(pick(score, "refit", "none", "ec10"))`, with at least `r pc(min(pick(score, "refit", "none", "ec10", "cov")))` coverage. Screening on divergences at 1% or less overestimated the range EC50 by about 100% wherever the response levelled off at 0.70 of the control, whatever the replication, spacing, priors or family, and biased the EC10 and N(S)EC of a threshold truth downwards where the response declined to zero. These results suggest that, for designs and curves like these, keeping divergent equations gives more accurate model-averaged estimates than removing them, and indicate that the 0.125% screen is likely to be most harmful where the response levels off above zero.
+
+The results do not show that divergences are harmless in general. They cover two curve shapes with R15's rate of decline and threshold, two plateaus (0.70 of the control and zero), two replications, two spacings and two families, all with six concentrations and the response simulated from the fitted model's own family. The binomial records (`r fam[["binomial"]]` of `r n_rec`), whose response usually declines to zero and in whose default fits a median of `r fmt(median(x$weight_failing_p0125[x$family == "binomial"]))` of the weight fails the 0.125% rule, were not simulated, although the screen probably matters less for them, and neither was the log-spaced design of the Gamma records with a plateau fitted on their `log1p` scale. Intermediate plateaus, steeper or shallower declines, and data that no equation of the set describes were not tested. Moreover, in the designs with a full decline the Rhat and ESS criteria removed most of the weight from the default fits, so the average with no divergence screen there may depend on the refit.
+
+## Limitations
+
+The truths were built from R15's fits, so the scenarios share its control mean, rate of decline and position of the threshold, and the replication and spacing were varied one at a time at a single number of concentrations, so the results may not apply to records whose curves or designs differ in those respects. Each design has 50 datasets per truth, which should estimate a median error to within a few per cent but a coverage only to within about ten percentage points. The cutoff at which the outcome changes in the designs with a plateau rests on the divergent share of `nec4param`, a single equation, and would probably differ for a truth that `nec4param` describes less well (for example, a smooth sigmoidal decline with a plateau).
+
+## Provenance
+
+```{r}
+#| label: provenance
+ft <- tabs$fits
+```
+
+The fits were made with `bayesnec` 3.0.0 (commit `bd160b83`), R 4.6.1, `brms` 2.23.0, CmdStan 2.39.0 and `loo` 2.10.1, in the Singularity image of the reanalysis (SHA-256 `c2a7b74f9bec3f9bdb8150503c5dd4fd53f8c3d7e7df905d7d46945bca46ff45`), on the AIMS HPC (`cpuq`, four cores and 16 GB per task, at most eight tasks of an array at once). The design table was made by jobs 950126 and 950127. A pilot (job 950129, one task per Gaussian design, dataset 1) compiled each design's programs into a shared cache, and the production arrays 950154 (designs `R15_r2_full` and `R15_r3_p70`) and 950155 (the other Gaussian designs) fitted the rest in tasks of five datasets. Two tasks of 950155 (lines 37 and 44, `T2_geo_r2_p70` and `T1_R15_r3_full`) reached their two-hour limit after four of their five datasets and were resubmitted as jobs 950891 and 950910, which fitted the remaining dataset of each and kept the four already saved. The Gamma design was compiled by job 950199 and fitted by array 950201, whose tasks 9 to 20 stalled on a stale array task limit until it was reset. A first Gamma design (jobs 950163 and 950164), on the levels of the Gamma records with a plateau, was cancelled before completion and its outputs were deleted: on the concentration scale those levels would have changed the spacing and the noise together with the family. Part 2's arm B fits were averaged again under the eleven rules by jobs 950128 and 950140. A dataset took a median of `r round(median(ft$fit_s))` s to fit, `r round(median(ft$refit_s))` s to refit (`r round(median(ft$n_refitted))` equations) and `r round(median(ft$average_s))` s to average, and the production datasets compiled no new programs.
+
+The data of dataset `i` of a design were simulated after `set.seed(1000 j + i)` with the Mersenne-Twister, Inversion and Rejection generators, where `j` is the design's index (201 to 212 for the Gaussian designs in the order of `part3_scenarios()`, 215 and 216 for the Gamma design), and that seed was also passed to `bnec()` and `update()`. The weights of a rule that drops equations were drawn after `set.seed(5e8 + 1e5 j + 100 i + 10 s + r)` for Part 2's five rules (`s` is 1 for the default fits and 2 after refitting, `r` the position of the rule) and `set.seed(5e8 + 1e5 j + 100 i + 10 s + 50 + r')` for the six added cutoffs (`r'` from 1 to 6). The code is in `R/part3_sim.R`, `R/part3_run.R`, `R/part3_designs.R` and the Part 2 and shared files they call, the cluster scripts in `hpc/part3-*`, and the collated outputs in `data/part3/part3_tables.rds` (by `analysis/part3_collate.R`), `data/part3/designs.rds` and `data/part3/reproduce.rds` (by `analysis/part3_reproduce.R`), from which this report was rendered. The fits are kept on the HPC scratch disk.

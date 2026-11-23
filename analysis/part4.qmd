@@ -1,0 +1,781 @@
+---
+title: "Calibration of divergent fits"
+subtitle: "Part 4 of the divergence-screen sensitivity analysis"
+format:
+  html:
+    embed-resources: true
+    toc: true
+    fig-width: 8
+    fig-height: 6
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+options(dplyr.summarise.inform = FALSE)
+source("../R/part4_score.R")
+
+tabs <- readRDS("../data/part4/part4_tables.rds")
+p3 <- readRDS("../data/part3/part3_tables.rds")
+records <- readRDS("../data/part3/designs.rds")
+L <- tabs$meta$L
+
+blue <- "#2a78d6"
+orange <- "#eb6834"
+grey <- "#a3a29d"
+theme_set(theme_minimal(base_size = 11) +
+            theme(panel.grid.minor = element_blank(),
+                  strip.text = element_text(face = "bold"),
+                  legend.position = "bottom"))
+
+fmt <- function(x, d = 2) formatC(x, format = "f", digits = d)
+pc <- function(x, d = 0) paste0(formatC(100 * x, format = "f", digits = d), "%")
+# A median error, as a signed percentage of the truth, from a log ratio.
+err <- function(lr, d = 0) {
+  v <- round(100 * (exp(lr) - 1), d)
+  v[v == 0] <- 0
+  paste0(ifelse(v > 0, "+", ""), formatC(v, format = "f", digits = d), "%")
+}
+rng <- function(v, f = err) {
+  a <- f(min(v))
+  b <- f(max(v))
+  if (a == b) a else paste(a, "to", b)
+}
+# A value on the default fits and after refitting.
+both <- function(a, b, f = fmt) {
+  if (f(a) == f(b)) paste(f(a), "on both routes") else paste(f(a), "and", f(b))
+}
+# A p-value, in scientific notation below 0.001.
+fp <- function(p) {
+  vapply(p, function(x) {
+    if (is.na(x)) return("–")
+    if (x >= 0.01) return(formatC(x, format = "f", digits = 2))
+    if (x >= 0.001) return(formatC(x, format = "f", digits = 3))
+    e <- floor(log10(x))
+    m <- round(x / 10^e)
+    if (m == 10) {
+      m <- 1
+      e <- e + 1
+    }
+    paste0(m, " × 10^", e, "^")
+  }, "")
+}
+
+route_labels <- c(primary = "default fits", refit = "after refitting")
+qty_labels <- c(ec10 = "EC10", nec = "NEC", ec50r = "range EC50", top = "`top`",
+                bot = "`bot`", beta = "`beta`", ec50 = "`ec50`", f = "`f`",
+                sigma = "`sigma`")
+six <- c("nec4param", "ecx4param", "ecxll4", "ecxll5", "ecxwb1", "ecxwb2")
+eq_levels <- c(six, "ecxexp")
+design_levels <- c("R15_r2_p70", "geo_r3_p70", "geo_r3_full")
+```
+
+```{r}
+#| label: sbc-data
+draws <- tabs$sbc_draws
+diag <- tabs$sbc_diag |> mutate(bin = part4_div_bin(div_ratio))
+ranks <- tabs$sbc_ranks |>
+  left_join(diag |> select(cell, i, route, bin), by = c("cell", "i", "route")) |>
+  left_join(draws |> select(cell, i, step_share), by = c("cell", "i"))
+summ <- function(d, ...) {
+  d |>
+    group_by(...) |>
+    group_modify(~ part4_rank_summary(.x$rank, L)) |>
+    ungroup()
+}
+pooled <- summ(ranks, quantity, route, bin)
+pq <- function(q, ro, b, col) {
+  pooled[[col]][pooled$quantity %in% q & pooled$route %in% ro & pooled$bin %in% b]
+}
+bins <- levels(ranks$bin)
+low_bins <- bins[1:4]
+exp_cov <- vapply(c(0.5, 0.8, 0.95), part4_cov_expected, numeric(1), L = L)
+n_fitted <- sum(!draws$fit_error)
+n_err <- function(d) sum(draws$fit_error & draws$design == d)
+prim <- ranks |> filter(route == "primary")
+ec10_inf <- mean(!is.finite(prim$truth[prim$quantity == "ec10"]))
+ec50r_inf <- mean(!is.finite(prim$truth[prim$quantity == "ec50r"]))
+set_p <- function(r) diag[[r]][diag$route == "primary"][1]
+set_r <- function(r) diag[[r]][diag$route == "refit"][1]
+```
+
+## Background
+
+Part 3 repeated Part 2's simulation at seven further Gaussian designs and one Gamma design. Wherever the response levelled off at 0.70 of the control, the six equations with a lower asymptote that can describe such a curve (`nec4param`, `ecx4param`, `ecxll4`, `ecxll5`, `ecxwb1` and `ecxwb2`) failed the 0.125% divergence rule in nearly all datasets, although each estimated the range EC50 (the EC50 measured from the control towards the lowest mean the curve predicts over the tested range) to within a few per cent of the truth. Screening them out overestimated the model-averaged range EC50 by about 100%, whereas keeping them gave estimates close to the truth. However, an accurate median does not show that a posterior is calibrated. A divergent transition indicates that the sampler could not follow the posterior through a region of high curvature, so the draws of a divergent fit may omit part of the posterior and give credible intervals that are too narrow, even where the median is close to the truth. RF therefore asked for a test of calibration before keeping divergent fits in the reanalysis (`bayesnec` issue 597).
+
+Simulation-based calibration (SBC; Talts et al. 2018) provides such a test. True parameter values are drawn from the prior, a dataset is simulated from each draw, and the model is fitted to that dataset with the prior from which the values were drawn. If the sampler draws from the posterior, the rank of each true value among the posterior draws is uniformly distributed, and a departure from uniformity indicates how the posterior draws are wrong (e.g. too narrow, or shifted to one side). Here we applied SBC to the six equations with a lower asymptote and to one reference equation, and grouped the fits by their share of divergent transitions, so that the calibration of fits that diverged could be compared with that of fits that did not. In addition, we ran three designs that Part 3 did not simulate (two binomial designs, and the Gamma records' design fitted on the `log1p` scale) through Part 3's model-averaging pipeline.
+
+## Simulation-based calibration
+
+### Equations, designs and priors
+
+We fitted seven equations, each on its own with `bnec()`: the six with a lower asymptote, and `ecxexp` as a reference. `ecxexp` had the fewest divergent transitions of the declining equations in Part 3's designs with a plateau, apart from the non-declining `ecxflat` (4.0% of its default fits had any divergent transition, against more than 99% for the six equations with a lower asymptote). Each equation was fitted at three Gaussian designs from Part 3: `R15_r2_p70` (R15's levels, two observations per concentration, a plateau at 0.70 of the control, regularising priors), `geo_r3_p70` (geometric levels, three observations, a plateau at 0.70, uninformative priors) and `geo_r3_full` (geometric levels, three observations, a decline to zero, uninformative priors). Each of the 21 combinations of equation and design (a cell) received 500 prior draws, `r format(nrow(draws), big.mark = ",")` in all.
+
+```{r}
+#| label: priors
+round_nums <- function(s) {
+  m <- gregexpr("-?[0-9]+\\.[0-9]+", s)
+  regmatches(s, m) <- lapply(regmatches(s, m), function(v) {
+    formatC(signif(as.numeric(v), 3), format = "fg", digits = 3)
+  })
+  s
+}
+pri <- tabs$sbc_cells |>
+  select(design, equation, priors) |>
+  mutate(p = strsplit(priors, "; ")) |>
+  unnest(p) |>
+  mutate(par = sub(" ~ .*$", "", p), dist = round_nums(sub("^[^~]*~ ", "", p)),
+         par = ifelse(par %in% c("ec50", "nec"), "ec50 or nec", par)) |>
+  distinct(design, par, dist)
+stopifnot(!anyDuplicated(pri[, c("design", "par")]))
+```
+
+The prior of each cell was fixed as Part 3 fixed it, by `get_priors()` on one further dataset of the design's T1 scenario, whose truth is a `nec4param` curve (@tbl-priors). In addition, we set the prior on the residual standard deviation, `sigma`, to lognormal(log 0.044, 0.5), centred on R15's residual standard deviation. Without it, `brms` sets a `student_t(3, 0, 2.5)` prior, whose scale is taken from the response; on this response scale it would draw residual standard deviations of about 2, and the simulated data would then be dominated by noise. This is the only prior that differs from those of Part 3's fits, and the stored prior summaries show an explicit prior for each parameter of each cell.
+
+```{r}
+#| label: tbl-priors
+#| tbl-cap: "Priors of the SBC cells, by design. The priors on `top`, `bot` and `ec50` or `nec` were set by `get_priors()` from one further dataset of each design, and are common to the equations of a design; `f` applies to `ecxll5` only and `bot` to all equations except `ecxexp`. The `ec50` and `nec` priors are truncated to the tested range [0, 1]. Numbers are rounded to three significant figures; −3.12 is log 0.044."
+pri |>
+  pivot_wider(names_from = par, values_from = dist) |>
+  mutate(design = factor(design, design_levels)) |>
+  arrange(design) |>
+  transmute(Design = as.character(design),
+            Priors = ifelse(design == "R15_r2_p70", "regularising", "uninformative"),
+            `top` = top, `bot` = bot, `beta` = beta, `ec50 or nec` = `ec50 or nec`,
+            `f` = f, `sigma` = sigma) |>
+  knitr::kable(align = "llllllll")
+```
+
+```{r}
+#| label: shapes
+flat <- mean(draws$flat)
+rising <- mean(draws$rising)
+steep <- mean(draws$beta > 4.25)
+```
+
+The priors on `top` and `bot` differ between designs because they are set from the data, whereas `beta` has the prior normal(0, 5) at all three designs (@tbl-priors). Because `beta` is the logarithm of the rate of decline, this prior gives a very wide range of curve shapes: `r pc(flat)` of the drawn curves were flat (changing by less than 1% of the control over the tested range), `r pc(rising)` ended above their control, and `r pc(steep)` had `beta` above 4.25, at which an `ecxll4` curve falls from 90% to 10% of its range within 0.0625, the narrowest gap between tested concentrations. The true EC10 was beyond the tested range for `r pc(ec10_inf)` of the fitted draws, and the true range EC50 for `r pc(ec50r_inf)`. The SBC therefore includes many curves unlike those of the records, which follows from using the priors of Part 3 and the reanalysis.
+
+### True values, data and fits
+
+The true values of a cell were drawn by sampling its model with `sample_prior = "only"` (four chains of 2,000 iterations, 1,000 of them warm-up), so that the bounds of the `ec50` and `nec` priors were respected, and keeping one in eight of the 4,000 draws. No draw was rejected, and the bulk effective sample size of each parameter's prior draws was at least `r format(round(min(tabs$sbc_cells$min_prior_ess)), big.mark = ",")` per 4,000. For each draw, a dataset was simulated at the design's concentrations and replication, as the drawn curve plus Gaussian noise with the drawn `sigma`, and fitted with a seed independent of the one that generated the data.
+
+The default fits used Part 3's settings (`bnec()`'s defaults: four chains of `r format(set_p("iter"), big.mark = ",")` iterations, `r format(set_p("warmup"), big.mark = ",")` of them warm-up, `adapt_delta` `r set_p("adapt_delta")` and `max_treedepth` `r set_p("max_treedepth")`). Where a default fit failed the 0.125% rule (more than 0.125% of transitions divergent, an Rhat above 1.01 or an ESS below 400), it was refitted with `update()` at Part 3's refit settings (`adapt_delta` `r set_r("adapt_delta")`, `max_treedepth` `r set_r("max_treedepth")`, `r format(set_r("iter"), big.mark = ",")` iterations of which `r format(set_r("warmup"), big.mark = ",")` warm-up, thinning of `r set_r("thin")`), and both fits were ranked. This applied to `r pc(sum(diag$route == "refit") / n_fitted)` of the fitted draws. `ecxll5` failed to fit in `r sum(draws$fit_error)` draws (`bnec()` stopped with "Failed to fit model ecxll5"): `r n_err("geo_r3_p70")` at `geo_r3_p70`, `r n_err("geo_r3_full")` at `geo_r3_full` and `r ifelse(n_err("R15_r2_p70") == 0, "none", n_err("R15_r2_p70"))` at `R15_r2_p70`, whose regularising prior on `f` is narrower. The fits were not stored, because the ranks and diagnostics are all the analysis needs.
+
+### Ranks
+
+For each fit we ranked the true value of each parameter (`top`, `bot`, `beta`, `ec50` or `nec`, `f` for `ecxll5`, and `sigma`), of the EC10 and of the range EC50 among L = `r L` posterior draws spaced evenly over the 8,000 kept, giving ranks from 0 to `r L`. The NEC is the `nec` parameter of `nec4param`. The NSEC of the smooth equations was not ranked, because its reference is a quantile of the posterior of the control, so it has no true value that can be computed as its posterior draws are. The true EC10 (absolute) and range EC50 were computed with `bayesnec`'s own grid search, on the 500-point grid that `ecx()` uses, so that the truth and the posterior draws share one definition. A value beyond the tested range is infinite for the truth and the draws alike, and ties between infinite values were broken at random, which keeps the rank uniform when the sampler is correct.
+
+### Grouping by divergent share
+
+Each fit was assigned to a bin by its own share of divergent transitions: none, at most 0.125%, at most 1%, at most 5%, or above 5%. This grouping does not invalidate the test. Given the data, the true values are a draw from the posterior, as are the draws of a correct sampler, and the sampler's random numbers are independent of the true values. The true value and the posterior draws are therefore exchangeable given the data and the sampler's output, so the rank is uniform within any group defined from those two (e.g. by the divergent share, the Rhat, or whether a fit failed). A non-uniform rank within a bin therefore shows that the sampler did not draw from the posterior in those fits. For this reason, the draws for which `ecxll5` failed to fit can be dropped, because whether a fit fails depends only on the data and the sampler. The refits are also such a group (the draws whose default fit failed the 0.125% rule), binned by the refit's own divergent share; they reused the default fit's seed, but with different settings and 8,000 warm-up iterations we expect their draws to be effectively independent of those of the default fit.
+
+The guarantee does not extend to a group chosen using the true values, such as the draws with a finite true EC10 or those whose drawn curve was flat. Selecting on the truth changes its distribution relative to the posterior, so that the ranks are not uniform even for a correct sampler. Such groups are shown only as descriptions, and are labelled as descriptive where they appear.
+
+### Coverage and uniformity
+
+```{r}
+#| label: test-size
+tested_n <- pooled$n[!is.na(pooled$chisq_p)]
+size_n <- c(min(tested_n), round(median(tested_n)), max(tested_n))
+set.seed(20261123)
+size <- vapply(size_n, function(N) {
+  o <- replicate(1000, {
+    s <- part4_rank_summary(sample.int(L + 1L, N, replace = TRUE) - 1L, L)
+    c(s$outside, s$chisq_p < 0.05)
+  })
+  rowMeans(o)
+}, numeric(2))
+```
+
+Coverage was computed from the rank. With u = (rank + 0.5) / (L + 1), the truth is inside the central interval at level c when (1 − c)/2 < u < (1 + c)/2. With L = `r L`, uniform ranks give an expected coverage of `r fmt(exp_cov[1])`, `r fmt(exp_cov[2])` and `r fmt(exp_cov[3])` at the 50%, 80% and 95% levels (the 95% interval includes 94 of the 100 possible ranks), and coverage is compared with these values below. The shares of fits with the truth below and above the 95% interval are each 0.03 in expectation. A censored truth tied with censored draws is inside an interval only as often as the random tie-break places it there. The coverage columns stored with the ranks were not used, because they count a censored truth as covered whenever the interval extends to the bound, which overstates coverage.
+
+Uniformity was assessed with ECDF-difference plots and their simultaneous 95% bands (Säilynoja et al. 2022), computed with `bayesplot`'s adjustment for one chain at 100 evaluation points, which is exact for ranks from 0 to 99, and with a chi-square test over ten bins of ten ranks (9 degrees of freedom). Both were applied to groups of at least 50 fits. In 1,000 simulated samples of uniform ranks at each of three sample sizes (`r paste(prettyNum(size_n, big.mark = ","), collapse = ", ")`), the ECDF left the band in `r rng(size[1, ], function(v) pc(v, 1))` of samples, and the chi-square p-value was below 0.05 in `r rng(size[2, ], function(v) pc(v, 1))`. Because many groups were tested, about one test in twenty is expected to fall below 0.05 by chance, and the number of tests is given with each set of results.
+
+### Choices open for review
+
+Five choices were made for Part 4 that RF has not yet ruled on (@tbl-choices). The first two affect the SBC and the other three the pipeline designs described later.
+
+```{r}
+#| label: tbl-choices
+#| tbl-cap: "Choices made for Part 4 that await review, with the reason for each and its effect on the results."
+fits_p <- tabs$fits
+ll5_out <- sum(grepl("ecxll5", fits_p$not_fitted))
+data.frame(
+  Choice = c(
+    "SBC prior on `sigma`: lognormal(log 0.044, 0.5)",
+    "Other SBC priors: the `bayesnec` priors as Part 3 used them",
+    "Binomial truths: R15's curves scaled to a control mean of 0.95",
+    "`log1p` Gamma design: offset rounded to two significant figures (1.6 × 10^-4^ on the normalised scale); residual CV 0.0545",
+    "`ecxll5` dropped where it fails to fit"),
+  Reason = c(
+    "The `brms` default is set from the response and would give data dominated by noise on this scale.",
+    "The SBC tests the priors with which the reanalysis was fitted.",
+    "The `ecxll4` truth's control mean of 1.006 is not a probability; scaling leaves an absolute ECx unchanged.",
+    "The unrounded offset is kept in the key only; the CV is the mean of those of the Gamma records R27 and R32 (0.048 and 0.061).",
+    "`bnec()` continues without an equation that fails, and the reanalysis refits only equations that fitted."),
+  Effect = c(
+    "The only prior that differs from Part 3's fits.",
+    paste0(pc(flat), " of drawn curves are flat and ", pc(steep),
+           " steeper than the narrowest gap between concentrations."),
+    "The binomial truths differ from the Gaussian ones in `top` and `bot` only.",
+    "The fitted scale differs slightly from the records'; the truths are defined on it.",
+    paste0("`ecxll5` is absent from ", sum(draws$fit_error), " SBC draws and ",
+           ll5_out, " of ", nrow(fits_p), " pipeline datasets."))
+) |>
+  knitr::kable(align = "lll")
+```
+
+## Divergent transitions in the SBC fits
+
+```{r}
+#| label: bins
+bin_tab <- diag |>
+  count(equation, route, bin, .drop = FALSE) |>
+  group_by(equation, route) |>
+  mutate(fits = sum(n), share = n / fits) |>
+  ungroup()
+bs <- function(e, ro, b) bin_tab$share[bin_tab$equation %in% e & bin_tab$route == ro & bin_tab$bin == b]
+by_design <- diag |>
+  filter(route == "primary") |>
+  group_by(design) |>
+  summarise(above5 = mean(bin == "> 5%"))
+min_bin <- min(table(diag$bin[diag$route == "primary"]))
+refit_share <- bin_tab |>
+  distinct(equation, route, fits) |>
+  pivot_wider(names_from = route, values_from = fits) |>
+  mutate(share = refit / primary)
+rs <- function(e) refit_share$share[refit_share$equation %in% e]
+```
+
+We tabulated the share of fits in each divergence bin, by equation and route (@tbl-bins). The divergent share differed more between equations than between designs. Most default fits of the six equations with a lower asymptote failed the 0.125% rule and were refitted (`r rng(rs(setdiff(six, "ecxll5")), pc)` of the default fits of each, and `r pc(rs("ecxll5"))` of those of `ecxll5`), against `r pc(rs("ecxexp"))` for `ecxexp`. On the default fits, `r pc(bs("ecxll5", "primary", "> 5%"))` of the `ecxll5` fits had more than 5% of their transitions divergent, against `r rng(bs(setdiff(six, "ecxll5"), "primary", "> 5%"), pc)` for the other five equations with a lower asymptote and `r pc(bs("ecxexp", "primary", "> 5%"))` for `ecxexp`, of whose fits `r pc(bs("ecxexp", "primary", "0"))` had no divergent transition. Of the refitted `nec4param` fits, `r pc(bs("nec4param", "refit", "> 5%"))` still diverged in more than 5% of transitions, whereas for the other five equations with a lower asymptote the share above 5% was as large after refitting as before (`r rng(bs(setdiff(six, "nec4param"), "refit", "> 5%"), pc)` of their refits). By design, the share of default fits above 5% was `r pc(by_design$above5[by_design$design == "R15_r2_p70"])` at `R15_r2_p70` and `r rng(by_design$above5[by_design$design != "R15_r2_p70"], pc)` at `geo_r3_p70` and `geo_r3_full`. Pooled over equations, each bin held at least `r min_bin` default fits.
+
+```{r}
+#| label: tbl-bins
+#| tbl-cap: "Share of fits in each divergence bin, by equation, pooled over the three designs. Default fits are those that fitted (500 per design, less fit errors); a fit was refitted when it failed the 0.125% rule, which includes the Rhat and ESS criteria. The last column is the share of refits with more than 5% of transitions divergent."
+bin_tab |>
+  filter(route == "primary") |>
+  select(equation, fits, bin, share) |>
+  pivot_wider(names_from = bin, values_from = share) |>
+  left_join(bin_tab |> filter(route == "refit") |> distinct(equation, refits = fits),
+            by = "equation") |>
+  left_join(bin_tab |> filter(route == "refit", bin == "> 5%") |>
+              select(equation, refit5 = share), by = "equation") |>
+  mutate(equation = factor(equation, eq_levels)) |>
+  arrange(equation) |>
+  transmute(Equation = as.character(equation), `Default fits` = fits,
+            `0` = pc(`0`), `≤ 0.125%` = pc(`≤ 0.125%`), `≤ 1%` = pc(`≤ 1%`),
+            `≤ 5%` = pc(`≤ 5%`), `> 5%` = pc(`> 5%`),
+            Refitted = pc(refits / fits), `Refits above 5%` = pc(refit5)) |>
+  knitr::kable(align = "lrrrrrrrr")
+```
+
+## Calibration of the EC10, NEC and range EC50
+
+```{r}
+#| label: ec-numbers
+ec <- pooled |> filter(quantity %in% c("ec10", "nec", "ec50r"))
+ecl <- ec |> filter(bin %in% low_bins)
+n_ec_tests <- sum(!is.na(ec$chisq_p))
+n_ec_low <- sum(ec$chisq_p < 0.05, na.rm = TRUE)
+```
+
+We compared the ranks of the EC10, the NEC of `nec4param` and the range EC50 with a uniform distribution within each divergence bin, separately for the default fits and after refitting (@tbl-ec, @fig-ecdf-default, @fig-ecdf-refit). The EC10 ranks were consistent with uniformity in all ten groups of bin and route (chi-square p `r fp(min(ec$chisq_p[ec$quantity == "ec10"]))` or above, the ECDF within the band), with 95% coverage of `r rng(ec$cov95[ec$quantity == "ec10"], fmt)` against the expected `r fmt(exp_cov[3])`. The NEC ranks were also consistent with uniformity (p `r fp(min(ec$chisq_p[ec$quantity == "nec"], na.rm = TRUE))` or above), with 95% coverage of `r rng(ec$cov95[ec$quantity == "nec"], fmt)`; the lowest value, `r fmt(min(ec$cov95[ec$quantity == "nec"]))`, was in the `r pq("nec", "refit", "0", "n")` refits without a divergent transition, a group small enough for this to be likely by chance (p `r fp(pq("nec", "refit", "0", "chisq_p"))`). The range EC50 ranks were consistent with uniformity in the bins up to 5%, but not above 5%, where the chi-square p-value was `r fp(pq("ec50r", "primary", "> 5%", "chisq_p"))` on the default fits and `r fp(pq("ec50r", "refit", "> 5%", "chisq_p"))` after refitting, the ECDF left the band, and the 95% coverage was `r both(pq("ec50r", "primary", "> 5%", "cov95"), pq("ec50r", "refit", "> 5%", "cov95"))`. In @fig-ecdf-default and @fig-ecdf-refit, the lines of the EC10 and NEC stay within their bands in all bins, the line of the range EC50 above 5% rises above its band at fractional ranks of about 0.1 to 0.3 and falls towards its lower edge near 1 (too many truths in both tails of the posterior), and the line of `beta` above 5% falls far below its band towards a fractional rank of 1. Of the `r n_ec_tests` chi-square tests in @tbl-ec, `r n_ec_low` gave p below 0.05, both for the range EC50 above 5%.
+
+```{r}
+#| label: tbl-ec
+#| tbl-cap: "Calibration of the EC10, the NEC of nec4param and the range EC50, by divergence bin and route, pooled over equations and designs: number of fits, coverage of the central 50%, 80% and 95% intervals read from the rank (expected 0.50, 0.80 and 0.94), the chi-square p-value over ten bins of ranks, and whether the ECDF leaves its simultaneous 95% band. Tests are omitted for groups of fewer than 50 fits."
+ec |>
+  mutate(quantity = factor(quantity, c("ec10", "nec", "ec50r")),
+         route = factor(route, names(route_labels))) |>
+  arrange(quantity, route, bin) |>
+  transmute(Estimate = qty_labels[as.character(quantity)],
+            Route = route_labels[as.character(route)], Bin = as.character(bin),
+            Fits = n, `50%` = fmt(cov50), `80%` = fmt(cov80), `95%` = fmt(cov95),
+            `Chi-square p` = fp(chisq_p),
+            `Outside band` = ifelse(is.na(outside), "–", ifelse(outside, "yes", "no"))) |>
+  knitr::kable(align = "lllrrrrrl")
+```
+
+```{r}
+#| label: ecdf-data
+ecdf_df <- ranks |>
+  filter(quantity %in% c("ec10", "nec", "ec50r", "beta")) |>
+  group_by(quantity, route, bin) |>
+  group_modify(~ cbind(part4_ecdf_diff(.x$rank, L), n = nrow(.x))) |>
+  ungroup() |>
+  mutate(quantity = factor(gsub("`", "", qty_labels[quantity]),
+                           gsub("`", "", qty_labels[c("ec10", "nec", "ec50r", "beta")])))
+ecdf_plot <- function(ro) {
+  d <- ecdf_df |> filter(route == ro)
+  lab <- d |> distinct(quantity, bin, n)
+  ggplot(d, aes(z)) +
+    geom_ribbon(aes(ymin = lower, ymax = upper), fill = grey, alpha = 0.4) +
+    geom_hline(yintercept = 0, colour = "grey50") +
+    geom_step(aes(y = diff), colour = blue) +
+    geom_text(data = lab, aes(x = 0.03, y = Inf, label = paste0("n = ", n)),
+              hjust = 0, vjust = 1.5, size = 2.8, colour = "grey30") +
+    scale_x_continuous(breaks = c(0, 0.5, 1), labels = c("0", "0.5", "1")) +
+    facet_grid(quantity ~ bin, scales = "free_y") +
+    theme(panel.spacing.x = unit(1, "lines")) +
+    labs(x = "fractional rank", y = "ECDF difference")
+}
+```
+
+```{r}
+#| label: fig-ecdf-default
+#| fig-cap: "ECDF difference of the ranks of the EC10, the NEC of nec4param, the range EC50 and `beta`, by divergence bin, on the default fits. A correct sampler gives a line within the grey simultaneous 95% band; a line below the band near a fractional rank of 1 means that too many truths were above the posterior. The vertical scale differs between rows."
+#| fig-height: 7.5
+ecdf_plot("primary")
+```
+
+```{r}
+#| label: fig-ecdf-refit
+#| fig-cap: "ECDF difference of the ranks, as in @fig-ecdf-default, after refitting the fits that failed the 0.125% rule."
+#| fig-height: 7.5
+ecdf_plot("refit")
+```
+
+```{r}
+#| label: finite
+fin <- ranks |>
+  filter(quantity %in% c("ec10", "ec50r"), p_cens == 0) |>
+  summ(quantity, route, bin)
+fin_low <- ranks |>
+  filter(quantity %in% c("ec10", "ec50r"), p_cens == 0, bin %in% low_bins) |>
+  summ(quantity, route)
+fq <- function(d, q, ro, b, col) d[[col]][d$quantity == q & d$route == ro & d$bin %in% b]
+fin_eq <- ranks |>
+  filter(quantity %in% c("ec10", "ec50r"), p_cens == 0, bin == "> 5%") |>
+  summ(quantity, route, equation)
+fin_no5 <- ranks |>
+  filter(quantity %in% c("ec10", "ec50r"), p_cens == 0, bin == "> 5%",
+         equation != "ecxll5") |>
+  summ(quantity, route)
+```
+
+The true EC10 was beyond the tested range for `r pc(ec10_inf)` of the draws, and for such a draw the rank is set largely by the random tie-break among the infinite posterior draws, so that the pooled test is less sensitive to an error in the finite part of the posterior. We therefore repeated the tests in the fits whose posterior EC10 or range EC50 draws were all finite, which is a group defined from the sampler's output and so a valid one (@tbl-finite). In the bins up to 5%, the ranks were consistent with uniformity (chi-square p `r fp(min(fin_low$chisq_p))` or above when these bins were pooled, 95% coverage `r rng(fin_low$cov95, fmt)`). Above 5%, however, the EC10 ranks were not uniform (p `r fp(fq(fin, "ec10", "primary", "> 5%", "chisq_p"))` on the default fits and `r fp(fq(fin, "ec10", "refit", "> 5%", "chisq_p"))` after refitting), with 95% coverage of `r fmt(fq(fin, "ec10", "primary", "> 5%", "cov95"))` and `r fmt(fq(fin, "ec10", "refit", "> 5%", "cov95"))`, and nor were the range EC50 ranks (p `r fp(fq(fin, "ec50r", "primary", "> 5%", "chisq_p"))` and `r fp(fq(fin, "ec50r", "refit", "> 5%", "chisq_p"))`, coverage `r both(fq(fin, "ec50r", "primary", "> 5%", "cov95"), fq(fin, "ec50r", "refit", "> 5%", "cov95"))`). The truths outside the interval were about as often below it as above it (`r rng(fq(fin, c("ec10", "ec50r"), c("primary", "refit"), "> 5%", "miss_lo"), function(v) pc(v, 1))` below and `r rng(fq(fin, c("ec10", "ec50r"), c("primary", "refit"), "> 5%", "miss_hi"), function(v) pc(v, 1))` above, against 3% each), which indicates intervals that are too narrow, not shifted. These results suggest that, in fits with more than 5% of transitions divergent, the intervals of the EC estimates are slightly too narrow, a departure that the pooled test did not detect. By equation, the 95% coverage of these fits ranged from `r fmt(min(fin_eq$cov95))` (`r fin_eq$equation[which.min(fin_eq$cov95)]`, `r route_labels[fin_eq$route[which.min(fin_eq$cov95)]]`) to `r fmt(max(fin_eq$cov95))`, and without `ecxll5` the pooled coverage was `r rng(fin_no5$cov95, fmt)` (p `r fp(min(fin_no5$chisq_p))` to `r fp(max(fin_no5$chisq_p))`).
+
+```{r}
+#| label: tbl-finite
+#| tbl-cap: "Calibration of the EC10 and range EC50 in the fits whose posterior draws of that estimate were all finite, by divergence bin and route, pooled over equations and designs: number of fits, 95% coverage (expected 0.94), the shares of truths below and above the 95% interval (expected 0.03 each), the chi-square p-value and whether the ECDF leaves its band."
+fin |>
+  mutate(quantity = factor(quantity, c("ec10", "ec50r")),
+         route = factor(route, names(route_labels))) |>
+  arrange(quantity, route, bin) |>
+  transmute(Estimate = qty_labels[as.character(quantity)],
+            Route = route_labels[as.character(route)], Bin = as.character(bin),
+            Fits = n, `95%` = fmt(cov95), Below = fmt(miss_lo, 3),
+            Above = fmt(miss_hi, 3), `Chi-square p` = fp(chisq_p),
+            `Outside band` = ifelse(is.na(outside), "–", ifelse(outside, "yes", "no"))) |>
+  knitr::kable(align = "lllrrrrrl")
+```
+
+```{r}
+#| label: ec50r-eq
+eqt <- ranks |>
+  filter(bin == "> 5%", quantity %in% c("beta", "ec10", "ec50r", "top", "f")) |>
+  summ(quantity, route, equation)
+eqv <- function(q, ro, e, col) eqt[[col]][eqt$quantity == q & eqt$route %in% ro & eqt$equation %in% e]
+```
+
+Pooled over all fits above 5%, the departure of the range EC50 appears to come mostly from `ecxll5`, whose ranks were not uniform (p `r fp(eqv("ec50r", "primary", "ecxll5", "chisq_p"))` on the default fits and `r fp(eqv("ec50r", "refit", "ecxll5", "chisq_p"))` after refitting; 95% coverage `r fmt(eqv("ec50r", "primary", "ecxll5", "cov95"))` and `r fmt(eqv("ec50r", "refit", "ecxll5", "cov95"))`), and partly from `ecxll4` (coverage `r fmt(eqv("ec50r", "primary", "ecxll4", "cov95"))` and `r fmt(eqv("ec50r", "refit", "ecxll4", "cov95"))`, p `r fp(eqv("ec50r", "primary", "ecxll4", "chisq_p"))` and `r fp(eqv("ec50r", "refit", "ecxll4", "chisq_p"))`, with the ECDF outside its band). For the other equations the 95% coverage of the range EC50 above 5% was `r rng(eqv("ec50r", c("primary", "refit"), setdiff(eq_levels, c("ecxll5", "ecxll4")), "cov95"), fmt)` (@tbl-eq-tail).
+
+## Calibration of the parameters
+
+```{r}
+#| label: par-numbers
+pars <- pooled |> filter(quantity %in% c("top", "bot", "beta", "ec50", "f", "sigma"))
+n_all_tests <- sum(!is.na(pooled$chisq_p))
+n_all_low <- sum(pooled$chisq_p < 0.05, na.rm = TRUE)
+n_all_out <- sum(pooled$outside, na.rm = TRUE)
+```
+
+We applied these tests to the parameters of each equation (@tbl-params). The ranks of `beta` were far from uniform in the fits above 5%: on the default fits its 95% coverage was `r fmt(pq("beta", "primary", "> 5%", "cov95"))` (p `r fp(pq("beta", "primary", "> 5%", "chisq_p"))`) and after refitting `r fmt(pq("beta", "refit", "> 5%", "cov95"))`, and the truth was above the 95% interval in `r pc(pq("beta", "primary", "> 5%", "miss_hi"))` and `r pc(pq("beta", "refit", "> 5%", "miss_hi"))` of these fits, against 3% expected. The calibration of `beta` was therefore no better after refitting, which suggests that a higher `adapt_delta` and a longer warm-up did not allow the sampler to reach the region it omitted. In the bins of at most 1% and at most 5%, `beta` was close to calibrated, although its ECDF left the band on both routes (95% coverage `r rng(pq("beta", c("primary", "refit"), c("≤ 1%", "≤ 5%"), "cov95"), fmt)`, truth above the interval in `r rng(pq("beta", c("primary", "refit"), c("≤ 1%", "≤ 5%"), "miss_hi"), function(v) pc(v, 1))`), and in the bins with no or at most 0.125% divergent transitions it was consistent with uniformity. The `f` parameter of `ecxll5` was also miscalibrated above 5% (coverage `r fmt(pq("f", "primary", "> 5%", "cov95"))` and `r fmt(pq("f", "refit", "> 5%", "cov95"))`), as was its `top` on the default fits (`r fmt(eqv("top", "primary", "ecxll5", "cov95"))`, p `r fp(eqv("top", "primary", "ecxll5", "chisq_p"))`), although refitting restored `top` (`r fmt(eqv("top", "refit", "ecxll5", "cov95"))`, p `r fp(eqv("top", "refit", "ecxll5", "chisq_p"))`). The `ec50` parameter showed a small departure above 5% (coverage `r both(pq("ec50", "primary", "> 5%", "cov95"), pq("ec50", "refit", "> 5%", "cov95"))`, p `r both(pq("ec50", "primary", "> 5%", "chisq_p"), pq("ec50", "refit", "> 5%", "chisq_p"), fp)`), and `bot` none. For `sigma`, two of the ten chi-square tests gave p below 0.05 (`r fp(pq("sigma", "refit", "0", "chisq_p"))` for the refits without divergence and `r fp(pq("sigma", "refit", "> 5%", "chisq_p"))` above 5%), although its ECDF stayed within the band and its 95% coverage was `r rng(pq("sigma", c("primary", "refit"), bins, "cov95"), fmt)`. Over all `r n_all_tests` groups tested in @tbl-ec and @tbl-params, `r n_all_low` chi-square p-values were below 0.05 and `r n_all_out` ECDFs left their band, against about `r round(0.05 * n_all_tests)` of each expected by chance.
+
+```{r}
+#| label: tbl-params
+#| tbl-cap: "95% coverage of the parameters (expected 0.94), by divergence bin and route, pooled over equations and designs, with the chi-square p-value in parentheses. A dagger marks an ECDF outside its simultaneous 95% band; a dash marks a group of fewer than 10 fits, and a coverage without a p-value a group of 10 to 49."
+pars |>
+  mutate(v = paste0(fmt(cov95),
+                    ifelse(is.na(chisq_p), "", paste0(" (", fp(chisq_p), ")")),
+                    ifelse(!is.na(outside) & outside, " †", "")),
+         v = ifelse(is.na(cov95), "–", v),
+         quantity = factor(quantity, c("top", "bot", "beta", "ec50", "f", "sigma")),
+         route = factor(route, names(route_labels))) |>
+  select(quantity, route, bin, v) |>
+  pivot_wider(names_from = bin, values_from = v, values_fill = "–") |>
+  arrange(quantity, route) |>
+  transmute(Parameter = qty_labels[as.character(quantity)],
+            Route = route_labels[as.character(route)],
+            `0` = `0`, `≤ 0.125%` = `≤ 0.125%`, `≤ 1%` = `≤ 1%`, `≤ 5%` = `≤ 5%`,
+            `> 5%` = `> 5%`) |>
+  knitr::kable(align = "llrrrrr")
+```
+
+By equation, the miscalibration of `beta` above 5% was largest for the four ECx equations with a lower asymptote (`ecx4param`, `ecxll4`, `ecxwb1` and `ecxwb2`), with 95% coverage of `r rng(eqv("beta", "primary", c("ecx4param", "ecxll4", "ecxwb1", "ecxwb2"), "cov95"), fmt)` on the default fits and `r rng(eqv("beta", "refit", c("ecx4param", "ecxll4", "ecxwb1", "ecxwb2"), "cov95"), fmt)` after refitting, and the truth above the interval in `r rng(eqv("beta", c("primary", "refit"), c("ecx4param", "ecxll4", "ecxwb1", "ecxwb2"), "miss_hi"), pc)` of their fits (@tbl-eq-tail). It was smaller for `ecxll5` (`r fmt(eqv("beta", "primary", "ecxll5", "cov95"))`) and `nec4param` (`r fmt(eqv("beta", "primary", "nec4param", "cov95"))`, p `r fp(eqv("beta", "primary", "nec4param", "chisq_p"))`; `r fmt(eqv("beta", "refit", "nec4param", "cov95"))` after refitting), and absent for `ecxexp` (`r fmt(eqv("beta", "primary", "ecxexp", "cov95"))`, p `r fp(eqv("beta", "primary", "ecxexp", "chisq_p"))`). In these fits, the EC10 of each equation had 95% coverage of `r rng(eqv("ec10", c("primary", "refit"), eq_levels, "cov95"), fmt)`.
+
+```{r}
+#| label: tbl-eq-tail
+#| tbl-cap: "Calibration in the fits with more than 5% of transitions divergent, by equation and route, pooled over designs: number of fits, 95% coverage of `beta` (expected 0.94), the share of fits with the true `beta` above the 95% interval (expected 0.03), the chi-square p-value for `beta`, and the 95% coverage of the range EC50 and EC10, with the chi-square p-value for the range EC50. ecxexp was not refitted above 5%."
+eqt |>
+  filter(quantity %in% c("beta", "ec50r", "ec10")) |>
+  select(quantity, route, equation, n, cov95, miss_hi, chisq_p) |>
+  pivot_wider(names_from = quantity, values_from = c(n, cov95, miss_hi, chisq_p)) |>
+  mutate(equation = factor(equation, eq_levels), route = factor(route, names(route_labels))) |>
+  arrange(equation, route) |>
+  transmute(Equation = as.character(equation), Route = route_labels[as.character(route)],
+            Fits = n_beta, `beta 95%` = fmt(cov95_beta),
+            `beta above` = pc(miss_hi_beta), `beta p` = fp(chisq_p_beta),
+            `Range EC50 95%` = fmt(cov95_ec50r), `Range EC50 p` = fp(chisq_p_ec50r),
+            `EC10 95%` = fmt(cov95_ec10)) |>
+  knitr::kable(align = "llrrrrrrr")
+```
+
+```{r}
+#| label: cells
+cells <- ranks |>
+  filter(bin == "> 5%", quantity == "beta", route == "primary") |>
+  summ(design, equation)
+cv <- function(d, e) cells$cov95[cells$design == d & cells$equation %in% e]
+ecx4 <- c("ecx4param", "ecxll4", "ecxwb1", "ecxwb2")
+```
+
+The miscalibration of `beta` also differed between designs (@tbl-cells). For the four ECx equations, the 95% coverage of `beta` above 5% was `r rng(cv("geo_r3_full", ecx4), fmt)` at `geo_r3_full`, `r rng(cv("geo_r3_p70", ecx4), fmt)` at `geo_r3_p70` and `r rng(cv("R15_r2_p70", ecx4), fmt)` at `R15_r2_p70`. The smaller departure at `R15_r2_p70` may reflect its regularising priors on `top` and `bot`, its spacing or its two observations per concentration, which these cells cannot separate.
+
+```{r}
+#| label: tbl-cells
+#| tbl-cap: "95% coverage of `beta` (expected 0.94) in the default fits with more than 5% of transitions divergent, by equation and design, with the number of fits in parentheses."
+cells |>
+  mutate(v = paste0(fmt(cov95), " (", n, ")"),
+         design = factor(design, design_levels),
+         equation = factor(equation, eq_levels)) |>
+  select(equation, design, v) |>
+  arrange(design) |>
+  pivot_wider(names_from = design, values_from = v) |>
+  arrange(equation) |>
+  rename(Equation = equation) |>
+  knitr::kable(align = "lrrr")
+```
+
+## The steep tail of `beta`
+
+```{r}
+#| label: step
+step_lab <- c("≤ 0.80", "0.80–0.95", "0.95–0.99", "> 0.99")
+step_bin <- ranks |>
+  filter(quantity == "sigma") |>
+  group_by(route, bin) |>
+  summarise(med = median(step_share), gt99 = mean(step_share > 0.99)) |>
+  ungroup()
+sb <- function(ro, b, col) step_bin[[col]][step_bin$route == ro & step_bin$bin %in% b]
+st <- ranks |>
+  filter(bin == "> 5%", equation %in% six) |>
+  mutate(sg = cut(step_share, c(0, 0.8, 0.95, 0.99, 1), labels = step_lab,
+                  include.lowest = TRUE))
+st_sum <- st |>
+  filter(quantity %in% c("beta", "ec10", "ec50r")) |>
+  summ(route, quantity, sg)
+st_fin <- st |>
+  filter(quantity == "ec10", p_cens == 0) |>
+  summ(route, sg)
+sv <- function(d, ro, q, g, col) {
+  k <- d$route %in% ro & d$sg %in% g
+  if ("quantity" %in% names(d)) k <- k & d$quantity %in% q
+  d[[col]][k]
+}
+miss <- st |>
+  filter(quantity == "beta") |>
+  mutate(above = (rank + 0.5) / (L + 1) >= 0.975) |>
+  group_by(route, above) |>
+  summarise(med = median(truth), q10 = quantile(truth, 0.1)) |>
+  ungroup()
+mv <- function(ro, a, col) miss[[col]][miss$route == ro & miss$above == a]
+```
+
+One explanation for the miscalibration of `beta` is that the sampler fails to explore the steep tail of `beta`. Where the data look like a step between two adjacent concentrations, any curve steep enough to fall within that gap predicts nearly identical means, so the likelihood is flat in `beta` above some value and the posterior there follows the normal(0, 5) prior. A sampler that does not reach that region would place true values above the posterior more often than expected. If, in addition, the EC10 and range EC50 of such curves are fixed by where the step falls, their posteriors would stay calibrated.
+
+The posterior draws were not stored, so the dependence of the EC10 on `beta` within a posterior cannot be computed directly. Instead, we tested a prediction of the explanation using a quantity computed from the data only, which keeps the test valid: the step share, i.e. the share of the variation between concentration means that is explained by the best single step between adjacent concentrations (`part4_step_share()`). A value near 1 means that the data look like a step. The data of the fits above 5% were more step-like than those of the other bins (median step share `r fmt(sb("primary", "> 5%", "med"))`, against `r rng(sb("primary", low_bins, "med"), fmt)`), and `r pc(sb("primary", "> 5%", "gt99"))` of them had a step share above 0.99, against `r rng(sb("primary", low_bins, "gt99"), function(v) pc(v, 1))` in the other bins (default fits).
+
+Within the fits of the six equations with a lower asymptote above 5%, the share with the true `beta` above the 95% interval increased with the step share, from `r pc(sv(st_sum, "primary", "beta", step_lab[1], "miss_hi"))` where the step share was at most 0.80 to `r pc(sv(st_sum, "primary", "beta", step_lab[2], "miss_hi"))`, `r pc(sv(st_sum, "primary", "beta", step_lab[3], "miss_hi"))` and `r pc(sv(st_sum, "primary", "beta", step_lab[4], "miss_hi"))` in the more step-like groups on the default fits, and from `r pc(sv(st_sum, "refit", "beta", step_lab[1], "miss_hi"))` to `r pc(sv(st_sum, "refit", "beta", step_lab[4], "miss_hi"))` after refitting (@tbl-step). The share below the interval was `r rng(sv(st_sum, c("primary", "refit"), "beta", step_lab, "miss_lo"), pc)` in each group. In these groups, the 95% coverage of the EC10 was `r rng(sv(st_sum, c("primary", "refit"), "ec10", step_lab, "cov95"), fmt)` and that of the range EC50 `r rng(sv(st_sum, c("primary", "refit"), "ec50r", step_lab, "cov95"), fmt)`. However, in the most step-like group, the fits whose posterior EC10 was entirely finite had 95% coverage of `r fmt(sv(st_fin, "primary", NULL, step_lab[4], "cov95"))` on the default fits and `r fmt(sv(st_fin, "refit", NULL, step_lab[4], "cov95"))` after refitting (p `r fp(sv(st_fin, "primary", NULL, step_lab[4], "chisq_p"))` and `r fp(sv(st_fin, "refit", NULL, step_lab[4], "chisq_p"))`; `r sv(st_fin, "primary", NULL, step_lab[4], "n")` and `r sv(st_fin, "refit", NULL, step_lab[4], "n")` fits). As a description only, because it selects fits by their truth, the fits with the true `beta` above the interval had a median true `beta` of `r fmt(mv("primary", TRUE, "med"), 1)` (a rate of decline of about `r format(signif(exp(mv("primary", TRUE, "med")), 1), big.mark = ",")` per unit of normalised concentration), against `r fmt(mv("primary", FALSE, "med"), 1)` for the other fits above 5%.
+
+```{r}
+#| label: tbl-step
+#| tbl-cap: "Calibration in the fits of the six equations with a lower asymptote with more than 5% of transitions divergent, by the step share of their data and route: number of fits, 95% coverage of `beta` and the share of fits with the true `beta` above the interval (expected 0.94 and 0.03), and the 95% coverage of the EC10 and range EC50, each with its chi-square p-value in parentheses. The step share is computed from the data only."
+st_sum |>
+  mutate(v = paste0(fmt(cov95), " (", fp(chisq_p), ")")) |>
+  select(route, sg, quantity, n, v, miss_hi) |>
+  pivot_wider(names_from = quantity, values_from = c(n, v, miss_hi)) |>
+  mutate(route = factor(route, names(route_labels))) |>
+  arrange(route, sg) |>
+  transmute(Route = route_labels[as.character(route)], `Step share` = as.character(sg),
+            Fits = n_beta, `beta 95%` = v_beta, `beta above` = pc(miss_hi_beta),
+            `EC10 95%` = v_ec10, `Range EC50 95%` = v_ec50r) |>
+  knitr::kable(align = "llrrrrr")
+```
+
+These results appear consistent with the first part of the explanation. The miscalibration of `beta` appears to arise mainly where the data look like a step, and it takes the form of a posterior that omits steep values, since the truths outside the interval were almost all above it. The second part is supported only approximately. The EC10 and range EC50 remained close to calibrated in the fits whose `beta` was most miscalibrated, but where the data were most step-like and the EC10 was within the tested range, its 95% intervals contained the truth in about 90% of fits, against 94% expected. The ranks do not show which part of the posterior the sampler omits for the EC10, and the stored diagnostics cannot show it either.
+
+## Coverage of the correctly specified equation in Part 3
+
+```{r}
+#| label: part3-check
+p3e <- p3$eq |>
+  left_join(p3$scenarios |> select(scenario, truth_model, starts_with("truth_")),
+            by = "scenario") |>
+  filter(model == truth_model) |>
+  mutate(bin = part4_div_bin(div_ratio)) |>
+  pivot_longer(matches("^(ne|ec10|ec50r)_(q025|q975)$"),
+               names_to = c("estimate", ".value"),
+               names_pattern = "^(ne|ec10|ec50r)_(.*)$") |>
+  mutate(truth = case_when(estimate == "ne" ~ truth_ne,
+                           estimate == "ec10" ~ truth_ec10,
+                           TRUE ~ truth_ec50r)) |>
+  filter(!is.na(truth), is.finite(truth)) |>
+  group_by(truth_model, route, bin, estimate) |>
+  summarise(n = n(), cov = mean(truth >= q025 & truth <= q975)) |>
+  ungroup()
+p3big <- p3e |> filter(n >= 14)
+p3v <- function(tm, ro, b, col) unique(p3e[[col]][p3e$truth_model == tm & p3e$route == ro & p3e$bin == b])
+```
+
+Part 3's fits give a second check, at fixed truths. For each dataset we took the equation of the decline set that generated it (`nec4param` for T1, `ecxll4` for T2) and recorded whether its 95% credible interval for the EC10, the range EC50 and, for T1, the NEC contained the truth, by the divergence bin of that fit. This is frequentist coverage at one truth per scenario, which SBC does not guarantee, so it complements the SBC without testing the sampler as directly. In each bin and route with at least 14 fits, the intervals contained the truth in `r rng(p3big$cov, pc)` of fits. This included the fits above 5% on the default fits: `r p3v("nec4param", "primary", "> 5%", "n")[1]` fits of `nec4param` (coverage `r rng(p3e$cov[p3e$truth_model == "nec4param" & p3e$route == "primary" & p3e$bin == "> 5%"], pc)`) and `r p3v("ecxll4", "primary", "> 5%", "n")[1]` of `ecxll4` (`r rng(p3e$cov[p3e$truth_model == "ecxll4" & p3e$route == "primary" & p3e$bin == "> 5%"], function(v) pc(v, 1))`).
+
+## Further designs
+
+### Designs
+
+```{r}
+#| label: pipe-data
+sc <- tabs$scenarios
+avg <- tabs$avg |>
+  left_join(sc |> select(scenario, cell, truth_model, starts_with("truth_")),
+            by = "scenario")
+long <- avg |>
+  pivot_longer(matches("^(ne|ec10|ec50r|ec50)_(q50|q025|q975|p_cens)$"),
+               names_to = c("estimate", ".value"),
+               names_pattern = "^(ne|ec10|ec50r|ec50)_(.*)$") |>
+  mutate(truth = case_when(estimate == "ne" ~ truth_ne,
+                           estimate == "ec10" ~ truth_ec10,
+                           estimate == "ec50r" ~ truth_ec50r,
+                           TRUE ~ truth_ec50),
+         # A median among censored draws is beyond the tested range.
+         lr = ifelse(p_cens >= 0.5, Inf, log(q50 / truth)),
+         covered = truth >= q025 & truth <= q975) |>
+  filter(!is.na(truth), is.finite(truth))
+score <- long |>
+  group_by(cell, truth_model, route, rule, estimate) |>
+  summarise(n = n(), lr = median(lr), cov = mean(covered)) |>
+  ungroup()
+weight <- avg |>
+  group_by(cell, truth_model, route, rule) |>
+  summarise(wr = median(weight_removed)) |>
+  ungroup()
+s <- function(cl, tm, ro, r, e, col = "lr") {
+  score[[col]][score$cell %in% cl & score$truth_model %in% tm & score$route %in% ro &
+                 score$rule %in% r & score$estimate %in% e]
+}
+w <- function(cl, tm, ro, r) {
+  weight$wr[weight$cell %in% cl & weight$truth_model %in% tm &
+              weight$route %in% ro & weight$rule %in% r]
+}
+pipe_levels <- c("geo_r3_p70_bin", "gamlog_r3_p70", "binfull_r1_full")
+rec <- records$designs
+wf <- function(ids) rec$weight_failing_p0125[match(ids, rec$anon_id)]
+ll5 <- table(fits_p$scenario[grepl("ecxll5", fits_p$not_fitted)])
+```
+
+We fitted the decline set to three further designs with Part 3's pipeline: a default fit of the set, a refit of each equation failing the 0.125% rule, and the model average under each of Part 3's eleven rules, on the default fits and after refitting (@tbl-pipe-designs). Each design was simulated 50 times for each truth, T1 (`nec4param`) and T2 (`ecxll4`). These rules are no divergence screen and cutoffs from zero to 20% of transitions divergent, each also failing an equation with an Rhat above 1.01 or an ESS below 400. As in Part 3, the weight removed by a rule is the sum of the unscreened model weights of the equations it drops, and the scored estimates are the EC10, the range EC50 and, for T1, the N(S)EC (the no-effect estimate of the model set, which mixes the `nec` parameter of the threshold equations with the NSEC of the others). `geo_r3_p70_bin` is the binomial counterpart of `geo_r3_p70`, with 60 trials per observation, the median over the 23 binomial records. `binfull_r1_full` is the design shared by three binomial records with a full decline (R11, R13 and R29): one observation of 15 trials at the levels 0, 1/12, 1/6, 1/3, 2/3 and 1. The binomial designs used R15's curves scaled to a control mean of 0.95, `binomial(link = "identity")` (the link of all 23 binomial records) and uninformative priors, which the reanalysis applied to all binomial records; `bnec()` fits 13 equations to these data. `gamlog_r3_p70` is the design of two Gamma records with a plateau (R27 and R32): three observations at the levels 0, 0.001, 0.01, 0.1, 0.5 and 1, a Gamma response with a residual coefficient of variation of 0.0545, and uninformative priors. As in those records, it was fitted on `log1p(conc / offset)` with an offset of 1.6 × 10^-4^ on the normalised scale. Its truths were defined on that scale, with the threshold or EC50 at the concentration of the Gaussian truth and `beta` chosen so that the EC10 equals the Gaussian truth's, and all estimates were transformed back to the concentration scale before scoring. `ecxll5` failed to fit in `r min(ll5)` to `r max(ll5)` of the 50 datasets of each scenario, most often in `binfull_r1_full` (`r ll5[["T1_binfull_r1_full"]]` for T1 and `r ll5[["T2_binfull_r1_full"]]` for T2).
+
+```{r}
+#| label: tbl-pipe-designs
+#| tbl-cap: "Designs run through Part 3's pipeline, with the records of that kind and the model weight failing the 0.125% rule in each record's default fits, against the median over the simulated datasets (default fits, T1 and T2)."
+data.frame(
+  Design = pipe_levels,
+  Family = c("binomial, 60 trials", "Gamma, CV 0.0545", "binomial, 15 trials"),
+  Levels = c("geometric (0, 1/16 to 1)", "0, 0.001, 0.01, 0.1, 0.5, 1", "0, 1/12, 1/6, 1/3, 2/3, 1"),
+  Observations = c(3, 3, 1),
+  Plateau = c("0.70", "0.70", "full decline"),
+  `Fitted scale` = c("concentration", "log1p", "concentration"),
+  Records = c("R42, R46 (binomial, observed plateau of 0.5 or more)",
+              "R27, R32", "R11, R13, R29"),
+  `Records' weight failing` = c(paste(fmt(wf(c("R42", "R46"))), collapse = ", "),
+                                paste(fmt(wf(c("R27", "R32"))), collapse = ", "),
+                                paste(fmt(wf(c("R11", "R13", "R29"))), collapse = ", ")),
+  `Simulated weight failing` = unname(vapply(pipe_levels, function(cl) {
+    rng(w(cl, c("nec4param", "ecxll4"), "primary", "p0125"), fmt)
+  }, "")),
+  check.names = FALSE
+) |>
+  knitr::kable(align = "llllllllr")
+```
+
+### Weight removed and error
+
+We compared the model average under each rule with the truth, as in Part 3 (@tbl-pipe-weight, @tbl-pipe-error). At `geo_r3_p70_bin` and `gamlog_r3_p70`, both with a plateau, the result of Part 3 was repeated. For `geo_r3_p70_bin`, the 0.125% rule removed a median of `r rng(w("geo_r3_p70_bin", c("nec4param", "ecxll4"), c("primary", "refit"), "p0125"), fmt)` of the weight, and the screened range EC50 was overestimated by `r rng(s("geo_r3_p70_bin", c("nec4param", "ecxll4"), c("primary", "refit"), "p0125", "ec50r"))` (coverage `r rng(s("geo_r3_p70_bin", c("nec4param", "ecxll4"), c("primary", "refit"), "p0125", "ec50r", "cov"), pc)`), while the median error of the N(S)EC of T1 was `r err(s("geo_r3_p70_bin", "nec4param", "primary", "p0125", "ne"))` (coverage `r pc(s("geo_r3_p70_bin", "nec4param", "primary", "p0125", "ne", "cov"))`). Without a divergence screen, the estimates were within `r rng(s("geo_r3_p70_bin", c("nec4param", "ecxll4"), c("primary", "refit"), "none", c("ne", "ec10", "ec50r")))` of the truth, with coverage of at least `r pc(min(s("geo_r3_p70_bin", c("nec4param", "ecxll4"), c("primary", "refit"), "none", c("ne", "ec10", "ec50r"), "cov")))`. For `gamlog_r3_p70`, the 0.125% rule removed `r rng(w("gamlog_r3_p70", c("nec4param", "ecxll4"), c("primary", "refit"), "p0125"), fmt)` of the weight, and the median errors of the screened average were `r rng(s("gamlog_r3_p70", c("nec4param", "ecxll4"), c("primary", "refit"), "p0125", "ec50r"))` for the range EC50, `r rng(s("gamlog_r3_p70", c("nec4param", "ecxll4"), c("primary", "refit"), "p0125", "ec10"))` for the EC10 and `r rng(s("gamlog_r3_p70", "nec4param", c("primary", "refit"), "p0125", "ne"))` for the N(S)EC of T1 (coverage `r rng(s("gamlog_r3_p70", "nec4param", c("primary", "refit"), "p0125", "ne", "cov"), pc)`). Without a divergence screen, the estimates were within `r rng(s("gamlog_r3_p70", c("nec4param", "ecxll4"), c("primary", "refit"), "none", c("ne", "ec10", "ec50r")))`. The simulated weight failing the 0.125% rule at these designs was close to that of the corresponding records (@tbl-pipe-designs). Together with Part 3's Gamma design, these results suggest that the bias of the screen where the response levels off does not depend on the response family or on the `log1p` fitting scale.
+
+```{r}
+#| label: tbl-pipe-weight
+#| tbl-cap: "Median model weight removed by each rule, over the 50 datasets of each design and truth, default fits / after refitting."
+weight |>
+  filter(rule %in% c("none", "p0250", "p0125", "zero", "p1000", "p5000")) |>
+  mutate(v = fmt(wr)) |>
+  select(cell, truth_model, route, rule, v) |>
+  pivot_wider(names_from = route, values_from = v) |>
+  mutate(v = paste0(primary, " / ", refit)) |>
+  select(-primary, -refit) |>
+  pivot_wider(names_from = rule, values_from = v) |>
+  mutate(cell = factor(cell, pipe_levels)) |>
+  arrange(cell, desc(truth_model)) |>
+  transmute(Design = as.character(cell),
+            Truth = ifelse(truth_model == "nec4param", "T1", "T2"),
+            `No screen` = none, `0.25%` = p0250, `0.125%` = p0125, Zero = zero,
+            `1%` = p1000, `5%` = p5000) |>
+  knitr::kable(align = "llllllll")
+```
+
+```{r}
+#| label: tbl-pipe-error
+#| tbl-cap: "Median error of the model-averaged posterior median, as a percentage of the truth, with the share of 95% credible intervals containing the truth, without a divergence screen and under the 0.125% rule, for the default fits and after refitting. The N(S)EC is scored for the nec4param truth only; the absolute EC50 is not scored at the designs with a plateau, where it is beyond the tested range."
+score |>
+  filter(rule %in% c("none", "p0125"), estimate %in% c("ne", "ec10", "ec50r")) |>
+  mutate(v = paste0(err(lr), "; ", pc(cov))) |>
+  select(cell, truth_model, route, rule, estimate, v) |>
+  pivot_wider(names_from = c(estimate, rule), values_from = v) |>
+  mutate(cell = factor(cell, pipe_levels)) |>
+  arrange(cell, desc(truth_model), route) |>
+  transmute(Design = as.character(cell),
+            Truth = ifelse(truth_model == "nec4param", "T1", "T2"),
+            Stage = route_labels[route],
+            `N(S)EC, no screen` = ifelse(is.na(ne_none), "–", ne_none),
+            `N(S)EC, 0.125%` = ifelse(is.na(ne_p0125), "–", ne_p0125),
+            `EC10, no screen` = ec10_none, `EC10, 0.125%` = ec10_p0125,
+            `Range EC50, no screen` = ec50r_none, `Range EC50, 0.125%` = ec50r_p0125) |>
+  knitr::kable(align = "lllllllll")
+```
+
+### The binomial full-decline design
+
+```{r}
+#| label: binfull
+lv_bf <- c(0, 1/12, 1/6, 1/3, 2/3, 1)
+mu_bf <- function(id) {
+  sp <- as.list(sc[sc$scenario == id, ])
+  if (sp$truth_model == "nec4param") {
+    sp$bot + (sp$top - sp$bot) * exp(-exp(sp$beta) * pmax(lv_bf - sp$nec, 0))
+  } else {
+    sp$bot + (sp$top - sp$bot) / (1 + exp(exp(sp$beta) * (lv_bf - sp$ec50)))
+  }
+}
+m1 <- mu_bf("T1_binfull_r1_full")
+m2 <- mu_bf("T2_binfull_r1_full")
+bf <- tabs$eq |>
+  left_join(sc |> select(scenario, cell, truth_model, starts_with("truth_")),
+            by = "scenario") |>
+  filter(route == "primary", cell == "binfull_r1_full") |>
+  group_by(truth_model, model) |>
+  summarise(n = n(), wi = median(wi_full), div = median(div_ratio),
+            fail = mean(!pass_p0125),
+            ec10 = median(log(ec10_q50 / truth_ec10)),
+            ne = median(log(ne_q50 / truth_ne))) |>
+  ungroup()
+bv <- function(tm, m, col) bf[[col]][bf$truth_model %in% tm & bf$model %in% m]
+diverging <- bf |> filter(fail > 0.9)
+true_eq <- (bf$truth_model == "nec4param" & bf$model == "nec4param") |
+  (bf$truth_model == "ecxll4" & bf$model == "ecxll4")
+```
+
+The binomial full-decline design gave the opposite result. Without a divergence screen, the model average overestimated the N(S)EC of T1 by `r err(s("binfull_r1_full", "nec4param", "primary", "none", "ne"))`, the EC10 by `r rng(s("binfull_r1_full", c("nec4param", "ecxll4"), c("primary", "refit"), "none", "ec10"))` (coverage `r rng(s("binfull_r1_full", "ecxll4", c("primary", "refit"), "none", "ec10", "cov"), pc)` for T2) and the range EC50 by `r rng(s("binfull_r1_full", c("nec4param", "ecxll4"), c("primary", "refit"), "none", "ec50r"))` (@tbl-pipe-error). Under the 0.125% rule, which removed `r rng(w("binfull_r1_full", c("nec4param", "ecxll4"), c("primary", "refit"), "p0125"), fmt)` of the weight, the N(S)EC of T1 was within `r err(s("binfull_r1_full", "nec4param", "primary", "p0125", "ne"))` and the EC10 within `r rng(s("binfull_r1_full", c("nec4param", "ecxll4"), c("primary", "refit"), "p0125", "ec10"))` of the truth, although the range EC50 was still overestimated by `r rng(s("binfull_r1_full", c("nec4param", "ecxll4"), c("primary", "refit"), "p0125", "ec50r"))` (coverage `r rng(s("binfull_r1_full", "nec4param", c("primary", "refit"), "p0125", "ec50r", "cov"), pc)` for T1).
+
+The source of this difference is in the estimates of the individual equations (@tbl-binfull). All equations except `ecxsigm`, `ecxexp` and `ecxflat` failed the 0.125% rule in nearly all datasets, and most of them diverged heavily (median divergent share `r rng(diverging$div[!diverging$model %in% c("nec4param", "ecxll5")], function(v) pc(v))`, and `r rng(diverging$div[diverging$model == "ecxll5"], function(v) pc(v))` for `ecxll5` where it fitted), including `nec3param` and `ecxll4`, the equation that generated T2. `nec4param`, which generated T1, diverged less (median `r pc(bv("nec4param", "nec4param", "div"), 1)` for T1 and `r pc(bv("ecxll4", "nec4param", "div"), 1)` for T2) but still failed the rule in `r pc(min(bv(c("nec4param", "ecxll4"), "nec4param", "fail")))` of datasets. These equations overestimated the EC10 by `r rng(diverging$ec10)`, including the equation that generated each truth (`r err(bv("nec4param", "nec4param", "ec10"))` for `nec4param` on T1 and `r err(bv("ecxll4", "ecxll4", "ec10"))` for `ecxll4` on T2). `ecxsigm` passed the rule in `r ifelse(max(bv(c("nec4param", "ecxll4"), "ecxsigm", "fail")) == 0, "all datasets", paste(pc(1 - max(bv(c("nec4param", "ecxll4"), "ecxsigm", "fail"))), "of datasets"))` and estimated the EC10 within `r rng(bv(c("nec4param", "ecxll4"), "ecxsigm", "ec10"))`, and the screened average consisted mostly of `ecxsigm`.
+
+```{r}
+#| label: tbl-binfull
+#| tbl-cap: "Equations of the decline set at binfull_r1_full, default fits, by truth: median model weight, median share of divergent transitions, share of datasets failing the 0.125% rule, and the median error of the equation's own EC10. ecxll5 is summarised over the datasets in which it fitted."
+bf |>
+  mutate(t = ifelse(truth_model == "nec4param", "T1", "T2"),
+         ec10 = ifelse(abs(ec10) > 1, "beyond ±170%", err(ec10))) |>
+  select(t, model, n, wi, div, fail, ec10) |>
+  pivot_wider(names_from = t, values_from = c(n, wi, div, fail, ec10)) |>
+  arrange(desc(wi_T1)) |>
+  transmute(Equation = model, `Fits T1` = n_T1, `Weight T1` = fmt(wi_T1, 3),
+            `Divergent T1` = pc(div_T1, 1), `Fail T1` = pc(fail_T1),
+            `EC10 error T1` = ec10_T1, `Fits T2` = n_T2, `Weight T2` = fmt(wi_T2, 3),
+            `Divergent T2` = pc(div_T2, 1), `Fail T2` = pc(fail_T2),
+            `EC10 error T2` = ec10_T2) |>
+  knitr::kable(align = "lrrrrrrrrrr")
+```
+
+The design may explain the overestimate. For T1 the true mean was `r fmt(m1[3])` at 1/6 and `r fmt(m1[4])` at 1/3, and for T2 `r fmt(m2[3])` and `r fmt(m2[4])`, so almost the whole decline of both truths falls between two adjacent levels, and one observation of 15 trials at each level locates it only within that gap. The true NEC of T1 (`r fmt(sc$truth_ne[sc$scenario == "T1_binfull_r1_full"], 3)`) and EC10 (`r fmt(sc$truth_ec10[sc$scenario == "T1_binfull_r1_full"], 3)`) are close to the lower end of the gap, so a posterior that spreads the decline across the gap would place their medians too high. Under that explanation, the bias of the equation that generated the data would come from weak data under uninformative priors, not from the sampler. However, the SBC did not include this design, so the bias of these equations cannot yet be attributed to either cause, and the good EC10 estimate of `ecxsigm` may reflect its shape at this design and not a general advantage.
+
+### Comparison with the binomial records
+
+```{r}
+#| label: bin-records
+bdec <- rec |>
+  filter(family == "binomial", plateau_observed < 0.1) |>
+  mutate(group = case_when(
+    anon_id %in% c("R11", "R13", "R29") ~ "levels and trials of binfull_r1_full",
+    trials_median <= 20 ~ "other, 20 trials or fewer",
+    TRUE ~ "60 trials or more"))
+bg <- bdec |>
+  group_by(group) |>
+  summarise(records = n(), ids = paste(anon_id, collapse = ", "),
+            trials = paste(sort(unique(trials_median)), collapse = ", "),
+            reps = paste(sort(unique(min_rep)), collapse = ", "),
+            log1p = sum(x_fit == "log1p"), wf = median(weight_failing_p0125),
+            wf_min = min(weight_failing_p0125), wf_max = max(weight_failing_p0125)) |>
+  ungroup()
+bgv <- function(g, col) bg[[col]][bg$group == g]
+```
+
+The simulated weight failing the 0.125% rule at `binfull_r1_full` (`r rng(w("binfull_r1_full", c("nec4param", "ecxll4"), "primary", "p0125"), fmt)`) was much larger than in the binomial records with a full decline, whose median was `r fmt(median(bdec$weight_failing_p0125))` over `r nrow(bdec)` records with an observed plateau below 0.1 (@tbl-bin-records). Most of these records had far more information per concentration than the simulated design: `r bgv("60 trials or more", "records")` had 60 to 200 trials per observation, and their median weight failing was `r fmt(bgv("60 trials or more", "wf"))`. The three records with the levels and trials of `binfull_r1_full` had `r rng(c(bgv("levels and trials of binfull_r1_full", "wf_min"), bgv("levels and trials of binfull_r1_full", "wf_max")), fmt)` of their weight failing, closer to the simulation, although still lower. All three were fitted on `log1p(conc / offset)`, which spreads the lower levels apart on the fitted scale, whereas the simulation was fitted on the concentration scale; the records' curves may also decline more gradually than R15's. The mismatch therefore appears to arise mainly from the pooling of designs with different numbers of trials, with a remaining difference that may come from the fitted scale or from the truths.
+
+```{r}
+#| label: tbl-bin-records
+#| tbl-cap: "Binomial records with an observed plateau below 0.1 (response at the highest concentration below 0.1 of the control), grouped by design: trials per observation, minimum observations per concentration, the number fitted on the log1p scale, and the model weight failing the 0.125% rule in their default fits (median, with range)."
+bg |>
+  mutate(group = factor(group, c("levels and trials of binfull_r1_full",
+                                 "other, 20 trials or fewer", "60 trials or more"))) |>
+  arrange(group) |>
+  transmute(Group = as.character(group), Records = ids, Trials = trials,
+            `Observations per concentration` = reps,
+            `Fitted on log1p` = paste(log1p, "of", records),
+            `Weight failing 0.125%` = paste0(fmt(wf), " (", fmt(wf_min), "–",
+                                             fmt(wf_max), ")")) |>
+  knitr::kable(align = "llllll")
+```
+
+## Scope of the conclusions
+
+In the SBC of seven single equations at three Gaussian designs, the fits with up to 5% of their transitions divergent were close to calibrated for all quantities tested, and the EC10 and the NEC of `nec4param` were consistent with calibration in each divergence bin when all fits were included. Above 5%, the posterior of `beta` was not calibrated for the five ECx equations with a lower asymptote (95% coverage `r rng(eqv("beta", c("primary", "refit"), c(ecx4, "ecxll5"), "cov95"), fmt)`), mainly because it omitted steep values where the data looked like a step, and refitting at the reanalysis's refit settings did not correct this. The EC10 and range EC50 of those fits were close to calibrated, with 95% intervals that contained the truth in about 91% to 92% of fits whose estimate was within the tested range, against 94% expected. Divergences above 5% therefore appear to make the intervals of the EC estimates slightly too narrow, and that of `beta` much too narrow, without shifting the EC estimates. By comparison, Part 3's 0.125% screen overestimated the model-averaged range EC50 by about 100% wherever the response levelled off. These results suggest that, at least for designs and priors like these, keeping divergent fits gives EC estimates that are close to calibrated, whereas screening them out gives biased estimates, although the intervals of fits above 5% divergent should be read as slightly optimistic.
+
+The pipeline results extend Part 3's finding to a binomial and a `log1p` Gamma design with a plateau, but not to the binomial full-decline design with one observation of 15 trials per concentration. There, keeping divergent equations gave a model-averaged EC10 and N(S)EC about 20% too high, and the screen improved them, apparently because the one equation that passed (`ecxsigm`) estimated the EC10 well. Whether the divergent equations' bias at that design comes from the sampler or from the data cannot be decided from these results, because the SBC did not include it.
+
+## Limitations
+
+The SBC used the priors of the reanalysis, under which `r pc(flat)` of the drawn curves were flat and `r pc(steep)` steeper than the narrowest gap between concentrations, so its results are averages over many curves unlike those of the records (e.g. curves that rise, or that do not decline within the tested range), and calibration may differ where only realistic curves are considered. Calibration averaged over the prior does not guarantee calibration at a particular truth, although Part 3's check at its fixed truths found nominal or higher coverage in each divergence bin. The SBC included three Gaussian designs with six concentrations; it did not include other families (such as the binomial and Gamma), the `log1p` scale, or model averaging, so it shows the calibration of single equations, not of a model average. Its tests had 500 draws per cell, which detects a departure in 95% coverage of a few percentage points when the cells are pooled, but not reliably within one cell. The posterior draws were not stored, which prevented a direct measure of how the EC10 depends on `beta` within a posterior. The binomial full-decline design gave a result opposite to Part 3's, and the mismatch with the records' divergences leaves open whether that design is representative of them; an SBC at that design, fitted on the concentration and the `log1p` scales and with 15 and 60 trials, would test whether its bias comes from the sampler.
+
+## Provenance
+
+```{r}
+#| label: provenance
+commits <- sub("^compendium_commit: ([0-9a-f]{7}).*$", "\\1", tabs$meta$provenance)
+stopifnot(setequal(commits, c("e89a33b", "3bca148", "5bbcb69")))
+fit_s <- tabs$fits
+```
+
+The fits were made with `bayesnec` 3.0.0 (commit `bd160b83`), R 4.6.1, `brms` 2.23.0 and CmdStan 2.39.0, in the Singularity image of the reanalysis, as in Part 3, on the AIMS HPC (`cpuq`, four cores per task). They were deployed from compendium commits `e89a33b`, `3bca148` and `5bbcb69`, each with no uncommitted change under `R/`, `hpc/` or `data/`. Job 950957 fixed the priors and drew the true values of the 21 cells, job 950984 fitted draws 1 to 5 of eight cells as a pilot (kept), and array 950992 fitted the rest in 273 tasks of up to 40 draws (`hpc/part4-tasks/sbc.txt`), at most ten at once, draws 1 to 200 of each cell first. Task 87 of 950992 (cell `geo_r3_full__ecxll5`, draws 41 to 80) reached its two-hour limit after saving draws 41 to 72, and job 951573 fitted draws 73 to 80 and kept those already saved. A draw took a median of `r round(median(draws$seconds))` s, including the refit. The pipeline designs were compiled by the pilot job 950966 and fitted by array 951003 in 102 tasks of up to three datasets (`hpc/part4-tasks/pipe.txt`), at most six at once; a dataset took a median of `r round(median(fit_s$fit_s))` s to fit, `r round(median(fit_s$refit_s))` s to refit (`r round(median(fit_s$n_refitted))` equations) and `r round(median(fit_s$average_s))` s to average.
+
+The data of SBC draw `i` of cell `k` (the cell's index in `part4_sbc_cells()`) were simulated after `set.seed(7e8 + 1e4 k + i)` with the Mersenne-Twister, Inversion and Rejection generators, and the fit, the refit and the tie-breaking of ranks used the seed `8e8 + 1e4 k + i`. The pipeline datasets were simulated and fitted as in Part 3, with the scenario indices 217 to 222 of `part4_scenarios()`. The code is in `R/part4_sbc.R`, `R/part4_sim.R` and `R/part4_score.R` with the Part 2 and Part 3 files they call, the cluster scripts in `hpc/part3-hpc.sh`, `hpc/part4-run.R` and `hpc/part4-tasks.R`, and the collated outputs in `data/part4/part4_tables.rds` (by `analysis/part4_collate.R`), from which this report was rendered. The step share of each SBC dataset was computed during collation from the simulated responses stored with each draw. The fits were not stored.
+
+## References
+
+Säilynoja T, Bürkner P-C, Vehtari A (2022). Graphical test for discrete uniformity and its applications in goodness-of-fit evaluation and multiple sample comparison. *Statistics and Computing* 32, 32.
+
+Talts S, Betancourt M, Simpson D, Vehtari A, Gelman A (2018). Validating Bayesian inference algorithms with simulation-based calibration. arXiv:1804.06788.

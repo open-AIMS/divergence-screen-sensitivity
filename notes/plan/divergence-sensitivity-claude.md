@@ -22,8 +22,12 @@ by RF on 2026-11-20 (scope, rules, anonymisation, HPC first) or by the coordinat
   the HPC (mode 700). Columns: `anon_id`, `record`, source paths, SHA-256 of each stage, the
   Hg_DGVs commit. Code may read it only to add `conc_scale` (Estimates and the model average). No output written to
   the repository may contain a value of `record` or a source path.
-- The motivating record is `R15`: Gaussian family (verify), five tested concentrations, a
-  control and three replicates. Its primary set contains 15 successful equations.
+- The motivating record is `R15`: Gaussian family with the identity link (verified), five
+  tested concentrations and a control, with two observations at each (12 in all; normalised
+  concentrations 0, 0.125, 0.25, 0.625, 0.75 and 1). Its primary fit used
+  `crf(conc, model = "decline")` (15 equations, all successful), `prior_type = "regularizing"`
+  (the reanalysis rule for a design with fewer than three observations at some
+  concentration) and the sampler defaults of `bnec()`.
 - HPC: login node and image settings as in `/mnt/c/Rworking/Hg_DGVs/hpc/local.conf` and
   `hpc/README.md` there (SLURM, singularity image with R, cmdstan, tidyverse and quarto).
   Reuse that image (`SIF`); copy and adapt its scripts into `hpc/` here rather than calling
@@ -161,16 +165,24 @@ equation); and the `necbeta` summaries. Records are named only by `anon_id`.
 
 ### Settings shared by both arms
 
-- Fits use `bnec()` with its defaults at `bd160b83` (check `iter`, `warmup`, `adapt_delta`,
-  `chains` and the default model set for the family in `R/bnec.R` and `R/helpers.R`, and record
-  them), backend `cmdstanr`, one seed per replicate derived from the scenario and replicate
-  number.
+- Fits reproduce `R15`'s own fit request rather than the defaults of `bnec()`:
+  `family = gaussian()` (identity link), `prior_type = "regularizing"`, `nec4param` alone (arm A)
+  or the `decline` set of 15 equations (arm B), and the sampler defaults at `bd160b83` (4 chains,
+  `iter = 10000`, `warmup = 8000`, `thin = 1`, so 8,000 draws; `adapt_delta = 0.8` and
+  `max_treedepth = 10` from `brms`). Backend `cmdstanr`; seed `1000 * index + replicate`, where
+  `index` is the scenario's row (1 to 18 in arm A, 101 and 102 in arm B) in
+  `part2_scenarios()`. The default set for a gaussian response (`all`, 24 equations) and
+  `prior_type = "uninformative"` were not used: `R15` was not fitted with them, and the reanalysis
+  applies the regularising set to every design of this kind (proposed 2026-11-20 by the Part 2
+  session on reading `R15`'s stored fit request, and confirmed by RF on 2026-11-21; no run at
+  the `bnec()` defaults is planned).
 - Priors are fixed per scenario so that the Stan code is identical across replicates and the
   compiled programs are reused. Simulate replicate 0 of the scenario with a
   fixed seed, fit nothing, obtain the default priors `bnec()` would set for that dataset for
-  each equation (`get_priors()` on a fit object, or the internal prior constructor it uses;
-  find the cheapest route that gives exactly the default), and pass them through `bnec(prior =
-  ...)` for every replicate. Verify on the pilot that two replicates give identical
+  each equation with `get_priors(formula, data = replicate 0, family = gaussian(), prior_type =
+  "regularizing")`, which runs the checks and prior construction of `bnec()` without sampling,
+  and pass them through `bnec(prior = ...)` for every replicate. On `R15`'s own data this route
+  returns exactly the priors stored in its fit. Verify on the pilot that two replicates give identical
   `brms::stancode()` and that the second does not compile.
 - Compiled-program cache: as in the Hg_DGVs HPC set-up (a `cmdstanr` cache directory keyed
   on the image digest; a separate directory per concurrent task, because `cmdstanr` does not
@@ -185,9 +197,34 @@ equation); and the `necbeta` summaries. Records are named only by `anon_id`.
 - Truth: EC10 and EC50 of the generating curve under the definition of `type = "absolute"`
   in `R/ecx.R` (control to 0), found by root-finding on the true mean; NEC is the generating
   `nec` for a `nec4param` truth and undefined for an `ecxll4` truth. NSEC has no fixed truth
-  (it depends on the posterior of the control), so it is reported but not scored.
+  (it depends on the posterior of the control), so it is reported but not scored. No true
+  curve falls to half its control mean within the tested range: each declines to about 0.70 of
+  it (`bot / top`), so every true absolute EC50 is greater than the highest concentration and
+  is set to `Inf`, the value `ecx()` gives such a draw. EC50 is scored by whether `q50` is
+  censored (an estimate within the range is an error) and coverage by whether `q975` is
+  censored.
+- A second EC50, `ec50r`, is computed under `type = "range"` (from the control towards the
+  lowest mean the curve predicts over the tested range), whose truth is finite (ruling of the
+  coordinating session, 2026-11-20; Part 2 only). Its truth is found by root-finding on the true
+  curve over [0, 1], the normalised tested range: 0.2072 for `T1`, 0.2138 for `T2`, and 0.134 to
+  0.324 in arm A. It is computed in the averaging stage from the stored fits, per equation and
+  for each rule's model average, and scored like EC10.
 - Scores per replicate, estimate and rule: `log(q50 / truth)`; `covered = truth in [q025,
-  q975]`; whether `q50` is censored.
+  q975]`; whether `q50` is censored. In the averaging stage, `summarise_draws()` of
+  `R/average.R` sets a quantile that falls among censored draws to the bound of the range (1 on
+  the normalised scale), so a censored `q50` is one whose `p_cens` is at least 0.5.
+- Averaging stage (`R/part2_average.R`, `hpc/part2-average.R`), one task per block of a fitting
+  task file, after the fitting tasks. Arm B: for each replicate and route, read the stored set,
+  compute each equation's draws with `equation_estimates()` plus `ec50r`, and the average under
+  each rule with `rule_averages()`; the `ec50r` average is mixed at the draw index each rule
+  used, rebuilt and checked against that rule's draw seed. Weights are pseudo-BMA with the
+  Bayesian bootstrap, the seed of rule `j` being `5e8 + 1e5 * index + 100 * replicate + 10 *
+  route + j` (route 1 primary, 2 refit), set before the weights as in Estimates and the model
+  average. Where the refit task refitted nothing, the refit route takes the primary route's averages. Arm A:
+  each stored fit's estimates (`equation_estimates()` plus `ec50r`) and its verdict under each
+  rule (`passes_rule()`). Outputs to `part2/<arm>/average/<scenario>/rep_NNN.rds`. Run on the
+  HPC in the image (loo 2.10.1), not locally, because the bootstrap weights may differ between
+  `loo` versions.
 
 ### Arm A, `nec4param` alone
 
@@ -197,23 +234,25 @@ equation); and the `necbeta` summaries. Records are named only by `anon_id`.
 - Truth: `top`, `bot` and the residual standard deviation are the posterior medians of
   `R15`'s primary `nec4param` fit (verify the identity link and Gaussian family). `nec` is
   `c1`, `(c1 + c2) / 2` or `c1 + 0.9 (c2 - c1)`. `exp(beta) = k / (c2 - c1)` with
-  `k` in {1, 3, 10}; `R15`'s own fit is near `k = 2`.
+  `k` in {1, 3, 10}; the posterior median of `R15`'s `beta` gives `k = 3.8`.
 - 2 designs x 3 positions x 3 values of `k` = 18 scenarios, 100 replicates each.
-- Fit `nec4param` with `bnec()` defaults. Where the fit fails rule `p0125`, refit it with
-  `adapt_delta = 0.99`, `iter = 16000`, `warmup = 8000`, `thin = 4` (the reanalysis refit
-  settings) and store both, with a `stage` column.
+- Fit `nec4param` as above. Where the fit fails rule `p0125`, refit it with `update()` and
+  `adapt_delta = 0.99`, `max_treedepth = 12`, `iter = 16000`, `warmup = 8000`, `thin = 4` (the
+  reanalysis refit settings, same seed) and store both, with a `stage` column.
 - Tasks: scenario x block of 25 replicates (72 tasks), 4 cores, time limit 3 h.
 
-### Arm B, the default model set
+### Arm B, the model set
 
 - Design `D1`. Truths: `T1`, the posterior medians of `R15`'s primary `nec4param`; `T2`, the
   posterior medians of `R15`'s primary `ecxll4` (both with their residual standard deviation).
-- 2 scenarios, 100 replicates each. Fit the default model set with fixed per-scenario priors.
+- 2 scenarios, 100 replicates each. Fit the `decline` set with fixed per-scenario priors.
 - Model-average under each rule, scoring as in Settings shared by both arms. Then the refit route: refit each equation
   failing `p0125` with the settings of arm A, re-apply the rules to the refitted set and store it
-  as `route = "refit"`. Run the refit route as a second array if time is short.
-- Tasks: scenario x block of 5 replicates (40 tasks), 4 cores, time limit 4 h, sized from the
-  pilot.
+  as `route = "refit"`. As in the reanalysis, each failing equation is taken out with
+  `pull_out()` and refitted with `update()`, and the set is rebuilt with
+  `c(amend(x, drop = refitted), refits)`. Run the refit route as a second array if time is short.
+- Tasks: scenario x block of 5 replicates (40 tasks), 4 cores, time limit 1 h for the primary
+  fits and 2 h for the refit route, sized from the pilot.
 - Extension if time allows: a second design, the record whose `p0250` and `p0125` averages
   differ most in Part 1.
 
@@ -221,13 +260,237 @@ equation); and the `necbeta` summaries. Records are named only by `anon_id`.
 
 Pilot first, as one HPC task: two replicates of one arm A scenario and one replicate of each
 arm B scenario. It must show the run time per fit and per set, a cache hit on the second
-replicate, and complete outputs. Size the arrays from it, at most 12 tasks at once. Outputs to
+replicate, and complete outputs. Size the arrays from it, at most 8 tasks at once per array.
+The arm B refit route runs as a second array, each task after the matching primary task
+(`--dependency=aftercorr`). Outputs to
 `/export/scratch/rfisher/divsens/part2/<arm>/`, fetched to `data/part2/`.
+
+In the pilot (job 949635, 2026-11-20, one 4-core task) one replicate took: arm A
+(`A_D1_mid_k03`) 25 s for the first fit including its one compilation and 8 s for the second
+with none, then 138 to 178 s for the refit, which both replicates needed; arm B 290 to 310 s for
+a set including 15 compilations, with each equation sampling in 0.1 to 3 s, and 110 s for the
+per-equation estimates; the arm B refit route 440 s for the 8 failing equations of `B_T1`
+(`nec4param` 204 s) and 110 s for the estimates. The Stan program of each equation was identical
+across replicates and stages, and the second replicate compiled nothing. In the single replicate
+of each arm B truth, 8 (`B_T1`) and 9 (`B_T2`) of the 15 equations failed `p0125`, holding most
+of the model weight, as in `R15`.
 
 Report `analysis/part2.qmd`: for each arm, scenario and rule, the median and interquartile
 range of `log(q50 / truth)`, coverage, the share of fits or of weight removed, and for arm A
 the error against `div_ratio` and the share of fits each rule removes. For arm B, the error of
 the screened average against the unscreened one, by truth.
+
+## Part 3, other designs
+
+Requested by RF on 2026-11-21 ("test a few more designs to understand the generality of this
+result"), after Part 2 found at `R15`'s design that each divergence rule removed about 0.99 of
+the weight and the screened average overestimated the EC10 by about 30% and the range EC50 by
+about 110%, whereas the average screened on Rhat and ESS alone was within 2-4% with about 99%
+coverage. Mechanisms to test: (a) the bias arises because the equations that pass cannot
+describe a curve that levels off above zero; (b) the divergences come from sparse replication
+and the spacing of the design; (c) the divergent share does not track the error. Branch
+`part3`, from `part2`.
+
+### Step 0, the designs of the records
+
+`R/part3_designs.R`, run on the HPC by `hpc/part3-designs.R` on the 51 primary fits of the
+snapshot, writes one row per record (`data/part3/designs.rds`, keyed by `anon_id`; levels
+divided by `conc_scale`, the reporting scale of `reporting_scale()`): family and link; `x_fit`;
+number of observations and of concentrations (control included); minimum, median and largest
+observations per concentration; median trials (binomial families); lowest non-zero level;
+median, smallest and largest ratio of successive non-zero levels and the coefficient of
+variation of their logs; the observed plateau (mean response at the highest level over that
+at the control); `bot / top` of the highest-weight equation on the response scale where it
+has both; that equation and its weight; the equation set and `prior_type`; and the weight and
+number of equations failing `p0125` in the primary set. Result (2026-11-21):
+
+- Families: 23 binomial, 11 gaussian, 8 gamma, 5 beta-binomial, 4 negative binomial.
+- Concentrations including the control: 6 in 25 records (4 to 8 overall).
+- Spacing: median ratio of successive levels 2.0 (quartiles 1.5 and 3.1); 19 records are
+  close to geometric (CV of log ratios below 0.3), with a median ratio of 2.
+- Replication: the continuous records (gaussian, gamma) have at least three observations per
+  concentration in 10 of 19 and two in 3; 21 of the 23 binomial records have one observation
+  per concentration (median 60 trials).
+- Plateau: the observed plateau is at least 0.5 in 13 records and below 0.1 in 29.
+- Weight failing `p0125` in the primary set: median 0.86 for records with a plateau of at
+  least 0.5 and two or fewer observations per concentration (7 records), 0.51 with a plateau
+  and three or more (6), and 0.16-0.17 for records declining below half the control (38).
+
+### Scenarios
+
+Decline set, gaussian, identity link, sampler defaults, and the fit, refit and averaging
+workflow of arm B. Truths keep `R15`'s `top`, `beta`, `nec` (T1, `nec4param`) or `ec50` (T2,
+`ecxll4`) and residual standard deviation; only the factor under test changes. Factors:
+plateau, `bot` as fitted to `R15` (`bot / top` = 0.70) or 0 (full decline); replication, two
+observations per concentration or three (the most common adequate replication of the
+continuous records); spacing, `R15`'s levels (0, 0.125, 0.25, 0.625, 0.75, 1) or a geometric
+series with ratio 2 and six levels (0, 1/16, 1/8, 1/4, 1/2, 1), the most common spacing and
+number of levels. The true `nec` (0.185) and `ec50` (0.214) lie between 0.125 and 0.25 in both
+spacings. Priors follow the reanalysis rule (D134): `prior_type = "regularizing"` where some
+concentration has fewer than three observations, `"uninformative"` otherwise, fixed per scenario
+from dataset 0 with `get_priors()` as in Part 2. Fifty datasets per scenario (100 if the pilot
+shows that is affordable). In order of priority, each for T1 and T2:
+
+| Group | Cell | Levels | Observations | Plateau | Priors |
+|---|---|---|---|---|---|
+| (Part 2) | arm B | `R15` | 2 | 0.70 | regularising |
+| 1 | `R15_r2_full` | `R15` | 2 | 0 | regularising |
+| 2 | `R15_r3_p70` | `R15` | 3 | 0.70 | uninformative |
+| 3 | `geo_r3_p70` | geometric | 3 | 0.70 | uninformative |
+| 4 | `geo_r2_p70` | geometric | 2 | 0.70 | regularising |
+| 5 | `R15_r3_full`, `geo_r3_full` | both | 3 | 0 | uninformative |
+| 6 | `geo_r3_p70_gam` (Gamma) | geometric | 3 | 0.70 | uninformative |
+
+Group 6 (added on the coordinating session's request of 2026-11-21) is the Gamma counterpart of
+`geo_r3_p70`, to test mechanism (a) in a second family with only the family changed. The
+largest family-specific share of weight failing `p0125` in the primary sets is that of the Gamma
+records with a plateau above 0.5 (median 0.88, 5 records), against a median of 0.02 for the
+binomial records declining below 0.1 of the control (19 records). The levels, replication,
+plateau, truths and priors are those of `geo_r3_p70`; the family is `Gamma(link = "identity")`,
+passed explicitly, the link of all eight Gamma records. The response is simulated from a Gamma
+distribution with the truth as its mean and shape `(top / sigma)^2` (520.7 for T1, 482.6 for
+T2), which gives the control the residual CV of `R15`'s fit (0.044 and 0.046), so the noise at
+the control matches the Gaussian group; the variance then falls with the mean along the curve,
+which is the family effect tested. That CV is just below the range of the two Gamma records
+with three observations per concentration (0.048 and 0.061). `bnec()` excludes `neclin` and
+`ecxlin` for a Gamma response, so the set has 13 equations. Scenario indices 215 and 216.
+
+A first version of group 6 (indices 213 and 214, cancelled on 2026-11-21 and its outputs
+deleted) used the levels shared by most Gamma records with a plateau (0, 0.001, 0.01, 0.1,
+0.5, 1) on the concentration scale. Those records were fitted on `log1p(conc / offset)`, on
+which the levels are close to evenly spaced; on the concentration scale four of the six sit
+near zero and the decline of the truths falls in the single interval from 0.1 to 0.5. That
+design would have changed the family, the spacing and the noise at once. Simulating the
+records' log-spaced Gamma design, with the fit and the truths on the `log1p` scale, is a next
+step, with the binomial design.
+
+The binomial records (45% of the 51) decline fully with one observation per concentration,
+and a median of 0.17 of their weight fails `p0125` in their primary sets. A binomial design is
+the next step, after the gaussian designs: it needs a trials term in the simulation, the
+formula and the priors, and the reanalysis' prior rule for them (`uninformative` in all 23
+binomial records) differs from D134 as stated for continuous responses. Scenario indices (seeds) are 201 onwards in the row order of
+`part3_scenarios()`.
+
+### Rules, averaging and scoring
+
+`part3_rules()`: the five rules of Part 2, then `p0500`, `p1000`, `p2000`, `p5000`, `p10000`
+and `p20000` (fail when `n_div / ndraws` exceeds 0.5%, 1%, 2%, 5%, 10% or 20%; Rhat and ESS
+criteria as before). Seeds of rule `j` for dataset `i` and route `s`: `5e8 + 1e5 index + 100 i
++ 10 s + j` for `j` up to 5 (as in Part 2) and `5e8 + 1e5 index + 100 i + 10 s + 50 + (j - 5)`
+for the added rules, so no seed is shared. Part 2's arm B fits are averaged again under all 11
+rules (`part3_reaverage_b()`); the first five must reproduce Part 2's averages exactly.
+Averaging and per-equation estimates as in Part 2 (`part2_average_fit()`, with the rules
+table passed through). Scores as in Part 2 for each average, plus each equation's own error
+against the truth. The absolute EC50 is finite under a full decline and is scored there as
+well.
+
+### Computing
+
+One task fits, refits and averages each dataset in turn (`part3_run_rep()`), keeping the fits
+on scratch under `/export/scratch/rfisher/divsens/part3/fits/` and the result under `out/`.
+Pilot: one task per scenario, dataset 1, compiling each scenario's programs into a shared
+seed cache that the production tasks link to. Production: blocks of five datasets, 4 cores,
+time limit sized from the pilot, at most 8 tasks at once per array, `cpuq` only.
+
+## Part 4, calibration and further designs
+
+Approved by RF on 2026-11-21 ("yes add the simulation-based calibration too"), after Part 3.
+Branch `part4`, from `part3` at b53247c. Outputs on the HPC under
+`/export/scratch/rfisher/divsens/part4/`; jobs named `p3-` or `p4-`; at most 16 tasks at once;
+tasks sized to about 1 h against a 2 h limit. The design choices below are the coordinating
+session's unless a reason for a different choice is given; each implementation choice is the
+Part 4 session's, with its reason.
+
+### A. Simulation-based calibration (SBC)
+
+Purpose: Part 3 found that the six equations with a lower asymptote (`nec4param`, `ecx4param`,
+`ecxll4`, `ecxll5`, `ecxwb1`, `ecxwb2`) give accurate medians while failing every divergence
+rule. SBC tests whether their posteriors are calibrated, and whether calibration fails in the
+fits that diverge.
+
+- Equations, each fitted alone (`bnec()` with `model = <eq>`): the six above and `ecxexp` as the
+  reference. `ecxexp` is the equation of the decline set, other than the non-declining
+  `ecxflat`, with the fewest divergences in Part 3's plateau designs: 4.0% of its default fits
+  had any divergent transition and 1.3% failed the 0.125% rule (600 fits; `$eq` of
+  `data/part3/part3_tables.rds`), against more than 99% for the six.
+- Designs, all Gaussian: `R15_r2_p70` (regularising priors), `geo_r3_p70` and `geo_r3_full`
+  (uninformative priors). 21 cells (equation x design), index 1 to 21 in the order of
+  `part4_sbc_cells()`: designs in the order above, equations in the order `nec4param`,
+  `ecx4param`, `ecxll4`, `ecxll5`, `ecxwb1`, `ecxwb2`, `ecxexp`.
+- Fixed prior per cell: `get_priors()` for the equation on dataset 0 of the design's T1 scenario
+  (as Part 3 fixes them), plus an explicit prior on `sigma`. Implementation choice:
+  `sigma ~ lognormal(log(0.044), 0.5)`, centred on R15's residual SD. Without it, brms sets
+  `student_t(3, 0, 2.5)` (scale `max(2.5, mad(y))`), which is data-dependent in general and, on
+  this response scale, would draw residual SDs around 2 and so data dominated by noise, unlike
+  the records. The prior summary of the dataset-0 fit is stored to confirm that every
+  parameter, `sigma` included, has an explicit prior.
+- True values: the same model refitted with `sample_prior = "only"` (`update()` of the
+  dataset-0 fit; 4 chains, 2,000 iterations of which 1,000 warm-up), so the bounds of the
+  `nec` and `ec50` priors are respected; every eighth of the 4,000 draws is kept (500). No draw
+  is rejected. Each draw is flagged as flat (the curve changes by less than 1% of its control
+  over the tested range) or rising (the curve ends above its control).
+- Data: the design's concentrations and replication, `y = f(x; theta) + N(0, sigma)`, seed
+  `7e8 + 1e4 cell + i`. The fit uses an independent seed, `8e8 + 1e4 cell + i`.
+- Fitting: the Part 3 primary settings; where the fit fails the 0.125% rule, also the refit
+  settings (D126: `adapt_delta = 0.99`, `max_treedepth = 12`, 16,000 iterations, 8,000 warm-up,
+  thinning 4) with `update()`. Both routes are kept, with the divergent share, Rhat and ESS of
+  each. Fits are not stored (implementation choice: the ranks and diagnostics are all the
+  analysis needs, and 10,500 fits would add about 10 GB of small files on scratch).
+- Ranks: of each parameter (`top`, `bot`, `beta`, `nec` or `ec50`, `f` for `ecxll5`,
+  `sigma`), the EC10 (`type = "absolute"`) and the range EC50 (`type = "range"`), among L = 99
+  posterior draws spaced evenly over the 8,000 (ranks 0 to 99). The N(S)EC of `nec4param` is its
+  `nec` parameter; the NSEC of the smooth equations has no truth defined by the same rule (its
+  reference is a quantile of the posterior of the control) and is not ranked. The true EC10 and
+  range EC50 are computed by bayesnec's own grid search (`ecx_from_posterior()` on the
+  500-point grid `ecx()` uses, from 0 to 1, with the control at 0), so the truth and the
+  posterior draws share one definition; checked against `ecx(posterior = TRUE)` on a fit. A
+  value beyond the tested range is `Inf` (not reached) or `-Inf` (passed before the grid
+  begins), for the truth and the draws alike. Ties, which occur for such values, are broken
+  uniformly at random, which keeps the rank uniform when the sampler is correct.
+- Tests: ECDF-difference plots of the ranks with simultaneous 95% bands (Säilynoja et al.
+  2022), using `bayesplot`'s band adjustment where installed (1.11.1 locally, 1.16.0 in the
+  image) and otherwise a simulated band; coverage of central 50%, 80% and 95% intervals (from
+  all 8,000 draws, order-statistic quantiles).
+- Strata: the fit's divergent share, in the bins 0, (0, 0.125%], (0.125%, 1%], (1%, 5%] and
+  above 5%. This stratification is valid: given `y`, the true value and an exact posterior draw
+  are exchangeable, and the sampler's seed is independent of both, so the rank is uniform
+  conditional on any function of `y` and the sampler's output, the divergent share included. A
+  non-uniform stratum therefore means that the sampler is not drawing from the posterior in
+  those fits.
+- Size: 500 draws per cell; the task file lists draws 1 to 200 of every cell first, plateau
+  designs first and `nec4param` and `ecx4param` first within them, then draws 201 to 500.
+  Block size from the pilot.
+- A check from existing data: the coverage, in Part 3's `$eq`, of the correctly specified
+  equation (`nec4param` for T1, `ecxll4` for T2), by the same divergence bins.
+
+### B and C. Further designs in the Part 3 pipeline
+
+The decline set, the 11 rules of Part 3 and both routes, 50 datasets per truth (T1 and T2),
+scenario indices 217 to 222 (`part4_scenarios()`), fitted by `part3_run_rep()`.
+
+- `binfull_r1_full`: the binomial records' full-decline design with geometric spacing and one
+  observation per concentration. Of the seven such binomial records, three share the levels 0,
+  1/12, 1/6, 1/3, 2/3 and 1, each with 15 trials (`data/part3/designs.rds`); that design is used.
+- `geo_r3_p70_bin`: the binomial counterpart of `geo_r3_p70` (geometric levels, three
+  observations, plateau 0.70), with 60 trials, the median over the 23 binomial records.
+- Binomial truths: R15's curves scaled to a control of 0.95 (implementation choice: the
+  `ecxll4` truth's control of 1.006 is not a probability; scaling leaves an absolute ECx
+  unchanged). `binomial(link = "identity")`, the link of all 23 binomial records. Priors
+  uninformative: the reanalysis applies the regularising set only to families with a free
+  dispersion (`fit_plan()`), and all 23 binomial records were fitted with uninformative priors.
+  `bnec()` excludes `neclin` and `ecxlin` for these data, leaving 13 equations.
+- `gamlog_r3_p70`: the Gamma records' design (levels 0, 0.001, 0.01, 0.1, 0.5 and 1, three
+  observations), fitted on a column `log_conc = log1p(conc / offset)` as those records were.
+  Offset 1.6e-4 on the normalised scale, the two records' value rounded to two significant
+  figures (the unrounded value and the unscaled offset stay in the key). Residual CV 0.0545,
+  the mean of the two records' 0.048 and 0.061 (shape 336.7). Priors uninformative (three
+  observations). Truths are defined on the fitted scale: the curve is `nec4param` or `ecxll4`
+  in `log_conc` with R15's `top` and `bot`, the threshold or EC50 at the concentration of the
+  Gaussian truth (`log1p(0.185 / offset)`, `log1p(0.214 / offset)`), and `beta` chosen so that
+  the EC10 is the Gaussian truth's (0.198 and 0.192). The averaging stage reads the offset from
+  the fit data (`reporting_scale()`) and returns every estimate on the concentration scale
+  through `xform = offset * expm1(z)`, the route of Part 1; the truths are root-found on the
+  concentration scale of the same curve.
 
 ## Working rules
 
