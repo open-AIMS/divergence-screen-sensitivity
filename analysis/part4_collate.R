@@ -6,14 +6,14 @@
 # into ignore/part4/): sbc/priors/<cell>.rds, sbc/out/<cell>/draw_NNN.rds and
 # out/<scenario>/rep_NNN.rds. Writes data/part4/part4_tables.rds, a list of
 # `sbc_cells` (cells with their priors and prior ESS), `sbc_draws` (one row per
-# draw: true values, flags, fit errors), `sbc_diag` (one row per draw and
-# route: sampler diagnostics), `sbc_ranks` (one row per draw, route and
-# quantity), `scenarios`, `avg`, `eq`, `fits` (the pipeline designs, as in
-# Part 3) and `meta`. Concentrations are on the normalised scale.
+# draw: true values, flags, fit errors, the step share of its data),
+# `sbc_diag` (one row per draw and route: sampler diagnostics), `sbc_ranks`
+# (one row per draw, route and quantity), `scenarios`, `avg`, `eq`, `fits` (the
+# pipeline designs, as in Part 3) and `meta`. Concentrations are on the normalised scale.
 args <- commandArgs(trailingOnly = TRUE)
 src <- if (length(args)) args[1] else "ignore/part4"
 for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
-            "R/part4_sim.R", "R/part4_sbc.R")) {
+            "R/part4_sim.R", "R/part4_sbc.R", "R/part4_score.R")) {
   source(f)
 }
 design <- part2_read_design("data/part2/design.rds")
@@ -24,6 +24,8 @@ read_all <- function(dir, pattern) {
 
 # SBC
 cells <- part4_sbc_cells()
+conc <- lapply(stats::setNames(part4_sbc_designs, part4_sbc_designs),
+               function(id) part4_sbc_design(design, id)$conc)
 pri <- read_all(file.path(src, "sbc", "priors"), "\\.rds$")
 sbc_cells <- dplyr::bind_rows(lapply(pri, function(p) {
   ps <- p$prior_summary[p$prior_summary$source == "user", ]
@@ -42,6 +44,7 @@ sbc_draws <- dplyr::bind_rows(lapply(draws, function(o) {
                    i = o$i, flat = o$flags[["flat"]], rising = o$flags[["rising"]],
                    fit_error = !is.null(o$error),
                    refit_error = !is.null(o$refit_error), seconds = o$seconds,
+                   step_share = part4_step_share(o$data, conc[[o$design]]),
                    stringsAsFactors = FALSE),
         as.data.frame(th))
 }))
