@@ -120,3 +120,67 @@ top <- eq |>
   dplyr::select(scenario, rep, route, model) |>
   tidyr::pivot_wider(names_from = route, values_from = model)
 cat("Same top-weighted equation:", round(mean(top$primary == top$refit, na.rm = TRUE), 2), "\n")
+
+cat("\n7. Part 5: SBC of the NSEC and of the binomial one-observation design\n")
+# Coverage is read from the ranks: with L = 99, a 95% interval contains the
+# truth when the rank is 3 to 96, which has probability 0.94 under uniformity,
+# and misses it below (rank 0 to 2) or above (97 to 99) with probability 0.03.
+x5 <- readRDS("data/part5/part5_tables.rds")
+r5 <- x5$sbc_ranks |>
+  dplyr::inner_join(dplyr::select(x5$sbc_cells, cell, family, scale, trials), by = "cell") |>
+  dplyr::inner_join(
+    x5$sbc_diag |>
+      dplyr::mutate(above5 = div_ratio > 0.05,
+                    bin = cut(div_ratio, c(-Inf, 0, 0.00125, 0.01, 0.05, Inf))) |>
+      dplyr::select(cell, i, route, above5, bin),
+    by = c("cell", "i", "route")) |>
+  dplyr::left_join(dplyr::select(x5$sbc_draws, cell, i, step_share), by = c("cell", "i"))
+chisq_rank <- function(rank) {
+  if (length(rank) < 50) return(NA_real_)
+  round(stats::chisq.test(tabulate(rank %/% 10 + 1, 10))$p.value, 3)
+}
+score <- function(d) {
+  dplyr::summarise(d, n = dplyr::n(), cov95 = round(mean(rank >= 3 & rank <= 96), 2),
+                   below = round(mean(rank <= 2), 3), above = round(mean(rank >= 97), 3),
+                   chisq_p = chisq_rank(rank), .groups = "drop")
+}
+q4 <- c("ec10", "nec", "nsec", "ec50r")
+cat("NSEC, Gaussian designs, five equations pooled: range over divergence bins and routes\n")
+r5 |> dplyr::filter(family == "gaussian", quantity == "nsec") |>
+  dplyr::group_by(route, bin) |> score() |>
+  dplyr::summarise(cov95_min = min(cov95), cov95_max = max(cov95), p_min = min(chisq_p, na.rm = TRUE)) |>
+  print()
+cat("NSEC above 5% divergent, ecx4param, ecxll4 and ecxwb1; all draws, then all draws finite\n")
+nsec_ecx <- r5 |>
+  dplyr::filter(family == "gaussian", quantity == "nsec", above5,
+                equation %in% c("ecx4param", "ecxll4", "ecxwb1"))
+nsec_ecx |> dplyr::group_by(route) |> score() |> print()
+nsec_ecx |> dplyr::filter(p_cens == 0) |> dplyr::group_by(route) |> score() |> print()
+cat("NSEC by Gaussian design, all bins\n")
+r5 |> dplyr::filter(family == "gaussian", quantity == "nsec") |>
+  dplyr::mutate(design = sub("__.*", "", cell)) |>
+  dplyr::group_by(design, route) |> score() |> print()
+cat("Binomial, 15 trials: EC10, NEC, NSEC and range EC50, range over bins, routes and quantities\n")
+b15 <- r5 |> dplyr::filter(family == "binomial", trials == 15, quantity %in% q4)
+b15 |> dplyr::group_by(scale, quantity, route, bin) |> score() |>
+  dplyr::group_by(scale) |>
+  dplyr::summarise(cov95_min = min(cov95), cov95_max = max(cov95),
+                   tests_below_005 = sum(chisq_p < 0.05, na.rm = TRUE),
+                   tests = sum(!is.na(chisq_p))) |>
+  print()
+cat("Binomial, 15 trials, above 5% divergent\n")
+b15 |> dplyr::filter(above5) |> dplyr::group_by(scale, quantity, route) |> score() |>
+  as.data.frame() |> print(row.names = FALSE)
+cat("Binomial, 15 trials, concentration scale, step share above 0.95, all bins\n")
+b15 |> dplyr::filter(scale == "conc", step_share > 0.95) |>
+  dplyr::group_by(quantity, route) |> score() |> as.data.frame() |> print(row.names = FALSE)
+cat("Binomial, 15 trials, log1p scale, ecxll3 above 5%\n")
+b15 |> dplyr::filter(scale == "log1p", equation == "ecxll3", above5, quantity != "nec") |>
+  dplyr::group_by(quantity, route) |> score() |> as.data.frame() |> print(row.names = FALSE)
+cat("Share of datasets above 5% divergent, default fits, 15 trials\n")
+x5$sbc_diag |> dplyr::filter(route == "primary", grepl("t15", cell)) |>
+  dplyr::group_by(cell) |> dplyr::summarise(above5 = round(mean(div_ratio > 0.05), 2)) |>
+  as.data.frame() |> print(row.names = FALSE)
+cat("Binomial, 60 trials, above 5% divergent\n")
+r5 |> dplyr::filter(family == "binomial", trials == 60, above5, quantity %in% c(q4, "beta")) |>
+  dplyr::group_by(quantity, route) |> score() |> as.data.frame() |> print(row.names = FALSE)
