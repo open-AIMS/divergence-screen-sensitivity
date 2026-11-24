@@ -1,0 +1,4 @@
+S B_T1 1 5
+S B_T2 1 5
+S T1_geo_r3_p70_log 1 5
+S T2_geo_r3_p70_log 1 5
