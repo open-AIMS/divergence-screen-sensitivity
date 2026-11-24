@@ -1,11 +1,13 @@
 # Write the log-axis task files into hpc/logaxis-tasks/.
 #
-#   Rscript hpc/logaxis-tasks.R               # prep, pilot_pipe and pilot_sbc
+#   Rscript hpc/logaxis-tasks.R               # prep and the pilot files
 #   Rscript hpc/logaxis-tasks.R <pilot dir>   # also blocks.csv, pipe.txt and sbc.txt
 #
 # The pilot fits datasets 1-5 of every pipeline scenario and draws 1-20 of
-# every SBC cell, and is kept. The pilot dir holds its fetched outputs
-# (out/<scenario>/rep_NNN.rds and sbc/out/<cell>/draw_NNN.rds). A production
+# every SBC cell, and is kept. Dataset 1 (pilot_pipe1.txt) compiles each
+# scenario's programs into the seed cache before datasets 2-5
+# (pilot_pipe2.txt) run in tasks of two. The pilot dir holds its fetched
+# outputs (out/<scenario>/rep_NNN.rds and sbc/out/<cell>/draw_NNN.rds). A production
 # block is the number of datasets or draws expected to take about an hour,
 # from the pilot's mean seconds; dataset 1 of each scenario is left out of the
 # mean because it compiles. SBC draws 21-200 of every cell come before 201-500.
@@ -24,7 +26,9 @@ w <- function(x, name) {
 pilot_reps <- 5L
 pilot_draws <- 20L
 w(data.frame(route = "P", name = cells$cell, from = 0L, to = 0L), "prep.txt")
-w(data.frame(route = "S", name = sc$scenario, from = 1L, to = pilot_reps), "pilot_pipe.txt")
+w(data.frame(route = "S", name = sc$scenario, from = 1L, to = 1L), "pilot_pipe1.txt")
+w(data.frame(route = "S", name = rep(sc$scenario, each = 2), from = c(2L, 4L),
+             to = c(3L, pilot_reps)), "pilot_pipe2.txt")
 w(data.frame(route = "C", name = cells$cell, from = 1L, to = pilot_draws), "pilot_sbc.txt")
 
 if (length(args)) {
