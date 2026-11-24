@@ -3,24 +3,33 @@
 Adopted by RF on 2026-11-23 for the reanalysis, on the evidence of Parts 2–4 of
 this compendium. Part 5 then tested the two questions the ruling had left open,
 the NSEC and the binomial design with one observation per level, and its results
-support the ruling. This note states the ruling, defines its terms, and gives
-the evidence behind it with the source of each number. Records appear only
-under their anonymised IDs.
+support the ruling. On 2026-11-24 RF added an upper limit of 20% divergent, so
+that no equation is kept with more than 1,600 of 8,000 draws divergent. This
+note states the ruling, defines its terms, and gives the evidence behind it with
+the source of each number. Records appear only under their anonymised IDs.
 
 ## The ruling
 
-After the refit of equations failing `check_sampling()`, two steps are applied
-in order.
+After the refit of equations failing `check_sampling()`, three steps are
+applied in order.
 
 1. Every equation that fails the Rhat or effective sample size criterion is
    dropped.
-2. The remaining equations that fail only on divergent transitions are dropped
-   if their model weights sum to 0.5 or less. If they sum to more than 0.5,
-   they are kept.
+2. Every equation with more than 20% of its retained draws divergent is
+   dropped, whatever its weight.
+3. The remaining equations that fail only on divergent transitions are dropped
+   if the weights of all equations failing only on divergent transitions,
+   including those dropped in step 2, sum to 0.5 or less. If they sum to more
+   than 0.5, the remaining equations are kept.
 
 The Rhat and effective sample size criteria are not relaxed. Every comparison
 behind this ruling kept them: the alternative to a divergence screen was
 always a screen on Rhat and effective sample size alone.
+
+The evidence supports the EC10, EC50, NEC and NSEC of a kept equation with more
+than 5% of its draws divergent, but not its curve parameters. Its steepness
+parameter (`beta`) misses the steepest curves (see the calibration sections
+below).
 
 ## Terms
 
@@ -29,9 +38,14 @@ always a screen on Rhat and effective sample size alone.
   the default sampler settings.
 - An equation fails on divergent transitions where its divergent share exceeds
   the limit of `check_sampling()`, 0.125% of retained draws (bayesnec#597).
+- The upper limit is 20% of retained draws, 1,600 of 8,000 after the refit.
 - The model weights are the pseudo-BMA weights of the complete set of fitted
-  equations after the refit, computed before any equation is dropped. The sum is
-  taken over the equations that fail only on divergent transitions.
+  equations after the refit, computed before any equation is dropped. The sum in
+  step 3 is taken over every equation that passes the Rhat and effective sample
+  size criteria and fails on divergent transitions, including those above 20%.
+  The sum is not recomputed after step 2. If it were, removing the equations
+  above 20% could bring it below 0.5, and step 3 would then drop every
+  divergent equation, as the 0.125% rule does.
 
 ## Reason
 
@@ -39,7 +53,9 @@ Dropping divergent equations biases the estimates when those equations hold
 most of the weight. However, the EC10, NEC, NSEC and range EC50 of a divergent
 equation remain close to calibrated. When the divergent equations hold at most
 half the weight, dropping them changes the estimates by less than 1%, so the
-screen is applied only where it does no harm.
+screen is applied only where it does no harm. Above 20% divergent, the 95%
+intervals of those estimates begin to narrow, so the equations are dropped
+there whatever their weight.
 
 ## Evidence
 
@@ -138,8 +154,8 @@ In Part 4, at the binomial design with one observation of 15 trials at each of
 six levels, keeping the divergent equations overestimated the model-averaged
 EC10 by 21–24% and the N(S)EC by 23%. Under the 0.125% rule both were within
 2%. Almost every equation diverged there (median 10–32%), including the true
-equations. The ruling keeps these fits, because 0.82–0.97 of the weight is on
-the divergent equations. Records R11, R13 and R29 share this design, with
+equations. The ruling keeps those of these fits that are no more than 20%
+divergent, because 0.82–0.97 of the weight is on the divergent equations. Records R11, R13 and R29 share this design, with
 0.17–0.57 of their weight failing 0.125%.
 
 Part 5 applied SBC to five equations at this design (`ecxll3`, `ecxll4`,
@@ -175,6 +191,61 @@ between levels it may be biased whichever equations are kept.
 Source: `analysis/part5.html`, the `sbc_*` tables of
 `data/part5/part5_tables.rds`, and section 7 of `analysis/ruling_evidence.R`.
 
+### An upper limit on the divergent share
+
+The SBC fits of Parts 4 and 5 were grouped more finely above 5% divergent, with
+both routes pooled. Each fit was counted once where Part 5 refitted Part 4's
+datasets.
+
+| Divergent share | Draws of 8,000 | EC10, range EC50, NEC, NSEC | Steepness (`beta`) |
+|---|---|---|---|
+| none | 0 | 94% | 94% |
+| up to 5% | up to 400 | 93–95% | 93–94% |
+| 5–10% | 400–800 | 94% | 90% |
+| 10–20% | 800–1,600 | 93–95% | 85% |
+| 20–40% | 1,600–3,200 | 92% | 74% |
+| above 40% | above 3,200 | 89–91% | 64% |
+
+Up to 20% divergent, the EC estimates are calibrated as well as in fits without
+divergent transitions. Above 20% their intervals become narrower than they
+should be, and the truth falls outside them on both sides (up to 4.7% below and
+4.5% above at 20–40%, against 3% expected on each side). The coverage of the
+steepness parameter falls below nominal from 5% onwards, because the steepest
+curves are missed.
+
+In the simulated pipelines, the model average under the ruling was compared
+with and without the limit after the refit, in all designs of Parts 2–4. With
+the limit, the ruling removed 0.00–0.46 of the weight in the designs levelling
+off, 0.71 and 0.23 for the two curves of the binomial one-observation design,
+and 0.81 in the log1p Gamma design. Without the limit, it removed none in these
+designs. The
+median errors of the EC10, N(S)EC and range EC50 differed by at most 4
+percentage points between the two versions of the ruling, with one exception.
+For the threshold curve in the log1p Gamma design, the N(S)EC error was −14%
+with the limit and −5% without it. Under the 0.125% rule it was −54%.
+
+In the 51 records after refitting, the ruling keeps divergent equations in 12.
+Five of them keep no equation above 20%. In the other seven the limit drops the
+following weight:
+
+| Record | Divergence-only weight | Weight above 20% | Highest share kept without the limit |
+|---|---|---|---|
+| R25 | 0.89 | 0.03 | 33% |
+| R29 | 0.56 | 0.11 | 44% (`ecxll5`) |
+| R31 | 0.55 | 0.26 | 23% |
+| R41 | 0.68 | 0.32 | 65% (`ecxll5`) |
+| R42 | 0.86 | 0.08 | 22% |
+| R46 | 0.54 | 0.54 | 41% (`ecxll5`) |
+| R47 | 0.65 | 0.35 | 30% |
+
+In R46 the limit drops all the divergent weight the ruling would otherwise
+keep. In the simulations, removing 0.5–0.75 of the weight changed the estimates
+by a median of 1–2.5%.
+
+Source: section 8 of `analysis/ruling_evidence.R`, which reads the `sbc_*`
+tables of Parts 4 and 5, the `avg` and `eq` tables of Parts 3 and 4, and the
+`eq` tables of `data/part1/`.
+
 ### The model weights are robust to divergent transitions
 
 We compared the weight of each equation from its default fit with its weight
@@ -197,6 +268,11 @@ Source: section 6 of `analysis/ruling_evidence.R`.
   every equation in all simulated designs. However, it still removes 0.53–0.82
   of the weight. It succeeds only because `nec4param` stays below 5% after the
   refit, which it did in 98–100% of datasets.
+- Without an upper limit, the ruling of 2026-11-23 kept equations with up to
+  65% of their draws divergent in the records, a range where the SBC shows the
+  intervals of the EC estimates narrowing.
+- An upper limit of 40% would drop only `ecxll5`, in R29, R41 and R46. It
+  leaves equations at 20–40% divergent, where the intervals already narrow.
 - Keeping an equation with fewer than 100 divergent transitions only if its
   weight exceeds 0.5 rescues nothing:
   - no single equation reached a weight of 0.5 in any simulated design, so the
@@ -204,8 +280,8 @@ Source: section 6 of `analysis/ruling_evidence.R`.
   - in the 51 records, 10 have an equation above 0.5, and in 9 of them no more
     than half the weight fails the 0.125% rule.
 
-Source: sections 4 and 5 of `analysis/ruling_evidence.R`, and the record designs
-in `data/part3/designs.rds`.
+Source: sections 4, 5 and 8 of `analysis/ruling_evidence.R`, and the record
+designs in `data/part3/designs.rds`.
 
 ## Open questions
 

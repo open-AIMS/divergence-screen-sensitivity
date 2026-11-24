@@ -184,3 +184,70 @@ x5$sbc_diag |> dplyr::filter(route == "primary", grepl("t15", cell)) |>
 cat("Binomial, 60 trials, above 5% divergent\n")
 r5 |> dplyr::filter(family == "binomial", trials == 60, above5, quantity %in% c(q4, "beta")) |>
   dplyr::group_by(quantity, route) |> score() |> as.data.frame() |> print(row.names = FALSE)
+
+cat("\n8. The upper limit of 20% divergent, adopted 2026-11-24\n")
+# Bins above 5% are split further here. Part 5 refitted some of Part 4's
+# datasets with the same seeds, so each fit is kept once.
+brk <- c(-Inf, 0, 0.00125, 0.01, 0.05, 0.10, 0.20, 0.40, Inf)
+sbc_tab <- function(f) {
+  x <- readRDS(f)
+  cells <- x$sbc_cells
+  if (!"family" %in% names(cells)) cells$family <- "gaussian"
+  x$sbc_ranks |>
+    dplyr::inner_join(dplyr::select(x$sbc_diag, cell, i, route, div_ratio), by = c("cell", "i", "route")) |>
+    dplyr::inner_join(dplyr::select(cells, cell, family), by = "cell")
+}
+r8 <- dplyr::bind_rows(sbc_tab("data/part4/part4_tables.rds"), sbc_tab("data/part5/part5_tables.rds")) |>
+  dplyr::distinct(cell, i, route, quantity, .keep_all = TRUE) |>
+  dplyr::mutate(bin = cut(div_ratio, brk))
+cat("SBC, Parts 4 and 5, both routes: EC10, range EC50, NEC and NSEC by divergent share\n")
+r8 |> dplyr::filter(quantity %in% c("ec10", "ec50r", "nec", "nsec")) |>
+  dplyr::group_by(bin, quantity) |> score() |>
+  dplyr::group_by(bin) |>
+  dplyr::summarise(n = sum(n), cov95_min = min(cov95), cov95_max = max(cov95),
+                   below_max = max(below), above_max = max(above)) |>
+  as.data.frame() |> print(row.names = FALSE)
+cat("SBC, beta by divergent share\n")
+r8 |> dplyr::filter(quantity == "beta") |> dplyr::group_by(bin) |> score() |>
+  as.data.frame() |> print(row.names = FALSE)
+
+cat("Simulated pipelines after the refit: the ruling with and without the 20% limit\n")
+# Where the divergence-only weight exceeds 0.5 the amended ruling drops Rhat or
+# ESS failures and equations above 20%, which is rule p20000; otherwise it is
+# rule p0125. The ruling without the limit is rule none or p0125.
+w_div <- eq |>
+  dplyr::filter(route == "refit") |>
+  dplyr::group_by(scenario, rep) |>
+  dplyr::summarise(w_div_only = sum(wi_full[pass_none & !pass_p0125]), .groups = "drop")
+ruled <- avg |>
+  dplyr::inner_join(w_div, by = c("scenario", "rep")) |>
+  dplyr::mutate(keep = w_div_only > 0.5)
+both <- dplyr::bind_rows(
+  ruled |> dplyr::filter(rule == "none"), 
+  ruled |> dplyr::filter((keep & rule == "none") | (!keep & rule == "p0125")) |> dplyr::mutate(rule = "ruling"),
+  ruled |> dplyr::filter((keep & rule == "p20000") | (!keep & rule == "p0125")) |> dplyr::mutate(rule = "ruling_20pct")
+)
+both |>
+  dplyr::group_by(cell, truth, rule) |>
+  dplyr::summarise(n = dplyr::n(), weight_removed = round(stats::median(weight_removed), 2),
+                   ne = pct(stats::median(e_ne)), ec10 = pct(stats::median(e_ec10)),
+                   ec50r = pct(stats::median(e_ec50r)), .groups = "drop") |>
+  tidyr::pivot_wider(names_from = rule, values_from = c(n, weight_removed, ne, ec10, ec50r)) |>
+  as.data.frame() |> print(row.names = FALSE)
+
+cat("The 51 records after refitting\n")
+rec <- dplyr::bind_rows(lapply(sprintf("data/part1/R%02d.rds", 1:51), function(f) readRDS(f)$eq)) |>
+  dplyr::filter(route == "refit") |>
+  dplyr::mutate(fail_re = (!is.na(max_rhat) & max_rhat > 1.01) | (!is.na(min_ess) & min_ess < 400),
+                div_only = !fail_re & div_ratio > 0.00125)
+rec |>
+  dplyr::group_by(anon_id) |>
+  dplyr::summarise(w_div_only = sum(wi_full[div_only]),
+                   w_above20 = sum(wi_full[div_only & div_ratio > 0.20]),
+                   w_above40 = sum(wi_full[div_only & div_ratio > 0.40]),
+                   max_div_kept = max(c(0, div_ratio[div_only])),
+                   eq_above40 = paste(model[div_only & div_ratio > 0.40], collapse = ","),
+                   .groups = "drop") |>
+  dplyr::filter(w_div_only > 0.5) |>
+  dplyr::mutate(dplyr::across(c(w_div_only, w_above20, w_above40, max_div_kept), ~ round(.x, 2))) |>
+  as.data.frame() |> print(row.names = FALSE)
