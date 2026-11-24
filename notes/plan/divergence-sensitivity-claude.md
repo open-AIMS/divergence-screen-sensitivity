@@ -625,6 +625,49 @@ Part 4's rules: rank-based coverage with the exact expectation for L; bins by di
 the same draw and route; uniformity never tested on a subset chosen by the truth, while a subset
 chosen by the sampler's output (e.g. all posterior EC10 draws finite) is valid.
 
+## The concentration axis of the simulated designs
+
+RF ruled on 2026-11-24 that every simulated design is fitted on the axis the reanalysis would
+choose for it, so that the pipeline is consistent. The axis is not a factor of the study and is
+not compared anywhere in the manuscript. Code: `R/logaxis.R`, `hpc/logaxis-run.R`,
+`hpc/logaxis-tasks.R`, `analysis/logaxis_collate.R`, `analysis/logaxis_check.R`; outputs on the
+HPC under `/export/scratch/rfisher/divsens/logaxis/`, jobs named `la-`.
+
+- Rule (`fit_axis()`): a design is fitted on `log1p(conc / offset)` when it has at least three
+  distinct positive concentrations and the coefficient of variation of the successive gaps of
+  `log(conc)` is lower than that of `conc`; otherwise against `conc`. The offset is the lowest
+  positive level divided by (the median ratio of successive positive levels − 1).
+  Implementation choice: gaps are taken between positive levels on both scales, since `log(0)`
+  is undefined; including the control in the concentration gaps changes no decision here.
+- Result (`logaxis_designs()`, the `designs` table of `data/logaxis/logaxis_tables.rds`): R15's
+  levels stay on concentration (CV of gaps 0.55, against 0.66 on the log scale). The geometric
+  levels are assigned the log axis with offset 1/16 (0.83 against 0), `binfull` with offset 1/12
+  (0.55 against 0.23), and `gamlog` was already fitted on it (rule 1.54e-4, fitted at the
+  records' 1.6e-4). The rule also assigns the log axis to Part 2's arm A design `D2` (0.77
+  against 0.70, offset 0.375); it is not refitted, because the work set on 2026-11-24 covered the pipeline and SBC cells only.
+- Pipeline: `geo_r3_p70`, `geo_r2_p70`, `geo_r3_full`, `geo_r3_p70_gam`, `binfull_r1_full` and
+  `geo_r3_p70_bin` are refitted as `<cell>_log`, scenario indices 223 to 234
+  (`logaxis_scenarios()`), with everything else as before. The offset is 1/16, except 0.083 at
+  `binfull_r1_full`, the value of Part 5's binomial SBC cells. Truths follow `gamlog_r3_p70`:
+  the threshold or EC50 at the same concentration, and `beta` chosen so that the EC10 is the
+  concentration-axis truth's. Implementation choice: for the `ecxll4` truths the EC10 has two
+  roots in `beta` on these axes, because a shallow curve that already declines at the control
+  also reaches it; `logaxis_beta()` takes the steepest, which keeps the control mean at `top`
+  (to six decimals) and reproduces the stored `beta` of `gamlog_r3_p70`. The true NEC and EC10
+  equal the concentration-axis truths, and the true range EC50 is within 0.3% of them.
+- SBC: Part 4's seven equations at `geo_r3_p70` and `geo_r3_full` on the log axis, cells
+  `<design>_log__<equation>`, `cell_index` 201 to 214 (data seeds `7e8 + 1e4 k + i`, fit seeds
+  `8e8 + 1e4 k + i`, prior draws `9e8 + k`), 500 draws each, scored as Part 5 does (the NSEC
+  included). Priors are fixed from dataset 0 of the design's log-axis T1 scenario, with Part 4's
+  prior on `sigma`. Implementation choice: the EC10, range EC50, NSEC and the `nec` and `ec50`
+  parameters are returned to concentration before ranking (`dd$xform` in
+  `part5_fit_ranks()`); the transformation is increasing, so the ranks are those on the
+  fitted axis.
+- Kept without refitting: `gamlog_r3_p70` (Part 4) and the `binfull` `log1p` SBC cells
+  (Part 5). Superseded: the concentration-axis runs of the refitted pipeline cells, the SBC cells
+  of Part 4 and the NSEC cells of Part 5 at the two geometric designs, and the `binfull`
+  concentration-scale SBC cells of Part 5.
+
 ## Working rules
 
 - Commit each step; never commit `private/` or a fit. Commit messages short, ending with the
