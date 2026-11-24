@@ -24,9 +24,13 @@ Its argument has three steps:
    or effective sample size, or more than 20% divergent, gives estimates close
    to those without any divergence screen.
 
-The reanalysis of the 51 records shows what the rule does to real data. The
-target journal sets the length and framing; an agent is assessing the options
-(`notes/journal_options.md`), and the choice is recorded here once made.
+The reanalysis of the 51 records shows what the rule does to real data.
+
+The target journal is *Environmental Toxicology and Chemistry* (RF,
+2026-11-24; options in `notes/journal_options.md`). Its original articles are
+limited to 8,000 words, 40 references and 12 figures and tables, so most of the
+calibration and sensitivity results go in the supplementary material. The use
+of AI tools is disclosed in the Methods, as the publisher requires.
 
 ## Rules that apply throughout
 
@@ -145,9 +149,9 @@ Each batch is checked independently before its numbers enter the draft, as
 Parts 1–5 were. The HPC work is roughly four to six times the size of the
 log-axis refit, so about a week of cluster time if the queue allows.
 
-## Decisions needed
+## Decision needed
 
-1. The tighter prior on `beta`. I propose a prior that puts 95% of its mass on
+The tighter prior on `beta`. I propose a prior that puts 95% of its mass on
    rates of decline whose e-folding interval (the concentration interval over
    which the remaining decline falls by a factor of e) is between one third
    of the smallest gap between tested concentrations and the whole tested
@@ -155,4 +159,3 @@ log-axis refit, so about a week of cluster time if the queue allows.
    data-derived priors `bayesnec` already sets on `top` and `bot`. The
    alternative is a fixed narrower prior such as normal(0, 2), which is simpler
    but not tied to the design.
-2. The target journal, once the assessment is back.

@@ -193,6 +193,12 @@ can resolve removes the divergences or the miscalibration.
 
 ## 9. The manuscript
 
+- Target journal: *Environmental Toxicology and Chemistry* (RF, 2026-11-24).
+  Original article: at most 8,000 words, 40 references, 12 figures and tables
+  together; the rest in the supplement. Disclose AI use (tool and version, how
+  it was used, how the authors directed and checked it) in the Methods, not
+  only the acknowledgements, which go to a separate title page under
+  anonymised review.
 - File `analysis/manuscript.qmd`, HTML, scientific-publication format:
   title, abstract, introduction, methods, results, discussion, data and code
   availability, references from the shared library via
