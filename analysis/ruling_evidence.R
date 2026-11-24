@@ -302,3 +302,50 @@ rec |>
   dplyr::filter(w_div_only > 0.5) |>
   dplyr::mutate(dplyr::across(c(w_div_only, w_above20, w_above40, max_div_kept), ~ round(.x, 2))) |>
   as.data.frame() |> print(row.names = FALSE)
+
+cat("\n9. The 20% limit without the weight test, adopted 2026-11-24\n")
+# The ruling is rule p20000: Rhat or ESS failures and equations above 20%
+# divergent are dropped, whatever the weights.
+avg_all <- dplyr::bind_rows(x3$avg, x4$avg) |>
+  dplyr::inner_join(scen, by = "scenario") |>
+  dplyr::mutate(
+    e_ne = log(ifelse(ne_p_cens >= 0.5, Inf, ne_q50) / truth_ne),
+    e_ec10 = log(ifelse(ec10_p_cens >= 0.5, Inf, ec10_q50) / truth_ec10),
+    e_ec50r = log(ifelse(ec50r_p_cens >= 0.5, Inf, ec50r_q50) / truth_ec50r)
+  )
+for (rt in c("refit", "primary")) {
+  cat("Route", rt, ": the ruling (p20000) against no divergence screen and the 0.125% rule\n")
+  avg_all |>
+    dplyr::filter(route == rt, rule %in% c("none", "p0125", "p20000")) |>
+    dplyr::group_by(cell, truth, rule) |>
+    dplyr::summarise(wr = round(stats::median(weight_removed), 2), ne = pct(stats::median(e_ne)),
+                     ec10 = pct(stats::median(e_ec10)), ec50r = pct(stats::median(e_ec50r)),
+                     .groups = "drop") |>
+    tidyr::pivot_wider(names_from = rule, values_from = c(wr, ne, ec10, ec50r)) |>
+    dplyr::select(cell, truth, wr_p20000, ec10_none, ec10_p20000, ec50r_none, ec50r_p20000,
+                  ne_none, ne_p20000, ne_p0125) |>
+    as.data.frame() |> print(row.names = FALSE)
+}
+cat("Datasets where the weight test of 2026-11-23 changes the result of the 20% limit, refit route\n")
+diff_w <- ruled |>
+  dplyr::filter(!keep, w_div_only > 0, rule %in% c("p0125", "p20000")) |>
+  dplyr::select(scenario, rep, rule, e_ne, e_ec10, e_ec50r) |>
+  tidyr::pivot_wider(names_from = rule, values_from = c(e_ne, e_ec10, e_ec50r))
+cat("n =", nrow(diff_w), "of", sum(ruled$rule == "none"), "\n")
+diff_w |>
+  dplyr::summarise(dplyr::across(-c(scenario, rep), \(v) pct(stats::median(abs(v), na.rm = TRUE)))) |>
+  as.data.frame() |> print(row.names = FALSE)
+cat("Records: equations failing only on divergences kept by the ruling, and the weight test's effect\n")
+rec_w <- rec |>
+  dplyr::group_by(anon_id) |>
+  dplyr::summarise(w_div_only = sum(wi_full[div_only]),
+                   w_le20 = sum(wi_full[div_only & div_ratio <= 0.20]),
+                   n_le20 = sum(div_only & div_ratio <= 0.20),
+                   n_gt20 = sum(div_only & div_ratio > 0.20), .groups = "drop")
+cat("kept by the ruling:", sum(rec_w$n_le20 > 0),
+    "; dropped by the weight test:", sum(rec_w$n_le20 > 0 & rec_w$w_div_only <= 0.5),
+    "; any above 20%:", sum(rec_w$n_gt20 > 0),
+    "; above 20% and kept by the weight test:", sum(rec_w$n_gt20 > 0 & rec_w$w_div_only > 0.5), "\n")
+rec_w |> dplyr::filter(n_le20 > 0, w_div_only <= 0.5) |>
+  dplyr::summarise(min = round(min(w_le20), 2), median = round(stats::median(w_le20), 2),
+                   max = round(max(w_le20), 2)) |> print()
