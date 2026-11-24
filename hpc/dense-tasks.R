@@ -65,16 +65,24 @@ if (length(args)) {
   utils::write.csv(est, file.path(out, "blocks.csv"), row.names = FALSE)
   print(est)
   blk <- stats::setNames(est$block, est$name)
+  # A pilot task cut short by its time limit leaves part of its range undone;
+  # each name starts at its first dataset or draw the pilot did not write.
+  done <- rbind(pipe[, c("name", "i")], sbc[, c("name", "i")])
+  first_missing <- function(name, upto) {
+    min(setdiff(seq_len(upto + 1L), done$i[done$name == name]))
+  }
   # Blocks of from:to of each name, cycled across names by block number.
   tier <- function(route, names, from, to) {
     do.call(rbind, lapply(seq_along(names), function(k) {
-      st <- seq(from, to, by = blk[[names[k]]])
+      if (from[k] > to) return(NULL)
+      st <- seq(from[k], to, by = blk[[names[k]]])
       data.frame(route = route, name = names[k], from = st,
                  to = pmin(st + blk[[names[k]]] - 1L, to), pos = seq_along(st), k = k)
     })) |> (\(d) d[order(d$pos, d$k), c("route", "name", "from", "to")])()
   }
-  w(tier("S", sc$scenario, pilot_reps + 1L, n_pipe), "pipe.txt")
-  w(tier("A", sa$scenario, pilot_reps + 1L, n_a), "single.txt")
-  w(rbind(tier("C", cells$cell, pilot_draws + 1L, 200L),
-          tier("C", cells$cell, 201L, n_sbc)), "sbc.txt")
+  from <- function(names, upto) vapply(names, first_missing, integer(1), upto = upto)
+  w(tier("S", sc$scenario, from(sc$scenario, pilot_reps), n_pipe), "pipe.txt")
+  w(tier("A", sa$scenario, from(sa$scenario, pilot_reps), n_a), "single.txt")
+  w(rbind(tier("C", cells$cell, from(cells$cell, pilot_draws), 200L),
+          tier("C", cells$cell, rep(201L, nrow(cells)), n_sbc)), "sbc.txt")
 }
