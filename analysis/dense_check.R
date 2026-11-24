@@ -30,14 +30,12 @@ x$derivation$scan |>
 cat("\nModel-average arm\n")
 p3 <- readRDS("data/part3/part3_tables.rds")
 r15 <- c(B_T1 = "T1_R15_r2_p70", B_T2 = "T2_R15_r2_p70")
+# Part 3's scenario table holds the truths of Part 2's arm B (B_T1, B_T2).
 truths <- dplyr::bind_rows(
   x$scenarios |> dplyr::select(scenario, truth_ne, truth_ec10, truth_ec50r),
-  p3$scenarios |> dplyr::select(scenario, truth_ne, truth_ec10, truth_ec50r),
-  data.frame(scenario = names(r15), t(vapply(names(r15), function(s) {
-    part2_truth_all(part2_scenario(design, s))[c("ne", "ec10", "ec50r")]
-  }, numeric(3)))) |>
-    dplyr::rename(truth_ne = ne, truth_ec10 = ec10, truth_ec50r = ec50r)
+  p3$scenarios |> dplyr::select(scenario, truth_ne, truth_ec10, truth_ec50r)
 )
+stopifnot(!anyDuplicated(truths$scenario), all(names(r15) %in% truths$scenario))
 lab <- function(s) {
   s <- ifelse(s %in% names(r15), r15[s], s)
   data.frame(truth = sub("_.*", "", s), design = ifelse(grepl("dense", s), "dense", "R15"),
