@@ -1,0 +1,7 @@
+C dense_r3_p70__nec4param 1 20
+C dense_r3_p70__ecx4param 1 20
+C dense_r3_p70__ecxll4 1 20
+C dense_r3_p70__ecxll5 1 20
+C dense_r3_p70__ecxwb1 1 20
+C dense_r3_p70__ecxwb2 1 20
+C dense_r3_p70__ecxexp 1 20

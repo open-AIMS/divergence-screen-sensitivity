@@ -1,0 +1,272 @@
+# The dense design: a control and ten concentrations in a geometric series
+# ending at 1, three observations at each, fitted on the axis that
+# fit_axis() chooses (log1p). It is run in three arms: nec4param alone (the
+# analogue of Part 2's D1), the decline set through the Part 3 pipeline, and
+# the SBC of Part 4's seven equations. Builds on R/part3_sim.R, R/part3_run.R,
+# R/part5_sbc.R and R/logaxis.R.
+
+#' Ratio of the dense series
+#'
+#' The middle of the ratios between 1.5 and 1.7 that put the most levels inside
+#' the 10-90% declines of the four truths; `dense_derivation()` records the
+#' search. Changing it changes every truth, prior and dataset of the design.
+#' @noRd
+dense_ratio <- 1.565
+
+#' Positive concentrations of the dense design, and its replication
+#' @noRd
+dense_n_conc <- 10L
+dense_n_rep <- 3L
+
+#' Positive levels of a geometric series ending at 1
+#' @noRd
+dense_levels <- function(ratio = dense_ratio, n = dense_n_conc) {
+  ratio^-((n - 1L):0)
+}
+
+#' Concentration interval over which a truth falls from 90% to 10% of its range
+#'
+#' The range is `top - bot` of the generating curve, so a plateau truth is
+#' read over its own 30% decline, not towards zero.
+#' @param spec A scenario list; a log1p truth is read on concentration.
+#' @return A named vector of `lo` and `hi`.
+#' @noRd
+dense_decline <- function(spec, upper = 10) {
+  rng <- spec$top - spec$bot
+  at <- function(p) {
+    stats::uniroot(function(x) part2_mean(x, spec) - (spec$bot + p * rng),
+                   c(0, upper), tol = 1e-12)$root
+  }
+  c(lo = at(0.9), hi = at(0.1))
+}
+
+#' The model-average scenarios of the dense design at a given ratio
+#'
+#' Part 3's `geo_r3_p70` and `geo_r3_full` truths (T1 and T2, plateau 0.70 and
+#' full decline) moved onto the dense design's log axis as `logaxis_scenarios()`
+#' moves them: the threshold or EC50 at the same concentration, and `beta`
+#' chosen so that the EC10 is the concentration-axis truth's. `index` 301 to
+#' 304 fixes the seeds: do not reorder.
+#' @noRd
+dense_scenarios <- function(design, ratio = dense_ratio) {
+  ax <- fit_axis(c(0, dense_levels(ratio)))
+  if (!identical(ax$axis, "log1p")) {
+    stop("the axis rule does not put the dense design on log1p", call. = FALSE)
+  }
+  base <- part3_scenarios(design)
+  out <- base[base$cell %in% c("geo_r3_p70", "geo_r3_full"), ]
+  # The EC10 of each concentration-axis truth, before the truth is moved.
+  ec10 <- vapply(seq_len(nrow(out)), function(i) part2_true_ecx(as.list(out[i, ]), 10),
+                 numeric(1))
+  out$trials <- NA_integer_
+  out$x_fit <- "log1p"
+  out$offset <- ax$offset
+  for (i in seq_len(nrow(out))) {
+    s <- as.list(out[i, ])
+    s$nec <- if (is.na(s$nec)) NA_real_ else log1p(s$nec / s$offset)
+    s$ec50 <- if (is.na(s$ec50)) NA_real_ else log1p(s$ec50 / s$offset)
+    s$beta <- logaxis_beta(s, ec10[i])
+    out[i, c("nec", "ec50", "beta")] <- s[c("nec", "ec50", "beta")]
+  }
+  out$cell <- sub("^geo_", "dense_", out$cell)
+  out$levels <- "dense"
+  out$scenario <- paste0(ifelse(out$truth_model == "nec4param", "T1_", "T2_"), out$cell)
+  out$group <- 9L
+  out$arm <- "E"
+  out$index <- 300L + seq_len(nrow(out))
+  rownames(out) <- NULL
+  out
+}
+
+#' One dense model-average scenario as a list
+#' @noRd
+dense_scenario <- function(design, id) {
+  sc <- dense_scenarios(design)
+  row <- sc[sc$scenario == id, , drop = FALSE]
+  if (nrow(row) != 1L) stop("unknown scenario ", id, call. = FALSE)
+  as.list(row)
+}
+
+#' The single-equation scenarios of the dense design
+#'
+#' Part 2's nine D1 truths, built on the dense design's fitted axis around the
+#' gap that holds R15's threshold: `nec` at the lower level of that gap, at its
+#' middle or 0.9 of the way across, and `exp(beta) = k / gap` with k = 1, 3 or
+#' 10, all in `log1p(conc / offset)`. `top`, `bot` and `sigma` are R15's, as in
+#' Part 2. `index` 305 to 313 fixes the seeds: do not reorder.
+#' @noRd
+dense_a_scenarios <- function(design, ratio = dense_ratio) {
+  t1 <- design$truth$nec4param
+  lv <- dense_levels(ratio)
+  offset <- fit_axis(c(0, lv))$offset
+  c1 <- max(lv[lv <= t1[["nec"]]])
+  c2 <- min(lv[lv > t1[["nec"]]])
+  x1 <- log1p(c1 / offset)
+  x2 <- log1p(c2 / offset)
+  pos <- c(lo = x1, mid = (x1 + x2) / 2, hi = x1 + 0.9 * (x2 - x1))
+  a <- expand.grid(k = c(1, 3, 10), pos = names(pos), stringsAsFactors = FALSE)
+  out <- data.frame(
+    scenario = sprintf("A_dense_%s_k%02d", a$pos, a$k), cell = "dense_r3_p70",
+    truth_model = "nec4param", levels = "dense", n_rep = dense_n_rep,
+    plateau = "0.70", group = 9L, top = t1[["top"]], bot = t1[["bot"]],
+    beta = log(a$k / (x2 - x1)), nec = unname(pos[a$pos]), ec50 = NA_real_,
+    sigma = t1[["sigma"]], prior_type = "uninformative", index = 304L + seq_len(nrow(a)),
+    family = "gaussian", shape = NA_real_, arm = "A", trials = NA_integer_,
+    x_fit = "log1p", offset = offset, pos = a$pos, k = a$k, c1 = c1, c2 = c2,
+    stringsAsFactors = FALSE
+  )
+  out
+}
+
+#' One dense single-equation scenario as a list
+#' @noRd
+dense_a_scenario <- function(design, id) {
+  sc <- dense_a_scenarios(design)
+  row <- sc[sc$scenario == id, , drop = FALSE]
+  if (nrow(row) != 1L) stop("unknown scenario ", id, call. = FALSE)
+  as.list(row)
+}
+
+#' How the ratio of the dense series was chosen
+#'
+#' For each ratio from 1.5 to 1.7 in steps of 0.005, the number of positive
+#' levels strictly inside the 10-90% decline of each model-average truth,
+#' with the truths built at that ratio's offset.
+#' @return A list of `scan` (one row per ratio and truth), `chosen` (the
+#'   ratio, lowest level, axis, offset and the CVs of `fit_axis()`), `levels`
+#'   and `declines` (the interval of each truth at the chosen ratio and the
+#'   levels inside it).
+#' @noRd
+dense_derivation <- function(design, ratios = seq(1.5, 1.7, by = 0.005)) {
+  one <- function(r) {
+    sc <- dense_scenarios(design, r)
+    lv <- dense_levels(r)
+    d <- t(vapply(seq_len(nrow(sc)), function(i) dense_decline(as.list(sc[i, ])),
+                  numeric(2)))
+    data.frame(ratio = r, scenario = sc$scenario, lo = d[, 1], hi = d[, 2],
+               n_inside = vapply(seq_len(nrow(sc)), function(i) {
+                 sum(lv > d[i, 1] & lv < d[i, 2])
+               }, integer(1)),
+               inside = vapply(seq_len(nrow(sc)), function(i) {
+                 paste(signif(lv[lv > d[i, 1] & lv < d[i, 2]], 4), collapse = ", ")
+               }, ""), stringsAsFactors = FALSE)
+  }
+  scan <- do.call(rbind, lapply(ratios, one))
+  ax <- fit_axis(c(0, dense_levels()))
+  chosen <- data.frame(ratio = dense_ratio, lowest = min(dense_levels()),
+                       n_conc = dense_n_conc, n_rep = dense_n_rep, axis = ax$axis,
+                       offset = ax$offset, cv_conc = ax$cv_conc, cv_log = ax$cv_log)
+  list(scan = scan, chosen = chosen, levels = c(0, dense_levels()),
+       declines = one(dense_ratio))
+}
+
+#' Fit one equation to a dense dataset on the log axis
+#' @noRd
+dense_bnec <- function(eq, data, prior, spec, seed, cores = 4, ...) {
+  set.seed(seed)
+  bayesnec::bnec(stats::as.formula(paste0("response ~ crf(log_conc, model = ",
+                                          deparse(eq), ")")),
+                 data = data, family = stats::gaussian(), prior = prior,
+                 prior_type = spec$prior_type, seed = seed, backend = "cmdstanr",
+                 cores = cores, refresh = 0, silent = 2, ...)
+}
+
+#' Fixed nec4param prior of a single-equation scenario, from dataset 0
+#' @noRd
+dense_a_priors <- function(spec, design, root) {
+  path <- file.path(root, "priors", paste0(spec$scenario, ".rds"))
+  d0 <- part3_simulate(spec, design, 0)
+  prior <- suppressMessages(bayesnec::get_priors(
+    response ~ crf(log_conc, model = "nec4param"), data = d0,
+    family = stats::gaussian(), prior_type = spec$prior_type
+  ))
+  if (!file.exists(path)) part2_save(prior, path)
+  prior
+}
+
+#' Fit nec4param to one dataset, refit it where it fails 0.125%, score both
+#'
+#' Each stage gets its diagnostics, its estimates on concentration (the
+#' inverse of the log axis is passed explicitly, because a single fit keeps
+#' no `conc` column) and its verdict under every rule. `necbeta` reads the
+#' bracketing levels on the fitted axis, where `nec` is sampled.
+#' @noRd
+dense_run_a <- function(spec, design, rep, root, prior, cores = 4,
+                        rules = part3_rules()) {
+  p <- part3_paths(root, spec$scenario, rep)
+  if (file.exists(p$out)) return(invisible("skipped"))
+  seed <- part2_seed(spec, rep)
+  data <- part3_simulate(spec, design, rep)
+  xform <- function(z) spec$offset * expm1(z)
+  fit1 <- part2_timed(function() dense_bnec("nec4param", data, prior, spec, seed, cores))
+  part2_save(fit1$value, p$fit_primary)
+  stages <- list(primary = fit1$value)
+  timing <- data.frame(stage = "primary", elapsed_s = fit1$elapsed_s,
+                       new_programs = fit1$new_programs)
+  if (part2_fails_p0125(part2_diagnostics(fit1$value))) {
+    fit2 <- part2_timed(function() part2_refit(fit1$value, seed, cores))
+    part2_save(fit2$value, p$fit_refit)
+    stages$refit <- fit2$value
+    timing <- rbind(timing, data.frame(stage = "refit", elapsed_s = fit2$elapsed_s,
+                                       new_programs = fit2$new_programs))
+  }
+  x_levels <- log1p(part3_levels(design, spec$levels) / spec$offset)
+  t0 <- proc.time()[["elapsed"]]
+  notes <- character()
+  scored <- lapply(names(stages), function(st) {
+    x <- stages[[st]]
+    e <- part2_equation_estimates(x, xform)
+    notes <<- c(notes, e$notes)
+    d <- part2_diagnostics(x)
+    eq <- cbind(stage = st, d[, setdiff(names(d), "wi_full")], part2_equation_summary(e),
+                stringsAsFactors = FALSE)
+    for (r in rules$rule) {
+      eq[[paste0("pass_", r)]] <- passes_rule(d, rules$div_max[rules$rule == r])
+    }
+    nb <- part2_necbeta_all(x, x_levels)
+    list(eq = eq, necbeta = if (!is.null(nb)) cbind(stage = st, nb))
+  })
+  timing$score_s <- proc.time()[["elapsed"]] - t0
+  out <- list(
+    arm = "A", scenario = spec$scenario, rep = rep, seed = seed, spec = spec,
+    truth = part2_truth_all(spec), data = data,
+    eq = dplyr::bind_rows(lapply(scored, `[[`, "eq")),
+    necbeta = dplyr::bind_rows(lapply(scored, `[[`, "necbeta")),
+    notes = unique(notes), timing = timing, session = part2_session()
+  )
+  part2_save(out, p$out)
+  invisible("done")
+}
+
+#' The SBC cells of the dense design
+#'
+#' Part 4's seven equations. `cell_index` 314 to 320 fixes the seeds as in
+#' Part 4: do not reorder.
+#' @noRd
+dense_sbc_cells <- function() {
+  g <- data.frame(equation = part4_sbc_equations, design = "dense_r3_p70",
+                  stringsAsFactors = FALSE)
+  g$cell <- paste(g$design, g$equation, sep = "__")
+  g$cell_index <- 313L + seq_len(nrow(g))
+  g$family <- "gaussian"
+  g$scale <- "log1p"
+  g$trials <- NA_integer_
+  g
+}
+
+#' Design of a dense SBC cell, in the form of `part5_sbc_design()`
+#'
+#' Dataset 0 of `T1_dense_r3_p70` sets the priors, as Part 4 takes the T1
+#' scenario of each design.
+#' @noRd
+dense_sbc_design <- function(design, cell) {
+  spec <- dense_scenario(design, paste0("T1_", cell$design))
+  offset <- spec$offset
+  conc <- rep(part3_levels(design, spec$levels), each = spec$n_rep)
+  x <- log1p(conc / offset)
+  list(spec = spec, prior_type = spec$prior_type, family = "gaussian",
+       trials = NA_integer_, log1p = TRUE, offset = offset, conc = conc, x = x,
+       grid = seq(min(x), max(x), length.out = 500),
+       xform = function(z) offset * expm1(z),
+       d0 = part3_simulate(spec, design, 0))
+}

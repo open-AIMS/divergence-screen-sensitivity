@@ -40,6 +40,8 @@ part3_levels <- function(design, id) {
     # records' design (normalised levels, as in data/part3/designs.rds).
     binfull = c(0, 1 / 12, 1 / 6, 1 / 3, 2 / 3, 1),
     gamlog = c(0, 0.001, 0.01, 0.1, 0.5, 1),
+    # The dense design; needs R/dense.R.
+    dense = c(0, dense_levels()),
     stop("unknown levels ", id, call. = FALSE)
   )
 }
