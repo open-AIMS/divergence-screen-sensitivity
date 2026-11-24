@@ -1,0 +1,227 @@
+# Specification for the manuscript and its added analyses
+
+Companion to `manuscript-human.md`, which states each decision for RF. This
+file is written for the sessions and agents that implement the analyses and
+draft the manuscript. Read `CLAUDE.md`, `hpc/README.md`,
+`notes/divergence-ruling.md` and `notes/literature_review.md` first.
+
+## 1. Fixed conventions
+
+- Rule under study: after the refit (`adapt_delta = 0.99`,
+  `max_treedepth = 12`, 8,000 retained draws) of each equation failing
+  `check_sampling()`, drop an equation failing Rhat > 1.01 or ESS < 400, or
+  with more than 20% of retained draws divergent. Rule code `p20000` in the
+  existing tables. Every analysis also gives results under `none` (Rhat and
+  ESS only) and `p0125` (the `bayesnec` default).
+- Axis: every design is fitted on the axis chosen by `fit_axis()` in
+  `R/logaxis.R` (the reanalysis rule: log axis `log1p(conc / offset)` when the
+  coefficient of variation of the successive log gaps of the positive levels is
+  below that of the linear gaps; offset = lowest positive level / (median ratio
+  − 1)). Estimates are returned to concentration before scoring. No analysis
+  compares axes.
+- Truths: T1 is `nec4param` (threshold 0.185) and T2 `ecxll4` (EC50
+  0.214), with R15's control mean and rate of decline, plateau 0.70 of the
+  control or full decline. On the log axis, truths follow `logaxis_beta()`:
+  the same threshold or EC50 concentration, and `beta` chosen so that the EC10
+  equals the concentration-axis truth's (steepest root).
+- Priors: the reanalysis rule: regularising priors where any concentration
+  has fewer than three observations, uninformative otherwise, fixed per design
+  from one further dataset, as Parts 3–4 do. SBC priors are fixed per cell as
+  in Parts 4–5, with Part 4's `sigma` prior where a Gaussian `sigma` exists.
+- Scoring: errors are medians of log(estimate / truth), reported as
+  percentages; a median with `p_cens >= 0.5` is beyond the tested range. SBC
+  uses L = 99 draws; covered means rank 3–96 (expected 0.94); misses below are
+  rank ≤ 2 and above rank ≥ 97. Chi-square on 10 rank bins only where n ≥ 50.
+  Never subset on a function of the truth.
+- Seeds: every scenario and SBC cell takes a new index that no existing
+  one uses (existing: pipeline 1–234, SBC `cell_index` 1–120 and 201–214).
+  Reserve: dense 301–320, families 321–340, `all` set 341–360, `beta` prior
+  361–380, posterior SBC 401–460. Second SBC runs use the first run's seed plus
+  7e8. Record the realised seeds in each collated table.
+- HPC: `cpuq` only; array route `hpc/part3-hpc.sh array` with PART_DIR,
+  PFX, TASKDIR, MAX_TASKS and PART3_ARRAY; `hpc/local.conf` overrides
+  MAX_TASKS (throttle with `scontrol update JobId=<id> ArrayTaskThrottle=N`).
+  Short time limits and modest memory requests backfill best. Same container
+  image and `bayesnec` commit as the log-axis refit. Pilot each batch first;
+  stop if more than 5% of fits fail or time per fit exceeds three times the
+  nearest existing cell.
+- Outputs: each analysis has `R/<name>.R`, `hpc/<name>-run.R` and
+  `hpc/<name>-tasks.R` where needed, `analysis/<name>_collate.R`,
+  `data/<name>/<name>_tables.rds` with the table structure of Parts 3–5, and
+  `analysis/<name>_check.R`, which prints every number the manuscript quotes.
+  No HTML report per analysis. Names: `dense`, `sbc2`, `postsbc`, `betaprior`,
+  `families`, `stacking`.
+- Privacy: records appear only as R01–R51. No record name, study code,
+  source path, unscaled concentration or reanalysis repository name in tracked
+  files, commits, job names or output paths.
+- Git: one checkout, branch `main`; commit each step with explicit paths;
+  push after the coordinating session has checked the batch.
+
+## 2. Log-axis refit (in progress)
+
+Specified in "The concentration axis of the simulated designs" in
+`divergence-sensitivity-claude.md` (to be moved here when that file is
+deleted) and implemented in `R/logaxis.R` (bf4df01). Pipeline cells
+`geo_r2_p70`, `geo_r3_p70`, `geo_r3_full`, `geo_r3_p70_gam`, `geo_r3_p70_bin`,
+`binfull_r1_full`; SBC cells `geo_r3_p70_log__*` and `geo_r3_full_log__*`.
+Collated to `data/logaxis/logaxis_tables.rds`. After it lands, rerun
+`analysis/ruling_evidence.R` with the log-axis cells replacing their
+concentration-axis counterparts and update `notes/divergence-ruling.md`.
+
+## 3. Second SBC runs (`sbc2`)
+
+Purpose: group SBC ranks by a divergent share that is independent of the
+ranked draws given the data.
+
+- For every SBC dataset in the cells the manuscript uses, fit the equation a
+  second time at the default sampler settings with seed + 7e8, and record its
+  divergent share, Rhat and ESS. Rank the second run as well, so that the check
+  is symmetric.
+- Cells: `R15_r2_p70__*` (Part 4, 7 equations × 500); `geo_r3_p70_log__*` and
+  `geo_r3_full_log__*` (7 × 500 each); `binfull_t15_log1p__*` and
+  `binfull_t60_log1p__*` (5 × 300 each); and the new SBC cells of sections 5, 6
+  and 8. The concentration-axis cells of `geo_r3_p70`, `geo_r3_full` and the
+  `binfull` concentration cells are superseded and not rerun.
+- Primary summary: coverage of EC10, range EC50, NEC and NSEC, and of `beta`,
+  of the first run's ranks binned by the second run's divergent share, bins
+  `c(-Inf, 0, 0.00125, 0.01, 0.05, 0.10, 0.20, 0.40, Inf)`, with Clopper–Pearson
+  intervals. Report the own-run binning beside it.
+- Justification: given y, the second run's sampler randomness is independent
+  of the first run's draws, so conditioning on its divergent share preserves
+  exchangeability of the truth and the first run's draws. The existing check
+  (refit ranks binned by the default run's share, coordinator 2026-11-24) gave
+  EC coverage 94.1–94.6% up to 20% and 92.2% at 20–40%; `beta` 74.9% at 20–40%.
+- Done when the manuscript's calibration figure can be drawn from `sbc2`.
+
+## 4. Posterior SBC on records (`postsbc`)
+
+Purpose: test calibration conditional on observed data (Säilynoja et al. 2026,
+`sailynoja2026` in the shared library; read the journal version for the
+procedure and follow it).
+
+- Procedure as the paper defines it. In outline: from the record's refitted
+  fit of equation m, take posterior draws θ̃; for each, simulate new data ỹ at
+  the record's design; fit m to the observed and new data together with the
+  record's priors; rank θ̃ and the derived quantities (EC10, range EC50, NEC or
+  NSEC) among the posterior draws. Confirm the size of ỹ and the handling of
+  data-dependent quantities against the paper before the pilot.
+- Records: about six that keep equations failing only on divergent transitions
+  under the 20% rule, with those equations given at least 0.3 of the weight,
+  covering the Gaussian, Gamma, binomial, negative binomial and beta-binomial
+  families and both axes. Select by a stated rule from the `eq` tables of
+  `data/part1/`, and record the rule.
+- Equations: each equation of the record between 0.125% and 20% divergent after
+  the refit. About 100 posterior-SBC fits per record and equation.
+- Record fits are on the HPC (`fits/Rxx/{primary,refit,refit2}.rds` under the
+  compendium's scratch directory); data come from the fitted object.
+- Pilot on one record and one equation; report to the coordinator before the
+  full run.
+- Done when coverage by record and equation is tabulated beside the
+  prior-averaged SBC of section 3.
+
+## 5. Tighter prior on `beta` (`betaprior`)
+
+Purpose: test whether a prior that keeps the decline within what the design
+can resolve removes the divergences or the miscalibration.
+
+- Current prior: normal(0, 5) on `beta` (the logarithm of the rate of decline)
+  for the equations used. Confirm per equation from the pinned `bayesnec`.
+- Proposed prior (awaiting RF): per equation and design, express steepness as
+  the concentration interval over which the response falls by a factor of e of
+  its remaining decline (for `nec4param`, 1 / exp(`beta`)); set a normal prior
+  on `beta` whose 95% interval maps that interval onto [gap_min / 3, range],
+  where gap_min is the smallest gap between tested levels and range the tested
+  range, on the fitted axis. Translate for each equation's parameterisation and
+  record the derivation. Alternative if RF prefers: normal(0, 2).
+- Designs: `R15_r2_p70` (concentration axis) and `geo_r3_p70` (log axis), T1
+  and T2, 50 datasets each, pipeline with all 11 rules, both routes. SBC for
+  `nec4param`, `ecx4param`, `ecxll4` and `ecxwb1` at `geo_r3_p70`, 300 datasets
+  each, under the tighter prior (truths drawn from it), with second runs.
+- Report against the existing results at the same designs: divergent shares,
+  weight removed by `p0125`, errors under `none`, `p0125` and `p20000`, and
+  `beta` and EC coverage by divergent share.
+
+## 6. Families and the full model set (`families`)
+
+- Families: negative binomial and beta-binomial, the two record families not
+  simulated. Design: the `geo_r3_p70` analogue (geometric levels, three
+  observations, plateau 0.70, log axis). Dispersion from the median of the
+  records of that family (negative binomial shape; beta-binomial `phi` and
+  trials), read from the record fits and recorded on the normalised scale.
+  Pipeline T1 and T2, 50 datasets each, both routes, all rules. SBC of the
+  seven equations at 200 datasets each, both routes, with second runs. Equations
+  that `bnec()` does not fit to a family are noted, as for Gamma.
+- Full model set: the 24-equation `all` set at `R15_r2_p70` and `geo_r3_p70`
+  (log axis), T1 and T2, 50 datasets each, both routes, all rules. Hormesis
+  equations are kept; report the weight they receive.
+- Beta and Poisson families are not simulated: no record uses them.
+
+## 7. Stacking (`stacking`)
+
+- First check whether the fitted model sets of the log-axis `geo_r3_p70` and
+  the Part 3 `R15_r2_p70` cells are on the HPC with their pointwise
+  log-likelihoods (or `loo` objects). If not, refit those 2 × 2 × 50 datasets
+  saving them.
+- For each dataset and route: pseudo-BMA-BB weights (as stored) and stacking
+  weights (`loo::stacking_weights()` on the same pointwise elpd); the total
+  weight on the six lower-asymptote equations under each; and the model average
+  under `none`, `p0125` and `p20000` with stacking weights recomputed on the
+  retained equations.
+- Report errors and weight removed beside the pseudo-BMA results. No rule
+  depends on this analysis.
+
+## 8. Dense design (`dense`)
+
+- Levels: a control plus 10 concentrations in a geometric series with ratio
+  between 1.5 and 1.7 and the highest at 1, positioned so that at least three
+  levels lie inside the 10–90% decline of each truth (T1 and T2, plateau 0.70
+  and full decline). Compute the decline intervals from the truths, choose the
+  ratio and lowest level, and record the derivation. Three observations per
+  level. The rule will put it on the log axis; confirm with `fit_axis()`.
+- Arms:
+  - single equation: `nec4param` alone, nine truths built as in Part 2's D1
+    (threshold at a tested level, mid-way between two levels, and at 0.9 of the
+    way to the next; k = 1, 3, 10 relative to that local gap), 100 datasets
+    each, both routes, all rules;
+  - model average: T1 and T2 × plateau and full decline, 50 datasets each, both
+    routes, all rules, the `decline` set, uninformative priors (three
+    observations everywhere);
+  - SBC: the seven equations, 500 datasets each, both routes, with second runs.
+- Report against R15's design: divergent shares by equation, weight removed by
+  `p0125`, errors under `none`, `p0125` and `p20000`, coverage by divergent
+  share, and the share of fits above 20%.
+
+## 9. The manuscript
+
+- File `analysis/manuscript.qmd`, HTML, scientific-publication format:
+  title, abstract, introduction, methods, results, discussion, data and code
+  availability, references from the shared library via
+  `analysis/references.bib`. Supplementary material as
+  `analysis/manuscript_supplement.qmd`.
+- Reads only `data/*/*_tables.rds`. Numbers come from the check scripts'
+  functions, never typed.
+- Results order: which equations diverge; the effect of screening on the model
+  average (all designs, both routes); where divergences come from (D1); the
+  calibration of divergent fits (`sbc2`); the dense design; the families and
+  the full set; the `beta` prior; posterior SBC on records; the records under
+  the rules. Stacking and the families' detail go to the supplement unless they
+  change a conclusion.
+- Figures planned: the designs; weight removed and EC50 error by rule; the D1
+  ridge (from `ignore/coordinator/arm_a_explainer.R`); coverage by divergent
+  share; dense against sparse; the records under the rules.
+- Prose: `CLAUDE.md` section 12; load the `scientific-voice` skill before
+  drafting and run the `prose-check` skill before calling a section finished.
+- Not in the manuscript: the concentration-axis runs of the geometric designs,
+  D2, the binomial concentration-axis SBC cells, and any comparison of axes.
+
+## 10. Rejected alternatives
+
+- D2 (an added concentration in R15's gap): the rule fits it on the log axis,
+  so its comparison with D1 mixes the added concentration with a change of
+  axis. The dense design asks the broader question.
+- Comparing the log and concentration axes: the axis is part of the protocol
+  (RF, 2026-11-24).
+- The weight test of 2026-11-23: replaced by the 20% limit alone; reasons in
+  `notes/divergence-ruling.md`.
+- Grouping SBC fits by their own run's divergent share: kept only as a
+  secondary summary (section 3).
