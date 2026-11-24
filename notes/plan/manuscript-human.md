@@ -3,7 +3,7 @@
 This plan turns the five Part reports of this compendium into one manuscript,
 and adds the analyses needed before it can be submitted. It replaces the
 earlier plan for Parts 1–5 (`divergence-sensitivity-human.md`), which will be
-deleted once this plan is agreed. The specification for each analysis is in
+deleted once the Methods have been drafted from it. The specification for each analysis is in
 `manuscript-claude.md`; section numbers below refer to it.
 
 ## The manuscript
@@ -95,12 +95,24 @@ beside the prior-averaged result.
 
 A reviewer may ask whether a tighter prior on `beta` would remove the
 divergences and the miscalibration, and make screening unnecessary. The current
-prior, normal(0, 5) on the logarithm of the rate of decline, allows curves far
-steeper than any design can resolve. Two plateau designs are refitted with a
-prior that keeps the decline within what the tested concentrations can resolve,
-and the divergences, the calibration of `beta` and the screened estimates are
-compared (section 5). The form of that prior needs your agreement (see the
-decision below).
+prior, normal(0, 5) on the logarithm of the rate of decline, is the same for
+every equation and design, and allows curves far steeper than any design can
+resolve. A fixed narrower prior was ruled out for the package in #535 (3
+November 2026), because a log rate shifts with the concentration units, so the
+same narrow prior would exclude different curves in different units.
+
+The test therefore uses priors derived from each design, which rescale with
+the units (RF, 2026-11-24). Their 95% range keeps the decline between a
+fraction of the smallest gap between tested concentrations and the whole
+tested range, at two levels: strict (a third of the smallest gap) and moderate
+(a tenth). At R15's design the strict prior excludes R15's own fitted curve,
+whose decline is about a quarter of the smallest gap, and the moderate prior
+includes it, so the two levels show the trade-off between removing divergences
+and biasing steep curves. The prior is translated equation by equation where
+`beta` maps onto the width of the decline, and the other equations keep
+normal(0, 5). The NEC is the estimate to watch, because capping the steepness
+also limits how late in an untested gap the threshold can lie. This is a
+sensitivity analysis and proposes no package default (section 5).
 
 ### Response families and the full model set
 
@@ -138,7 +150,7 @@ average is, and whether divergent fits remain calibrated.
 2. First batch on the HPC: the dense design, the second calibration runs and
    the stacking check, which need no new decisions.
 3. Second batch: the families and the full model set, then the `beta` prior
-   sensitivity once its prior is agreed.
+   sensitivity.
 4. Third batch: posterior calibration on the records, after a pilot on one
    record confirms the method.
 5. While the HPC runs, the Methods and the Results that will not change are
@@ -148,14 +160,3 @@ average is, and whether divergent fits remain calibrated.
 Each batch is checked independently before its numbers enter the draft, as
 Parts 1–5 were. The HPC work is roughly four to six times the size of the
 log-axis refit, so about a week of cluster time if the queue allows.
-
-## Decision needed
-
-The tighter prior on `beta`. I propose a prior that puts 95% of its mass on
-   rates of decline whose e-folding interval (the concentration interval over
-   which the remaining decline falls by a factor of e) is between one third
-   of the smallest gap between tested concentrations and the whole tested
-   range. It is derived from the design, so it is the same kind of prior as the
-   data-derived priors `bayesnec` already sets on `top` and `bot`. The
-   alternative is a fixed narrower prior such as normal(0, 2), which is simpler
-   but not tied to the design.

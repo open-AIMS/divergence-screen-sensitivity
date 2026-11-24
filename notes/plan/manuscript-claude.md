@@ -124,19 +124,38 @@ procedure and follow it).
 Purpose: test whether a prior that keeps the decline within what the design
 can resolve removes the divergences or the miscalibration.
 
-- Current prior: normal(0, 5) on `beta` (the logarithm of the rate of decline)
-  for the equations used. Confirm per equation from the pinned `bayesnec`.
-- Proposed prior (awaiting RF): per equation and design, express steepness as
-  the concentration interval over which the response falls by a factor of e of
-  its remaining decline (for `nec4param`, 1 / exp(`beta`)); set a normal prior
-  on `beta` whose 95% interval maps that interval onto [gap_min / 3, range],
-  where gap_min is the smallest gap between tested levels and range the tested
-  range, on the fitted axis. Translate for each equation's parameterisation and
-  record the derivation. Alternative if RF prefers: normal(0, 2).
+- Current prior: normal(0, 5) on `beta` for every equation, both prior types,
+  on `predev`, `release-3.0.0` and `dev` (`R/define_prior.R` `shape_scales`);
+  group-level `beta` terms student_t(3, 0, 0.5). A fixed narrower prior was
+  ruled out for the package in #535 (decision comment 2026-11-03;
+  `notes/regularizing_shape_prior_sensitivity.md` on `predev`): a log rate
+  shifts by −log(k) when the concentration units change by k. Do not test
+  normal(0, 2).
+- Design-derived prior (RF, 2026-11-24), two levels. Define the 90–10% width
+  W of the decline (the concentration interval over which the response falls
+  from 90% to 10% of its range) on the fitted axis. For the exponential-decay
+  equations (`nec3param`, `nec4param`, `ecxexp`) W = ln(9) · exp(−`beta`); for
+  the logistic equations (`ecx4param`, `ecxll3`, `ecxll4`) W = ln(81) ·
+  exp(−`beta`); for `ecxwb1` and `ecxwb2` derive the constant from their
+  formula (about 3.08). Set the band for W from the `nec4param` e-folding band,
+  W in [ln(9) · gap_min / c, ln(9) · range], with c = 3 (strict) or c = 10
+  (moderate), gap_min the smallest gap between tested levels and range the
+  tested range, on the fitted axis. For each equation choose the normal prior on
+  `beta` whose 95% interval maps onto that W band. Equations with no width
+  mapping (`ecxll5`, `ecxsigm`, `necsigm`, `neclinhorme`, and any linear
+  equation) keep normal(0, 5); list them. Record every derived prior per design.
+  At R15's design the `nec4param` priors are normal(1.59, 0.81) (strict) and
+  normal(2.19, 1.12) (moderate); R15's T1 truth (e-folding 0.033) is outside
+  the strict 95% range and inside the moderate one.
+- This is a sensitivity analysis, not a proposed default. Report the NEC first:
+  capping the steepness limits how late in an untested gap the threshold can
+  lie, so improved sampling alone does not show the estimates are unchanged
+  (#535).
 - Designs: `R15_r2_p70` (concentration axis) and `geo_r3_p70` (log axis), T1
   and T2, 50 datasets each, pipeline with all 11 rules, both routes. SBC for
   `nec4param`, `ecx4param`, `ecxll4` and `ecxwb1` at `geo_r3_p70`, 300 datasets
-  each, under the tighter prior (truths drawn from it), with second runs.
+  each, under each tighter prior (truths drawn from it), with second runs. Run
+  both levels everywhere.
 - Report against the existing results at the same designs: divergent shares,
   weight removed by `p0125`, errors under `none`, `p0125` and `p20000`, and
   `beta` and EC coverage by divergent share.
