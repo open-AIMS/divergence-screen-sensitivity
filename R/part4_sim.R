@@ -35,14 +35,15 @@ part4_binomial_top <- 0.95
 #' Finds `beta` such that the curve on `log1p(conc / offset)`, with the
 #' threshold or EC50 at the same concentration as the Gaussian truth, reaches
 #' its EC10 at the Gaussian truth's EC10.
+#' @param interval Must bracket exactly one root.
 #' @noRd
-part4_log1p_beta <- function(spec, ec10) {
+part4_log1p_beta <- function(spec, ec10, interval = c(0, 10)) {
   f <- function(b) {
     s <- spec
     s$beta <- b
     part2_true_ecx(s, 10) - ec10
   }
-  stats::uniroot(f, c(0, 10), tol = 1e-12)$root
+  stats::uniroot(f, interval, tol = 1e-12)$root
 }
 
 #' The scenarios of Part 4's pipeline arm

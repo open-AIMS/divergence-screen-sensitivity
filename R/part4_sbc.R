@@ -57,8 +57,8 @@ part4_sbc_design <- function(design, id) {
 
 #' Fixed prior of an SBC cell, with an explicit prior on sigma
 #' @noRd
-part4_sbc_prior <- function(eq, dd) {
-  p <- suppressMessages(bayesnec::get_priors(part2_formula(eq), data = dd$d0,
+part4_sbc_prior <- function(eq, dd, formula = part2_formula(eq)) {
+  p <- suppressMessages(bayesnec::get_priors(formula, data = dd$d0,
                                              family = stats::gaussian(),
                                              prior_type = dd$prior_type))
   p + brms::prior_string(part4_sigma_prior, class = "sigma")

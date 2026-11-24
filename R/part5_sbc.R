@@ -78,10 +78,10 @@ part5_sbc_design <- function(design, cell) {
 #' Formula of one equation for a Part 5 design
 #' @noRd
 part5_formula <- function(eq, dd) {
-  if (identical(dd$family, "gaussian")) return(part2_formula(eq))
+  if (identical(dd$family, "gaussian") && !isTRUE(dd$log1p)) return(part2_formula(eq))
   x <- if (dd$log1p) "log_conc" else "conc"
-  stats::as.formula(paste0("response | trials(trials) ~ crf(", x, ", model = ",
-                           deparse(eq), ")"))
+  y <- if (identical(dd$family, "binomial")) "response | trials(trials)" else "response"
+  stats::as.formula(paste0(y, " ~ crf(", x, ", model = ", deparse(eq), ")"))
 }
 
 #' Family of a Part 5 design
@@ -97,7 +97,7 @@ part5_family <- function(dd) {
 #' priors from `get_priors()` already name every parameter.
 #' @noRd
 part5_sbc_prior <- function(eq, dd) {
-  if (identical(dd$family, "gaussian")) return(part4_sbc_prior(eq, dd))
+  if (identical(dd$family, "gaussian")) return(part4_sbc_prior(eq, dd, part5_formula(eq, dd)))
   suppressMessages(bayesnec::get_priors(part5_formula(eq, dd), data = dd$d0,
                                         family = part5_family(dd),
                                         prior_type = dd$prior_type))
@@ -112,7 +112,10 @@ part5_sbc_bnec <- function(eq, data, prior, dd, seed, cores = 4, ...) {
                  backend = "cmdstanr", cores = cores, refresh = 0, silent = 2, ...)
 }
 
-#' Prior draws of a binomial cell, as `part4_sbc_prior_draws()` makes them
+#' Prior draws of a cell, as `part4_sbc_prior_draws()` makes them
+#'
+#' Used for the binomial cells and the log-axis Gaussian cells; `sigma` is
+#' drawn where the family has it.
 #' @noRd
 part5_sbc_prior_draws <- function(eq, dd, seed, cores = 4) {
   prior <- part5_sbc_prior(eq, dd)
@@ -123,7 +126,8 @@ part5_sbc_prior_draws <- function(eq, dd, seed, cores = 4) {
                       chains = 4, iter = 2000, warmup = 1000, seed = seed,
                       init = "random", cores = cores, refresh = 0, silent = 2)
   dr <- as.data.frame(posterior::as_draws_df(pf))
-  pars <- grep("^b_.*_Intercept$", names(dr), value = TRUE)
+  pars <- c(grep("^b_.*_Intercept$", names(dr), value = TRUE),
+            intersect("sigma", names(dr)))
   keep <- seq(8L, nrow(dr), by = 8L)
   ess <- vapply(pars, function(p) posterior::ess_bulk(
     posterior::extract_variable_matrix(posterior::as_draws_df(pf), p)), numeric(1))
@@ -141,14 +145,15 @@ part5_sbc_data <- function(eq, theta, dd, seed) {
            sample.kind = "Rejection")
   mu <- part4_curve(eq, theta, dd$x)
   if (identical(dd$family, "gaussian")) {
-    return(data.frame(conc = dd$conc,
-                      response = stats::rnorm(length(dd$conc), mu, theta$sigma)))
+    out <- data.frame(conc = dd$conc,
+                      response = stats::rnorm(length(dd$conc), mu, theta$sigma))
+  } else {
+    trials <- rep(dd$trials, length(dd$conc))
+    out <- data.frame(conc = dd$conc,
+                      response = stats::rbinom(length(dd$conc), trials, mu),
+                      trials = trials)
   }
-  trials <- rep(dd$trials, length(dd$conc))
-  out <- data.frame(conc = dd$conc,
-                    response = stats::rbinom(length(dd$conc), trials, mu),
-                    trials = trials)
-  if (dd$log1p) out$log_conc <- dd$x
+  if (isTRUE(dd$log1p)) out$log_conc <- dd$x
   out
 }
 
@@ -221,6 +226,19 @@ part5_fit_ranks <- function(fit, eq, theta, seed, dd) {
               nsec = part5_nsec_values(true_curve, reference, dd$grid))
   draws <- c(lapply(pars, function(p) dr[[p]]), list(ec10, ec50r, nsec))
   names(draws) <- names(truths)
+  # A design with `xform` scores its locations and estimates as concentrations.
+  # The transformation is increasing, so the ranks do not change.
+  if (!is.null(dd$xform)) {
+    loc <- intersect(c("b_nec_Intercept", "b_ec50_Intercept", "ec10", "ec50r", "nsec"),
+                     names(truths))
+    back <- function(v) {
+      f <- is.finite(v)
+      v[f] <- dd$xform(v[f])
+      v
+    }
+    truths[loc] <- back(truths[loc])
+    draws[loc] <- lapply(draws[loc], back)
+  }
   # Tie-break in Part 4's order, with the NSEC last, so that the Part 4
   # quantities of a repeated Gaussian fit get Part 4's ranks.
   set.seed(seed)

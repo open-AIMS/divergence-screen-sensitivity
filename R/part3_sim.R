@@ -167,7 +167,7 @@ part3_simulate <- function(spec, design, rep) {
 #' @noRd
 part3_priors <- function(spec, design) {
   d0 <- part3_simulate(spec, design, 0)
-  if (spec$family %in% c("gamma", "binomial")) {
+  if (spec$family %in% c("gamma", "binomial") || identical(spec$x_fit, "log1p")) {
     fam <- part3_family(spec)
     return(bayesnec::get_priors(part3_formula(spec), data = d0,
                                 family = fam, prior_type = spec$prior_type))
