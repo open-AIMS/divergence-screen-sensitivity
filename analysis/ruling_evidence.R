@@ -211,6 +211,57 @@ cat("SBC, beta by divergent share\n")
 r8 |> dplyr::filter(quantity == "beta") |> dplyr::group_by(bin) |> score() |>
   as.data.frame() |> print(row.names = FALSE)
 
+cat("Figure: coverage of each EC estimate by divergent share, notes/figures/coverage_by_share.png\n")
+bin_labels <- c("0", "≤0.125%", "0.125–1%", "1–5%", "5–10%",
+                "10–20%", "20–40%", ">40%")
+est <- c(ec10 = "EC10", ec50r = "EC50", nec = "NEC", nsec = "NSEC")
+fig_dat <- r8 |>
+  dplyr::filter(quantity %in% names(est)) |>
+  dplyr::mutate(estimate = factor(est[quantity], levels = est),
+                bin = factor(bin, labels = bin_labels))
+cov <- fig_dat |>
+  dplyr::group_by(estimate, bin) |>
+  dplyr::summarise(n = dplyr::n(), k = sum(rank >= 3 & rank <= 96), .groups = "drop") |>
+  dplyr::mutate(cov95 = k / n,
+                lo = stats::qbeta(0.025, k, n - k + 1),
+                hi = stats::qbeta(0.975, k + 1, n - k))
+cov |> dplyr::mutate(dplyr::across(c(cov95, lo, hi), \(v) round(v, 3))) |>
+  as.data.frame() |> print(row.names = FALSE)
+n_bin <- fig_dat |> dplyr::distinct(cell, i, route, equation, bin) |> dplyr::count(bin)
+ink <- "#52514e"
+dodge <- ggplot2::position_dodge(width = 0.6)
+fig <- ggplot2::ggplot(cov, ggplot2::aes(bin, cov95, colour = estimate, group = estimate)) +
+  ggplot2::annotate("rect", xmin = 6.5, xmax = Inf, ymin = -Inf, ymax = Inf, fill = "#f0efec") +
+  ggplot2::geom_hline(yintercept = 0.94, linetype = "dashed", colour = ink, linewidth = 0.4) +
+  ggplot2::annotate("text", x = 8.55, y = 0.94, label = "expected\n0.94", hjust = 0,
+                    size = 3.2, colour = ink, lineheight = 0.9) +
+  ggplot2::annotate("text", x = 6.6, y = 0.775, label = "dropped under\nthe 20% limit",
+                    hjust = 0, vjust = 0, size = 3.2, colour = ink, lineheight = 0.9) +
+  ggplot2::geom_linerange(ggplot2::aes(ymin = lo, ymax = hi), position = dodge, linewidth = 0.6) +
+  ggplot2::geom_line(position = dodge, linewidth = 0.5, alpha = 0.6) +
+  ggplot2::geom_point(ggplot2::aes(shape = estimate), position = dodge, size = 2.4,
+                      fill = "#fcfcfb", stroke = 0.9) +
+  ggplot2::geom_text(data = n_bin, ggplot2::aes(bin, 0.765, label = paste0(n, " fits")),
+                     inherit.aes = FALSE, size = 2.8, colour = ink) +
+  ggplot2::scale_x_discrete() +
+  ggplot2::scale_colour_manual(
+    values = c(EC10 = "#2a78d6", EC50 = "#eda100", NEC = "#1baf7a", NSEC = "#e34948"), name = NULL) +
+  ggplot2::scale_shape_manual(values = c(EC10 = 21, EC50 = 22, NEC = 24, NSEC = 23), name = NULL) +
+  ggplot2::scale_y_continuous(limits = c(0.76, 1), breaks = seq(0.8, 1, 0.05),
+                              labels = function(x) paste0(round(100 * x), "%")) +
+  ggplot2::coord_cartesian(clip = "off") +
+  ggplot2::labs(x = "Divergent share of retained draws", y = "Coverage of the 95% interval") +
+  ggplot2::theme_minimal(base_size = 11) +
+  ggplot2::theme(panel.grid.minor = ggplot2::element_blank(),
+                 panel.grid.major.x = ggplot2::element_blank(),
+                 panel.grid.major.y = ggplot2::element_line(colour = "#e4e3df", linewidth = 0.3),
+                 axis.text = ggplot2::element_text(colour = ink),
+                 legend.position = "top", legend.justification = "left",
+                 plot.margin = ggplot2::margin(8, 60, 8, 8),
+                 plot.background = ggplot2::element_rect(fill = "#fcfcfb", colour = NA))
+dir.create("notes/figures", showWarnings = FALSE)
+ggplot2::ggsave("notes/figures/coverage_by_share.png", fig, width = 8, height = 4.8, dpi = 200)
+
 cat("Simulated pipelines after the refit: the ruling with and without the 20% limit\n")
 # Where the divergence-only weight exceeds 0.5 the amended ruling drops Rhat or
 # ESS failures and equations above 20%, which is rule p20000; otherwise it is

@@ -213,6 +213,24 @@ should be, and the truth falls outside them on both sides (up to 4.7% below and
 steepness parameter falls below nominal from 5% onwards, because the steepest
 curves are missed.
 
+Figure 1 gives the coverage of each EC estimate separately. Up to 20% divergent,
+all four lie between 92.6% and 94.7%, and only the NSEC at two shares has a
+binomial interval that falls just short of 94%. At 20–40% all four fall
+together, to 91.6–92.4%, and the intervals for the EC10, EC50 and NSEC exclude
+94%. That bin includes 3,816 fits. Above 40% the coverage is 89–91%, from 689
+fits. The decline is gradual, with no share at which the coverage collapses.
+For a posterior close to normal, a coverage of 92% where 94% is expected
+corresponds to intervals about 7% too narrow.
+
+![](figures/coverage_by_share.png)
+
+**Figure 1.** Coverage of the 95% interval for the EC10, range EC50, NEC and
+NSEC, by the divergent share of retained draws. Simulation-based calibration of
+Parts 4 and 5, both routes and all designs pooled, each fit counted once. With
+99 posterior draws, 94% coverage is expected (dashed line). Vertical bars are
+95% Clopper–Pearson intervals on the coverage. The shaded bins are those whose
+equations the 20% limit drops.
+
 In the simulated pipelines, the model average under the ruling was compared
 with and without the limit after the refit, in all designs of Parts 2–4. With
 the limit, the ruling removed 0.00–0.46 of the weight in the designs levelling
