@@ -2,10 +2,11 @@
 #
 #   Rscript analysis/dense_check.R [<tables file>]
 #
-# Prints the derivation of the levels, then for each arm the dense design
-# beside R15's: the model-average arm against R15_r2_p70 (Part 2's arm B as
-# averaged by Part 3) and R15_r2_full; the single-equation arm against Part 2's
-# D1; the SBC against Part 4's R15_r2_p70 cells. Errors are medians of
+# Prints the derivation of the dense and fine levels, then for each arm the
+# dense design beside R15's: the model-average arm, with the fine design,
+# against R15_r2_p70 (Part 2's arm B as averaged by Part 3) and R15_r2_full;
+# the single-equation arm against Part 2's D1; the SBC against Part 4's
+# R15_r2_p70 cells. Errors are medians of
 # log(estimate / truth), printed as 100 * (exp - 1); a median with
 # p_cens >= 0.5 is beyond the tested range. SBC coverage is of the 95% interval
 # (rank 3 to 96 of 0 to 99, 0.94 expected).
@@ -27,6 +28,18 @@ x$derivation$scan |>
   dplyr::filter(total == max(total)) |>
   as.data.frame() |> print(row.names = FALSE)
 
+cat("\nDerivation of the fine levels\n")
+print(x$fine_derivation$chosen, row.names = FALSE)
+cat("levels:", paste(signif(x$fine_derivation$levels, 4), collapse = ", "), "\n")
+print(x$fine_derivation$declines, row.names = FALSE)
+cat("Levels inside each T1 decline, from 1.18 down to the chosen ratio\n")
+x$fine_derivation$scan |>
+  dplyr::filter(ratio >= x$fine_derivation$chosen$ratio, grepl("^T1_", scenario)) |>
+  dplyr::group_by(ratio) |>
+  dplyr::summarise(t1_fewest = min(n_inside), .groups = "drop") |>
+  dplyr::arrange(dplyr::desc(ratio)) |>
+  as.data.frame() |> print(row.names = FALSE)
+
 cat("\nModel-average arm\n")
 p3 <- readRDS("data/part3/part3_tables.rds")
 r15 <- c(B_T1 = "T1_R15_r2_p70", B_T2 = "T2_R15_r2_p70")
@@ -38,7 +51,8 @@ truths <- dplyr::bind_rows(
 stopifnot(!anyDuplicated(truths$scenario), all(names(r15) %in% truths$scenario))
 lab <- function(s) {
   s <- ifelse(s %in% names(r15), r15[s], s)
-  data.frame(truth = sub("_.*", "", s), design = ifelse(grepl("dense", s), "dense", "R15"),
+  data.frame(truth = sub("_.*", "", s),
+             design = ifelse(grepl("dense", s), "dense", ifelse(grepl("fine", s), "fine", "R15")),
              plateau = ifelse(grepl("full", s), "full", "p70"))
 }
 keep <- c(x$scenarios$scenario, names(r15), "T1_R15_r2_full", "T2_R15_r2_full")

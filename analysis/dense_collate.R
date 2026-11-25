@@ -7,9 +7,10 @@
 # single-equation scenarios), sbc/priors/<cell>.rds and
 # sbc/out/<cell>/draw_NNN.rds. Writes (by default) data/dense/dense_tables.rds,
 # a list of
-# - `derivation`: how the ratio of the series was chosen (`dense_derivation()`);
-# - `scenarios` (with truths), `avg`, `eq` and `fits`: the model-average arm,
-#   as in Parts 3 and 4;
+# - `derivation` and `fine_derivation`: how the ratios of the dense and fine
+#   series were chosen (`dense_derivation()`, `fine_derivation()`);
+# - `scenarios` (with truths), `avg`, `eq` and `fits`: the model-average arm of
+#   both designs, as in Parts 3 and 4;
 # - `a_scenarios` (with truths), `a_eq`, `a_necbeta` and `a_timing`: the
 #   single-equation arm, one row per dataset and stage, with each stage's
 #   verdict under every rule;
@@ -47,7 +48,8 @@ is_a <- vapply(out, function(o) identical(o$arm, "A"), logical(1))
 
 # Model-average arm
 pipe <- out[!is_a]
-scenarios <- with_truths(dense_scenarios(design), dense_scenario)
+scenarios <- with_truths(rbind(dense_scenarios(design), fine_scenarios(design)),
+                         dense_scenario)
 avg <- dplyr::bind_rows(lapply(pipe, function(o) tag2(o, o$avg)))
 eq <- dplyr::bind_rows(lapply(pipe, function(o) tag2(o, o$eq)))
 decline <- c("nec3param", "nec4param", "neclin", "ecxlin", "ecxexp", "ecxsigm",
@@ -140,7 +142,8 @@ meta <- list(
   sigma_prior = part4_sigma_prior, L = part4_sbc_L, rules = part3_rules()
 )
 dir.create(dirname(dest), recursive = TRUE, showWarnings = FALSE)
-saveRDS(list(derivation = dense_derivation(design), scenarios = scenarios, avg = avg,
+saveRDS(list(derivation = dense_derivation(design),
+             fine_derivation = fine_derivation(design), scenarios = scenarios, avg = avg,
              eq = eq, fits = fits, a_scenarios = a_scenarios, a_eq = a_eq,
              a_necbeta = a_necbeta, a_timing = a_timing, sbc_cells = sbc_cells,
              sbc_draws = sbc_draws, sbc_diag = sbc_diag, sbc_ranks = sbc_ranks,

@@ -2,8 +2,9 @@
 # ending at 1, three observations at each, fitted on the axis that
 # fit_axis() chooses (log1p). It is run in three arms: nec4param alone (the
 # analogue of Part 2's D1), the decline set through the Part 3 pipeline, and
-# the SBC of Part 4's seven equations. Builds on R/part3_sim.R, R/part3_run.R,
-# R/part5_sbc.R and R/logaxis.R.
+# the SBC of Part 4's seven equations. The fine design, a finer series of 14
+# concentrations, is run in the model-average arm only. Builds on
+# R/part3_sim.R, R/part3_run.R, R/part5_sbc.R and R/logaxis.R.
 
 #' Ratio of the dense series
 #'
@@ -17,6 +18,16 @@ dense_ratio <- 1.565
 #' @noRd
 dense_n_conc <- 10L
 dense_n_rep <- 3L
+
+#' Ratio and positive concentrations of the fine series
+#'
+#' The largest ratio below 1.18 that puts three levels inside the 10-90%
+#' decline of each T1 truth; `fine_derivation()` records the search and stops
+#' if this value no longer meets it. The lowest of the three levels lies just
+#' inside the decline, so a small change of ratio loses it.
+#' @noRd
+fine_ratio <- 1.164
+fine_n_conc <- 14L
 
 #' Positive levels of a geometric series ending at 1
 #' @noRd
@@ -42,16 +53,33 @@ dense_decline <- function(spec, upper = 10) {
 
 #' The model-average scenarios of the dense design at a given ratio
 #'
-#' Part 3's `geo_r3_p70` and `geo_r3_full` truths (T1 and T2, plateau 0.70 and
-#' full decline) moved onto the dense design's log axis as `logaxis_scenarios()`
-#' moves them: the threshold or EC50 at the same concentration, and `beta`
-#' chosen so that the EC10 is the concentration-axis truth's. `index` 301 to
-#' 304 fixes the seeds: do not reorder.
+#' `index` 301 to 304 fixes the seeds: do not reorder.
 #' @noRd
 dense_scenarios <- function(design, ratio = dense_ratio) {
-  ax <- fit_axis(c(0, dense_levels(ratio)))
+  geometric_scenarios(design, "dense", ratio, dense_n_conc, 300L)
+}
+
+#' The model-average scenarios of the fine design at a given ratio
+#'
+#' `index` 381 to 384 fixes the seeds: do not reorder.
+#' @noRd
+fine_scenarios <- function(design, ratio = fine_ratio) {
+  geometric_scenarios(design, "fine", ratio, fine_n_conc, 380L)
+}
+
+#' Model-average scenarios of a geometric design ending at 1
+#'
+#' Part 3's `geo_r3_p70` and `geo_r3_full` truths (T1 and T2, plateau 0.70 and
+#' full decline) moved onto the design's log axis as `logaxis_scenarios()`
+#' moves them: the threshold or EC50 at the same concentration, and `beta`
+#' chosen so that the EC10 is the concentration-axis truth's.
+#' @param id The design's name, used for its cells and for `part3_levels()`.
+#' @param index0 One less than the first seed index.
+#' @noRd
+geometric_scenarios <- function(design, id, ratio, n_conc, index0) {
+  ax <- fit_axis(c(0, dense_levels(ratio, n_conc)))
   if (!identical(ax$axis, "log1p")) {
-    stop("the axis rule does not put the dense design on log1p", call. = FALSE)
+    stop("the axis rule does not put the ", id, " design on log1p", call. = FALSE)
   }
   base <- part3_scenarios(design)
   out <- base[base$cell %in% c("geo_r3_p70", "geo_r3_full"), ]
@@ -68,20 +96,20 @@ dense_scenarios <- function(design, ratio = dense_ratio) {
     s$beta <- logaxis_beta(s, ec10[i])
     out[i, c("nec", "ec50", "beta")] <- s[c("nec", "ec50", "beta")]
   }
-  out$cell <- sub("^geo_", "dense_", out$cell)
-  out$levels <- "dense"
+  out$cell <- sub("^geo_", paste0(id, "_"), out$cell)
+  out$levels <- id
   out$scenario <- paste0(ifelse(out$truth_model == "nec4param", "T1_", "T2_"), out$cell)
   out$group <- 9L
   out$arm <- "E"
-  out$index <- 300L + seq_len(nrow(out))
+  out$index <- index0 + seq_len(nrow(out))
   rownames(out) <- NULL
   out
 }
 
-#' One dense model-average scenario as a list
+#' One model-average scenario of the dense or fine design as a list
 #' @noRd
 dense_scenario <- function(design, id) {
-  sc <- dense_scenarios(design)
+  sc <- rbind(dense_scenarios(design), fine_scenarios(design))
   row <- sc[sc$scenario == id, , drop = FALSE]
   if (nrow(row) != 1L) stop("unknown scenario ", id, call. = FALSE)
   as.list(row)
@@ -138,19 +166,7 @@ dense_a_scenario <- function(design, id) {
 #'   levels inside it).
 #' @noRd
 dense_derivation <- function(design, ratios = seq(1.5, 1.7, by = 0.005)) {
-  one <- function(r) {
-    sc <- dense_scenarios(design, r)
-    lv <- dense_levels(r)
-    d <- t(vapply(seq_len(nrow(sc)), function(i) dense_decline(as.list(sc[i, ])),
-                  numeric(2)))
-    data.frame(ratio = r, scenario = sc$scenario, lo = d[, 1], hi = d[, 2],
-               n_inside = vapply(seq_len(nrow(sc)), function(i) {
-                 sum(lv > d[i, 1] & lv < d[i, 2])
-               }, integer(1)),
-               inside = vapply(seq_len(nrow(sc)), function(i) {
-                 paste(signif(lv[lv > d[i, 1] & lv < d[i, 2]], 4), collapse = ", ")
-               }, ""), stringsAsFactors = FALSE)
-  }
+  one <- function(r) design_declines(dense_scenarios(design, r), dense_levels(r), r)
   scan <- do.call(rbind, lapply(ratios, one))
   ax <- fit_axis(c(0, dense_levels()))
   chosen <- data.frame(ratio = dense_ratio, lowest = min(dense_levels()),
@@ -158,6 +174,53 @@ dense_derivation <- function(design, ratios = seq(1.5, 1.7, by = 0.005)) {
                        offset = ax$offset, cv_conc = ax$cv_conc, cv_log = ax$cv_log)
   list(scan = scan, chosen = chosen, levels = c(0, dense_levels()),
        declines = one(dense_ratio))
+}
+
+#' The 10-90% decline of each scenario's truth and the levels inside it
+#'
+#' @param sc Model-average scenarios built at `ratio`.
+#' @param lv The positive levels at `ratio`.
+#' @return One row per scenario: `ratio`, `scenario`, `lo`, `hi`, `n_inside`
+#'   (levels strictly inside) and `inside` (those levels).
+#' @noRd
+design_declines <- function(sc, lv, ratio) {
+  d <- t(vapply(seq_len(nrow(sc)), function(i) dense_decline(as.list(sc[i, ])),
+                numeric(2)))
+  data.frame(ratio = ratio, scenario = sc$scenario, lo = d[, 1], hi = d[, 2],
+             n_inside = vapply(seq_len(nrow(sc)), function(i) {
+               sum(lv > d[i, 1] & lv < d[i, 2])
+             }, integer(1)),
+             inside = vapply(seq_len(nrow(sc)), function(i) {
+               paste(signif(lv[lv > d[i, 1] & lv < d[i, 2]], 4), collapse = ", ")
+             }, ""), stringsAsFactors = FALSE)
+}
+
+#' How the ratio of the fine series was chosen
+#'
+#' Starts at 1.18 and steps down by 0.001 to the first ratio at which every T1
+#' decline, with the truths built at that ratio's offset, holds at least three
+#' levels. Stops if that ratio is not `fine_ratio`.
+#' @return As `dense_derivation()`; `chosen` also gives the starting ratio and
+#'   the number of levels below T1's threshold.
+#' @noRd
+fine_derivation <- function(design, ratios = round(seq(1.18, 1.15, by = -0.001), 3)) {
+  one <- function(r) {
+    design_declines(fine_scenarios(design, r), dense_levels(r, fine_n_conc), r)
+  }
+  scan <- do.call(rbind, lapply(ratios, one))
+  t1 <- scan[grepl("^T1_", scan$scenario), ]
+  ok <- tapply(t1$n_inside >= 3, t1$ratio, all)
+  found <- max(as.numeric(names(ok)[ok]))
+  if (!isTRUE(all.equal(found, fine_ratio))) {
+    stop("the search gives ratio ", found, ", not fine_ratio ", fine_ratio, call. = FALSE)
+  }
+  lv <- dense_levels(fine_ratio, fine_n_conc)
+  ax <- fit_axis(c(0, lv))
+  chosen <- data.frame(start = 1.18, ratio = fine_ratio, lowest = min(lv),
+                       n_conc = fine_n_conc, n_rep = dense_n_rep, axis = ax$axis,
+                       offset = ax$offset, cv_conc = ax$cv_conc, cv_log = ax$cv_log,
+                       n_below_threshold = sum(lv < design$truth$nec4param[["nec"]]))
+  list(scan = scan, chosen = chosen, levels = c(0, lv), declines = one(fine_ratio))
 }
 
 #' Fit one equation to a dense dataset on the log axis

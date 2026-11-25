@@ -2,7 +2,7 @@
 #
 #   Rscript hpc/dense-tasks.R               # prep and the pilot files
 #   Rscript hpc/dense-tasks.R <pilot dir>   # also blocks.csv, pipe.txt,
-#                                           # single.txt and sbc.txt
+#                                           # single.txt, sbc.txt and fine.txt
 #
 # The pilot fits datasets 1-5 of every model-average (S) and single-equation
 # (A) scenario and draws 1-20 of every SBC cell, and is kept. Dataset 1 of
@@ -13,13 +13,16 @@
 # outputs (out/<scenario>/rep_NNN.rds and sbc/out/<cell>/draw_NNN.rds). A
 # production block is the number of datasets or draws expected to take about
 # an hour, from the pilot's mean seconds without dataset 1, which compiles.
-# SBC draws 21-200 of every cell come before 201-500.
+# SBC draws 21-200 of every cell come before 201-500. The fine design's
+# pilot is datasets 1-3 of each scenario: dataset 1 (pilot_fine1.txt) writes to
+# the seed cache, then datasets 2 and 3 (pilot_fine2.txt), one per task.
 for (f in c("R/simulate.R", "R/rules.R", "R/part3_sim.R", "R/part4_sim.R",
             "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R", "R/dense.R")) source(f)
 args <- commandArgs(trailingOnly = TRUE)
 design <- part2_read_design("data/part2/design.rds")
 sc <- dense_scenarios(design)
 sa <- dense_a_scenarios(design)
+sf <- fine_scenarios(design)
 cells <- dense_sbc_cells()
 out <- "hpc/dense-tasks"
 dir.create(out, showWarnings = FALSE)
@@ -29,6 +32,7 @@ w <- function(x, name) {
 }
 pilot_reps <- 5L
 pilot_draws <- 20L
+pilot_fine <- 3L
 n_pipe <- 50L
 n_a <- 100L
 n_sbc <- 500L
@@ -39,6 +43,9 @@ w(data.frame(route = "S", name = rep(sc$scenario, each = pilot_reps - 1L),
 w(data.frame(route = "A", name = sa$scenario, from = 1L, to = pilot_reps),
   "pilot_single.txt")
 w(data.frame(route = "C", name = cells$cell, from = 1L, to = pilot_draws), "pilot_sbc.txt")
+w(data.frame(route = "S", name = sf$scenario, from = 1L, to = 1L), "pilot_fine1.txt")
+w(data.frame(route = "S", name = rep(sf$scenario, each = pilot_fine - 1L),
+             from = 2:pilot_fine, to = 2:pilot_fine), "pilot_fine2.txt")
 
 if (length(args)) {
   read_dir <- function(dir, pattern, fun) {
@@ -85,4 +92,5 @@ if (length(args)) {
   w(tier("A", sa$scenario, from(sa$scenario, pilot_reps), n_a), "single.txt")
   w(rbind(tier("C", cells$cell, from(cells$cell, pilot_draws), 200L),
           tier("C", cells$cell, rep(201L, nrow(cells)), n_sbc)), "sbc.txt")
+  w(tier("S", sf$scenario, from(sf$scenario, pilot_fine), n_pipe), "fine.txt")
 }
