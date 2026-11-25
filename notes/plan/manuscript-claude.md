@@ -422,6 +422,17 @@ of `bnec()`'s prior sets (RF, 2026-11-25).
 - Every collate script checks the `bayesnec` commit recorded with each output
   against an allow-list: the production commit, and bd160b83 only for the
   stored results of Parts 2–5 and the log-axis refit other than `ecxll5`.
+  Those stored analyses accept bd160b83 alone, so any of their tasks still to
+  run or rerun uses the bd160b83 library; the collates of the stored analyses
+  and of `recfit` apply the same rule.
+- Every script that reports a stored model-average cell (the check scripts,
+  `analysis/ruling_evidence.R` and the manuscript) reads its averages, weights
+  removed and `ecxll5` rows from `data/recfit`, and its stored `ecxll5` SBC
+  cells from the refits, never the bd160b83 values; it stops if `data/recfit`
+  does not yet cover the cell. Re-assembled averages reproduce a whole-set
+  refit's EC10 to within 0.002 and its weight removed to within 0.009 (sample
+  check), which is within the variation of pseudo-BMA-BB weights between
+  calls.
 - Check first: on a sample (for example 3 datasets from each of 3 cells, both
   prior sets) refit the whole set at the new commit and confirm that the draws
   of every equation other than `ecxll5` are identical to the stored fits. If
