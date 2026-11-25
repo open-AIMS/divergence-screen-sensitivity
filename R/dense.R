@@ -146,13 +146,56 @@ dense_a_scenarios <- function(design, ratio = dense_ratio) {
   out
 }
 
-#' One dense single-equation scenario as a list
+#' One single-equation scenario of the dense design or of D1_r3 as a list
 #' @noRd
 dense_a_scenario <- function(design, id) {
   sc <- dense_a_scenarios(design)
   row <- sc[sc$scenario == id, , drop = FALSE]
+  if (!nrow(row)) {
+    sc <- d1r3_scenarios(design)
+    row <- sc[sc$scenario == id, , drop = FALSE]
+  }
   if (nrow(row) != 1L) stop("unknown scenario ", id, call. = FALSE)
   as.list(row)
+}
+
+#' The single-equation comparator of the dense design (D1_r3)
+#'
+#' Part 2's nine D1 truths at R15's levels, with three observations per
+#' concentration as in the dense design, under both prior sets, on the axis
+#' `fit_axis()` chooses for R15's levels (concentration). The default set takes
+#' `index` 721 to 729 and new datasets; the regularising set takes 730 to 738
+#' and fits the same datasets (`data_index`), so that the two sets differ only
+#' in the prior and the fit seeds. Do not reorder.
+#' @noRd
+d1r3_scenarios <- function(design) {
+  if (!identical(fit_axis(design$levels)$axis, "conc")) {
+    stop("the axis rule does not put R15's levels on concentration", call. = FALSE)
+  }
+  a <- part2_scenarios(design)
+  a <- a[a$arm == "A" & a$design == "D1", ]
+  base <- data.frame(
+    scenario = sub("^A_D1_", "A_D1_r3_", a$scenario), cell = "D1_r3",
+    truth_model = "nec4param", levels = "R15", n_rep = 3L, plateau = "0.70",
+    group = 9L, top = a$top, bot = a$bot, beta = a$beta, nec = a$nec, ec50 = NA_real_,
+    sigma = a$sigma, prior_type = NA_character_, index = NA_integer_, family = "gaussian",
+    shape = NA_real_, arm = "A", trials = NA_integer_, x_fit = "recorded",
+    offset = NA_real_, pos = a$pos, k = a$k, stringsAsFactors = FALSE
+  )
+  uninf <- base
+  uninf$prior_type <- "uninformative"
+  uninf$index <- 720L + seq_len(nrow(base))
+  reg <- base
+  reg$prior_type <- "regularizing"
+  reg$index <- 729L + seq_len(nrow(base))
+  out <- rbind(uninf, reg)
+  out$data_index <- c(uninf$index, uninf$index)
+  suffix <- ifelse(out$prior_type == "regularizing", "_reg", "_uninf")
+  out$scenario <- paste0(out$scenario, suffix)
+  out$cell <- paste0(out$cell, suffix)
+  out$n_datasets <- 100L
+  rownames(out) <- NULL
+  out
 }
 
 #' How the ratio of the dense series was chosen

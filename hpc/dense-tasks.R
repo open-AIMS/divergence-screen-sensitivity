@@ -3,8 +3,8 @@
 #   Rscript hpc/dense-tasks.R               # prep and the pilot files
 #   Rscript hpc/dense-tasks.R <timing dir> ... [done=<dir>]
 #                                           # also blocks.csv, pipe.txt,
-#                                           # single.txt, sbc.txt, fine_first.txt
-#                                           # and fine.txt
+#                                           # single.txt, single_d1r3.txt, sbc.txt,
+#                                           # fine_first.txt and fine.txt
 #
 # The pilot fitted datasets 1-5 of every model-average (S) and single-equation
 # (A) scenario and draws 1-20 of every SBC cell: dataset 1 of each
@@ -21,7 +21,9 @@
 # production outputs). prep.txt fixes the SBC priors and must run before
 # sbc.txt; SBC draws up to 200 of every cell come before 201-500.
 # fine_first.txt holds the first two datasets of each fine scenario, to be run
-# and checked before fine.txt.
+# and checked before fine.txt. pilot_d1r3.txt pilots the single-equation
+# comparator D1_r3 (datasets 1-2 of each scenario, writing to the seed cache)
+# and single_d1r3.txt covers it in production.
 for (f in c("R/simulate.R", "R/rules.R", "R/part3_sim.R", "R/part4_sim.R",
             "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R", "R/dense.R")) source(f)
 args <- commandArgs(trailingOnly = TRUE)
@@ -29,6 +31,7 @@ design <- part2_read_design("data/part2/design.rds")
 sc <- dense_scenarios(design)
 sa <- dense_a_scenarios(design)
 sf <- fine_scenarios(design)
+sd <- d1r3_scenarios(design)
 cells <- dense_sbc_cells()
 out <- "hpc/dense-tasks"
 dir.create(out, showWarnings = FALSE)
@@ -52,6 +55,7 @@ w(data.frame(route = "C", name = cells$cell, from = 1L, to = pilot_draws), "pilo
 w(data.frame(route = "S", name = sf$scenario, from = 1L, to = 1L), "pilot_fine1.txt")
 w(data.frame(route = "S", name = rep(sf$scenario, each = pilot_fine - 1L),
              from = 2:pilot_fine, to = 2:pilot_fine), "pilot_fine2.txt")
+w(data.frame(route = "A", name = sd$scenario, from = 1L, to = 2L), "pilot_d1r3.txt")
 
 if (length(args)) {
   done_dir <- "ignore/dense"
@@ -106,6 +110,7 @@ if (length(args)) {
   }
   w(tier("S", sc$scenario, from(sc$scenario), n_pipe), "pipe.txt")
   w(tier("A", sa$scenario, from(sa$scenario), n_a), "single.txt")
+  w(tier("A", sd$scenario, from(sd$scenario), n_a), "single_d1r3.txt")
   w(rbind(tier("C", cells$cell, from(cells$cell), 200L),
           tier("C", cells$cell, from(cells$cell, 201L), n_sbc)), "sbc.txt")
   w(tier("S", sf$scenario, from(sf$scenario), 2L, size = rep(2L, nrow(sf))),

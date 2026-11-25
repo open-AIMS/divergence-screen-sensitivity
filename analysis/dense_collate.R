@@ -12,7 +12,9 @@
 # - `scenarios` (with truths), `avg`, `eq` and `fits`: the model-average arm of
 #   both designs, as in Parts 3 and 4;
 # - `a_scenarios` (with truths), `a_eq`, `a_necbeta` and `a_timing`: the
-#   single-equation arm, one row per dataset and stage, with each stage's
+#   single-equation arm of the dense design and its comparator D1_r3 (R15's
+#   levels, three observations, both prior sets), one row per dataset and
+#   stage, with each stage's
 #   verdict under every rule;
 # - `sbc_cells`, `sbc_draws`, `sbc_diag`, `sbc_ranks` and `sbc_nsec`: the SBC
 #   cells, as in Part 5;
@@ -73,7 +75,8 @@ fits <- dplyr::bind_rows(lapply(pipe, function(o) {
 
 # Single-equation arm
 single <- out[is_a]
-a_scenarios <- with_truths(dense_a_scenarios(design), dense_a_scenario)
+a_scenarios <- with_truths(dplyr::bind_rows(dense_a_scenarios(design), d1r3_scenarios(design)),
+                           dense_a_scenario)
 
 guard_outputs(out, dplyr::bind_rows(scenarios, a_scenarios),
               function(s, rep) part3_simulate(s, design, rep), label = "dense outputs")

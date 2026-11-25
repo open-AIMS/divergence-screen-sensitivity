@@ -196,6 +196,7 @@ scenario_prior_types <- function(design) {
     dense_scenarios(design)[, c("scenario", "prior_type")],
     fine_scenarios(design)[, c("scenario", "prior_type")],
     dense_a_scenarios(design)[, c("scenario", "prior_type")],
+    d1r3_scenarios(design)[, c("scenario", "prior_type")],
     priorset_scenarios(design)[, c("scenario", "prior_type")],
     priorset_a_scenarios(design)[, c("scenario", "prior_type")]
   )

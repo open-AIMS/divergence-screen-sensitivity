@@ -46,6 +46,8 @@ pipe <- rbind(
              data_index = fine_scenarios(design)$index, n = 50L, averaged = TRUE),
   data.frame(analysis = "dense", dense_a_scenarios(design)[, c("scenario", "index")],
              data_index = dense_a_scenarios(design)$index, n = 100L, averaged = FALSE),
+  data.frame(analysis = "dense", d1r3_scenarios(design)[, c("scenario", "index")],
+             data_index = d1r3_scenarios(design)$data_index, n = 100L, averaged = FALSE),
   data.frame(analysis = "priorset", scenario = pa$scenario, index = pa$index,
              data_index = pa$data_index, n = pa$n_datasets, averaged = TRUE),
   data.frame(analysis = "priorset", scenario = psa$scenario, index = psa$index,

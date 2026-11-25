@@ -8,9 +8,9 @@
 #   R15_r3_full (R15's levels, three observations), with R15_r2_* (the
 #   motivating record's design) beside them; stored cells from data/part3 and
 #   their prior-set variants from data/priorset;
-# - single equation: the dense cells against Part 2's D1, a comparison
-#   between whole designs (levels and replication), from data/part2,
-#   data/dense and data/priorset;
+# - single equation: the dense cells against D1_r3 (R15's levels with three
+#   observations, so that only the levels differ), with Part 2's D1 (two
+#   observations) beside them, from data/part2, data/dense and data/priorset;
 # - SBC: dense_r3_p70 against R15_r2_p70_uninf (both the default set), by the
 #   second run's divergent share and by the fit's own (data/sbc2), with the
 #   share of first runs above 20% divergent.
@@ -105,8 +105,8 @@ dplyr::bind_rows(x$eq, p3$eq, ps$eq) |>
                    above_20 = round(mean(div_ratio > 0.2), 3), .groups = "drop") |>
   as.data.frame() |> print(row.names = FALSE)
 
-cat("\nSingle-equation arm (nec4param): the dense design against D1, a comparison",
-    "between whole designs (levels and replication), within each prior set\n")
+cat("\nSingle-equation arm (nec4param), within each prior set: the dense design against",
+    "D1_r3 (R15's levels, three observations), with D1 (two observations) beside it\n")
 d1 <- if (!is.null(p2)) p2$a_fits[grepl("^A_D1_", p2$a_fits$scenario), ]
 d1_truth <- dplyr::bind_rows(lapply(unique(d1$scenario), function(s) {
   t <- part2_truth_all(part2_scenario(design, s))
@@ -119,9 +119,11 @@ a <- dplyr::bind_rows(
   if (!is.null(ps)) dplyr::inner_join(ps$a_eq, a_truth(ps), by = "scenario")
 ) |>
   dplyr::mutate(
-    design = ifelse(grepl("_D1_", scenario), "D1", "dense"),
-    pos = sub("^A_(dense|D1)_([a-z]+)_k([0-9]+).*$", "\\2", scenario),
-    k = as.integer(sub("^A_(dense|D1)_([a-z]+)_k([0-9]+).*$", "\\3", scenario)),
+    design = factor(ifelse(grepl("^A_D1_r3_", scenario), "D1_r3",
+                           ifelse(grepl("^A_D1_", scenario), "D1", "dense")),
+                    c("dense", "D1_r3", "D1")),
+    pos = sub("^A_(dense|D1_r3|D1)_([a-z]+)_k([0-9]+).*$", "\\2", scenario),
+    k = as.integer(sub("^A_(dense|D1_r3|D1)_([a-z]+)_k([0-9]+).*$", "\\3", scenario)),
     e_ne = log(ifelse(ne_p_cens >= 0.5, Inf, ne_q50) / truth_ne),
     e_ec10 = log(ifelse(ec10_p_cens >= 0.5, Inf, ec10_q50) / truth_ec10),
     fail_p0125 = div_ratio > 0.00125 | max_rhat > 1.01 | min_ess < 400
