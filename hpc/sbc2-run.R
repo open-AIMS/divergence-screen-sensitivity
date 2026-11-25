@@ -22,7 +22,7 @@ for (f in c("R/rules.R", "R/average.R", "R/part1_record.R", "R/simulate.R",
             "R/part2_fit.R", "R/part2_summary.R", "R/part2_run.R",
             "R/part2_average.R", "R/part3_sim.R", "R/part3_run.R",
             "R/part4_sim.R", "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R",
-            "R/dense.R", "R/sbc2.R")) {
+            "R/dense.R", "R/priorset.R", "R/sbc2.R")) {
   source(f)
 }
 design <- part2_read_design("data/part2/design.rds")

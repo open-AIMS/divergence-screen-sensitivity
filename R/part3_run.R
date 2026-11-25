@@ -85,7 +85,8 @@ part3_run_rep <- function(spec, design, rep, root, prior, cores = 4,
     }))
   }
   out <- list(
-    arm = "C", scenario = spec$scenario, rep = rep, seed = seed, spec = spec,
+    arm = "C", scenario = spec$scenario, rep = rep, seed = seed,
+    data_seed = part3_data_seed(spec, rep), spec = spec,
     truth = part2_truth_all(spec), data = data,
     diag_primary = diag1, refitted = ref$value$refitted,
     refit_errors = ref$value$errors,

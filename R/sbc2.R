@@ -15,11 +15,12 @@ sbc2_seed_offset <- 7e8
 #' `source` is the scratch directory of the first run, which holds the cell's
 #' prior file and first fits; `n_draws` is the size of the first run. A cell
 #' is added by listing it here; `cell_index` stays the first run's, so the
-#' data and seeds are the first run's.
+#' data and seeds are the first run's. `base_design` is set for the prior-set
+#' variants only.
 #' @noRd
-sbc2_cells <- function() {
+sbc2_cells <- function(design = part2_read_design()) {
   cols <- c("cell", "equation", "design", "cell_index", "family", "scale", "trials",
-            "source", "n_draws")
+            "source", "n_draws", "base_design")
   p4 <- part4_sbc_cells()
   p4 <- p4[p4$design == "R15_r2_p70", ]
   p4$family <- "gaussian"
@@ -37,7 +38,13 @@ sbc2_cells <- function() {
   dn <- dense_sbc_cells()
   dn$source <- "dense"
   dn$n_draws <- 500L
-  out <- rbind(p4[, cols], p5[, cols], la[, cols], dn[, cols])
+  ps <- priorset_sbc_cells(design)
+  ps$source <- "priorset"
+  ps$n_draws <- 500L
+  p4$base_design <- p5$base_design <- la$base_design <- dn$base_design <- NA_character_
+  out <- rbind(p4[, cols], p5[, cols], la[, cols], dn[, cols], ps[, cols])
+  cp <- sbc_cell_prior_types(design)
+  out$prior_type <- cp$prior_type[match(out$cell, cp$cell)]
   rownames(out) <- NULL
   out
 }
@@ -49,6 +56,7 @@ sbc2_design <- function(design, cell) {
     part4 = , part5 = part5_sbc_design(design, cell),
     logaxis = logaxis_sbc_design(design, cell),
     dense = dense_sbc_design(design, cell),
+    priorset = priorset_sbc_design(design, cell),
     stop("unknown source ", cell$source, call. = FALSE)
   )
 }

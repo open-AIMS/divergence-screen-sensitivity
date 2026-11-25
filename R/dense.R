@@ -231,12 +231,18 @@ fine_derivation <- function(design, ratios = round(seq(1.18, 1.15, by = -0.0005)
   list(scan = scan, chosen = chosen, levels = c(0, lv), declines = one(fine_ratio))
 }
 
-#' Fit one equation to a dense dataset on the log axis
+#' Formula of one equation on a scenario's fitted axis
+#' @noRd
+dense_formula <- function(eq, spec) {
+  x <- if (identical(spec$x_fit, "log1p")) "log_conc" else "conc"
+  stats::as.formula(paste0("response ~ crf(", x, ", model = ", deparse(eq), ")"))
+}
+
+#' Fit one Gaussian equation to a dataset on the scenario's fitted axis
 #' @noRd
 dense_bnec <- function(eq, data, prior, spec, seed, cores = 4, ...) {
   set.seed(seed)
-  bayesnec::bnec(stats::as.formula(paste0("response ~ crf(log_conc, model = ",
-                                          deparse(eq), ")")),
+  bayesnec::bnec(dense_formula(eq, spec),
                  data = data, family = stats::gaussian(), prior = prior,
                  prior_type = spec$prior_type, seed = seed, backend = "cmdstanr",
                  cores = cores, refresh = 0, silent = 2, ...)
@@ -248,7 +254,7 @@ dense_a_priors <- function(spec, design, root) {
   path <- file.path(root, "priors", paste0(spec$scenario, ".rds"))
   d0 <- part3_simulate(spec, design, 0)
   prior <- suppressMessages(bayesnec::get_priors(
-    response ~ crf(log_conc, model = "nec4param"), data = d0,
+    dense_formula("nec4param", spec), data = d0,
     family = stats::gaussian(), prior_type = spec$prior_type
   ))
   if (!file.exists(path)) part2_save(prior, path)
@@ -257,10 +263,11 @@ dense_a_priors <- function(spec, design, root) {
 
 #' Fit nec4param to one dataset, refit it where it fails 0.125%, score both
 #'
-#' Each stage gets its diagnostics, its estimates on concentration (the
-#' inverse of the log axis is passed explicitly, because a single fit keeps
-#' no `conc` column) and its verdict under every rule. `necbeta` reads the
-#' bracketing levels on the fitted axis, where `nec` is sampled.
+#' Each stage gets its diagnostics, its estimates on concentration (on the
+#' log axis the inverse is passed explicitly, because a single fit keeps no
+#' `conc` column) and its verdict under every rule. `necbeta` reads the
+#' bracketing levels on the fitted axis, where `nec` is sampled. Also fits the
+#' concentration-axis D1 variants of R/priorset.R.
 #' @noRd
 dense_run_a <- function(spec, design, rep, root, prior, cores = 4,
                         rules = part3_rules()) {
@@ -268,7 +275,8 @@ dense_run_a <- function(spec, design, rep, root, prior, cores = 4,
   if (file.exists(p$out)) return(invisible("skipped"))
   seed <- part2_seed(spec, rep)
   data <- part3_simulate(spec, design, rep)
-  xform <- function(z) spec$offset * expm1(z)
+  log_axis <- identical(spec$x_fit, "log1p")
+  xform <- if (log_axis) function(z) spec$offset * expm1(z)
   fit1 <- part2_timed(function() dense_bnec("nec4param", data, prior, spec, seed, cores))
   part2_save(fit1$value, p$fit_primary)
   stages <- list(primary = fit1$value)
@@ -281,7 +289,8 @@ dense_run_a <- function(spec, design, rep, root, prior, cores = 4,
     timing <- rbind(timing, data.frame(stage = "refit", elapsed_s = fit2$elapsed_s,
                                        new_programs = fit2$new_programs))
   }
-  x_levels <- log1p(part3_levels(design, spec$levels) / spec$offset)
+  x_levels <- part3_levels(design, spec$levels)
+  if (log_axis) x_levels <- log1p(x_levels / spec$offset)
   t0 <- proc.time()[["elapsed"]]
   notes <- character()
   scored <- lapply(names(stages), function(st) {
@@ -299,7 +308,8 @@ dense_run_a <- function(spec, design, rep, root, prior, cores = 4,
   })
   timing$score_s <- proc.time()[["elapsed"]] - t0
   out <- list(
-    arm = "A", scenario = spec$scenario, rep = rep, seed = seed, spec = spec,
+    arm = "A", scenario = spec$scenario, rep = rep, seed = seed,
+    data_seed = part3_data_seed(spec, rep), spec = spec,
     truth = part2_truth_all(spec), data = data,
     eq = dplyr::bind_rows(lapply(scored, `[[`, "eq")),
     necbeta = dplyr::bind_rows(lapply(scored, `[[`, "necbeta")),

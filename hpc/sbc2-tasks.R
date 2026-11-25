@@ -13,7 +13,7 @@
 # default-route seconds (its collated table) times the pilot's ratio of
 # second-run seconds to first-run default-route seconds.
 for (f in c("R/simulate.R", "R/rules.R", "R/part3_sim.R", "R/part4_sim.R",
-            "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R", "R/dense.R",
+            "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R", "R/dense.R", "R/priorset.R",
             "R/sbc2.R")) source(f)
 args <- commandArgs(trailingOnly = TRUE)
 cells <- sbc2_cells()

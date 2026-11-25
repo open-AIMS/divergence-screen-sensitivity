@@ -24,7 +24,7 @@ args <- commandArgs(trailingOnly = TRUE)
 src <- if (length(args) >= 1) args[1] else "ignore/sbc2"
 dest <- if (length(args) >= 2) args[2] else "data/sbc2/sbc2_tables.rds"
 for (f in c("R/simulate.R", "R/rules.R", "R/part3_sim.R", "R/part4_sim.R",
-            "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R", "R/dense.R",
+            "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R", "R/dense.R", "R/priorset.R",
             "R/sbc2.R")) {
   source(f)
 }

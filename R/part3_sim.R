@@ -143,11 +143,23 @@ part3_scenario <- function(design, id, adequate_rep = 3L) {
   as.list(row)
 }
 
+#' Seed of one dataset of a scenario
+#'
+#' A prior-set variant (R/priorset.R) sets `data_index` to its stored cell's
+#' index, so that it fits the stored cell's datasets; its fit seeds still come
+#' from its own `index`.
+#' @noRd
+part3_data_seed <- function(spec, rep) {
+  idx <- if (is.null(spec$data_index) || is.na(spec$data_index)) spec$index else
+    spec$data_index
+  as.integer(idx * 1000L + rep)
+}
+
 #' Simulate one dataset of a Part 3 scenario
 #' @noRd
 part3_simulate <- function(spec, design, rep) {
   conc <- rep(part3_levels(design, spec$levels), each = spec$n_rep)
-  set.seed(part2_seed(spec, rep), kind = "Mersenne-Twister",
+  set.seed(part3_data_seed(spec, rep), kind = "Mersenne-Twister",
            normal.kind = "Inversion", sample.kind = "Rejection")
   mu <- part2_mean(conc, spec)
   if (identical(spec$family, "binomial")) {
