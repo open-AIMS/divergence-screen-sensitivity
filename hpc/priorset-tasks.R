@@ -9,7 +9,9 @@
 # model-average variant (pilot_pipe1*.txt) compiles its programs into the seed
 # cache before dataset 2 (pilot_pipe2*.txt) runs; a single-equation variant
 # runs datasets 1-2 in one task (pilot_single.txt). Binomial variants are in
-# files of their own (*_bin.txt), which take more memory. The pilot dir holds
+# files of their own (*_bin.txt), which take more memory, and in production so
+# are the dense and fine variants (pipe_dense.txt), which take the most. The
+# pilot dir holds
 # the fetched outputs (out/<scenario>/rep_NNN.rds and
 # sbc/out/<cell>/draw_NNN.rds). A production block is the number of datasets
 # or draws expected to take about an hour, from the pilot's mean seconds
@@ -82,8 +84,12 @@ if (length(args)) {
                  to = pmin(st + blk[[names[k]]] - 1L, to[k]), pos = seq_along(st), k = k)
     })) |> (\(d) d[order(d$pos, d$k), c("route", "name", "from", "to")])()
   }
-  w(tier("S", sc$scenario[!bin], from(sc$scenario[!bin], pilot_reps),
-         sc$n_datasets[!bin]), "pipe.txt")
+  big <- grepl("^(dense|fine)_", sc$cell)
+  rest <- !bin & !big
+  w(tier("S", sc$scenario[rest], from(sc$scenario[rest], pilot_reps),
+         sc$n_datasets[rest]), "pipe.txt")
+  w(tier("S", sc$scenario[big], from(sc$scenario[big], pilot_reps), sc$n_datasets[big]),
+    "pipe_dense.txt")
   w(tier("S", sc$scenario[bin], from(sc$scenario[bin], pilot_reps), sc$n_datasets[bin]),
     "pipe_bin.txt")
   w(tier("A", sa$scenario, from(sa$scenario, pilot_reps), sa$n_datasets), "single.txt")

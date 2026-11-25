@@ -1,7 +1,9 @@
 # Write the sbc2 task files into hpc/sbc2-tasks/.
 #
 #   Rscript hpc/sbc2-tasks.R                          # pilot.txt
-#   Rscript hpc/sbc2-tasks.R <pilot dir> [sources]    # blocks.csv, sbc2_<sources>.txt
+#   Rscript hpc/sbc2-tasks.R <pilot dir> [sources] [source=<tables file> ...]
+#                                                     # blocks_<sources>.csv,
+#                                                     # sbc2_<sources>.txt
 #
 # The pilot runs second fits of draws 1-10 of each cell whose first run is
 # complete (sources part4 and part5) and is kept. With the fetched pilot
@@ -11,7 +13,9 @@
 # the number of draws expected to take about an hour: from the pilot's mean
 # seconds where the cell was piloted, otherwise from the first run's
 # default-route seconds (its collated table) times the pilot's ratio of
-# second-run seconds to first-run default-route seconds.
+# second-run seconds to first-run default-route seconds. A first run not yet
+# collated into data/ can be read from another tables file, such as its
+# pilot's, with source=<tables file>.
 for (f in c("R/simulate.R", "R/rules.R", "R/part3_sim.R", "R/part4_sim.R",
             "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R", "R/dense.R", "R/priorset.R",
             "R/sbc2.R")) source(f)
@@ -34,6 +38,9 @@ if (length(args)) {
               logaxis = "data/logaxis/logaxis_tables.rds",
               dense = "data/dense/dense_tables.rds",
               priorset = "data/priorset/priorset_tables.rds")
+  for (a in grep("=", args[-(1:2)], value = TRUE)) {
+    tables[[sub("=.*", "", a)]] <- sub("^[^=]*=", "", a)
+  }
   # Mean default-route seconds of each cell's first run, per draw.
   first <- do.call(rbind, lapply(unique(c(pilot_sources, sources)), function(s) {
     d <- readRDS(tables[[s]])$sbc_diag

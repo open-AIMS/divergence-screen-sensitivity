@@ -1,0 +1,15 @@
+"cell","seconds","from","block"
+"R15_r2_p70_uninf__nec4param",19.9344826609901,"first run",50
+"R15_r2_p70_uninf__ecx4param",20.3713636497656,"first run",50
+"R15_r2_p70_uninf__ecxll4",20.8421763209929,"first run",50
+"R15_r2_p70_uninf__ecxll5",22.0108457830543,"first run",50
+"R15_r2_p70_uninf__ecxwb1",17.6209511649393,"first run",50
+"R15_r2_p70_uninf__ecxwb2",18.1570886712111,"first run",50
+"R15_r2_p70_uninf__ecxexp",12.4976055853561,"first run",50
+"geo_r3_p70_log_reg__nec4param",12.62461669598,"first run",50
+"geo_r3_p70_log_reg__ecx4param",17.2444871868138,"first run",50
+"geo_r3_p70_log_reg__ecxll4",16.7285733017539,"first run",50
+"geo_r3_p70_log_reg__ecxll5",21.0046422319843,"first run",50
+"geo_r3_p70_log_reg__ecxwb1",20.1670966137586,"first run",50
+"geo_r3_p70_log_reg__ecxwb2",18.1254416656326,"first run",50
+"geo_r3_p70_log_reg__ecxexp",13.3802524174143,"first run",50
