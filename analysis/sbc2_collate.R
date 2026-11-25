@@ -1,6 +1,6 @@
 # Collate the second SBC runs with the first runs' ranks.
 #
-#   Rscript analysis/sbc2_collate.R [<fetched directory> [<output file>]]
+#   Rscript analysis/sbc2_collate.R [<fetched directory> [<output file>]] [--partial]
 #
 # Reads the files fetched by `PART_DIR=sbc2 hpc/part3-hpc.sh fetch` (by default
 # into ignore/sbc2/): sbc/out/<cell>/draw_NNN.rds. The first runs are read from
@@ -21,8 +21,16 @@
 # which ranked it for five equations at draws 1-200. Every table has a
 # `prior_type` column. The thinned draws go to the git-ignored
 # <fetched directory>/sbc2_thin.rds. Stops if a run's seeds differ from the
-# code or its data or true values from the first run's (R/guard.R).
+# code, if its true values or data differ from those rebuilt from the cell's
+# prior file (read from ignore/<source>/sbc/priors/), if it was not made at the
+# production bayesnec commit, or if a cell of a source with second runs lacks
+# draws (R/guard.R). `--partial` (pilots only) reports incomplete cells
+# instead of stopping. The `ecxll5` cells whose first runs were made at
+# bd160b83 take both runs from the refits of plan section 11 (see `recfit`
+# below).
 args <- commandArgs(trailingOnly = TRUE)
+partial <- "--partial" %in% args
+args <- args[args != "--partial"]
 src <- if (length(args) >= 1) args[1] else "ignore/sbc2"
 dest <- if (length(args) >= 2) args[2] else "data/sbc2/sbc2_tables.rds"
 for (f in c("R/simulate.R", "R/rules.R", "R/part3_sim.R", "R/part4_sim.R",
@@ -34,8 +42,18 @@ design <- part2_read_design()
 files <- list.files(file.path(src, "sbc", "out"), "^draw_[0-9]+\\.rds$", recursive = TRUE,
                     full.names = TRUE)
 runs <- lapply(files, readRDS)
-cells <- sbc2_cells(design)
-guard_sbc2(runs, cells)
+all_cells <- sbc2_cells(design)
+cells <- all_cells
+guard_sbc2(runs, cells,
+           prior_file = function(row) {
+             file.path("ignore", row$source, "sbc", "priors", paste0(row$cell, ".rds"))
+           },
+           design_of = function(row) sbc2_design(design, row))
+guard_commit(runs, guard_allowed_commits(), "second runs")
+run_cells <- vapply(runs, `[[`, "", "cell")
+todo <- cells[cells$in_sbc2 & cells$source %in% cells$source[cells$cell %in% run_cells], ]
+guard_complete(run_cells, vapply(runs, `[[`, 1, "i"),
+               stats::setNames(todo$n_draws, todo$cell), partial, "second runs")
 cells <- cells[cells$cell %in% vapply(runs, `[[`, "", "cell"), ]
 tag <- function(o, d) {
   if (is.null(d) || !NROW(d)) return(NULL)
@@ -71,7 +89,7 @@ first <- lapply(unique(cells$source), function(s) {
     return(NULL)
   }
   t <- read_collated(tables[[s]], design)
-  keep <- cells$cell[cells$source == s]
+  keep <- cells$cell[cells$source == s & cells$in_sbc2]
   r <- t$sbc_ranks[t$sbc_ranks$cell %in% keep, ]
   d <- t$sbc_diag[t$sbc_diag$cell %in% keep, ]
   if (identical(s, "part4")) {
@@ -82,6 +100,26 @@ first <- lapply(unique(cells$source), function(s) {
   list(ranks = r[, c("cell", "i", "route", "quantity", "rank", "L")],
        diag = d[, c("cell", "i", "route", "div_ratio")])
 })
+# The `ecxll5` cells whose stored first runs were made at bd160b83 take both
+# runs from the refits of plan section 11. Once collated, those are expected in
+# data/recfit/recfit_tables.rds as `sbc_ranks` and `sbc_diag` (first runs) and
+# `sbc2_ranks` and `sbc2_diag` (second runs), in the formats of these tables.
+recfit_cells <- all_cells$cell[!all_cells$in_sbc2]
+recfit_path <- "data/recfit/recfit_tables.rds"
+if (file.exists(recfit_path)) {
+  rf <- read_collated(recfit_path, design)
+  first <- c(first, list(list(
+    ranks = rf$sbc_ranks[rf$sbc_ranks$cell %in% recfit_cells,
+                         c("cell", "i", "route", "quantity", "rank", "L")],
+    diag = rf$sbc_diag[rf$sbc_diag$cell %in% recfit_cells,
+                       c("cell", "i", "route", "div_ratio")]
+  )))
+  ranks <- dplyr::bind_rows(ranks, rf$sbc2_ranks[rf$sbc2_ranks$cell %in% recfit_cells, ])
+  diag <- dplyr::bind_rows(diag, rf$sbc2_diag[rf$sbc2_diag$cell %in% recfit_cells, ])
+} else {
+  message("no refits of plan section 11 collated; left out: ",
+          paste(recfit_cells, collapse = ", "))
+}
 first_ranks <- dplyr::bind_rows(lapply(first, `[[`, "ranks"))
 first_diag <- dplyr::bind_rows(lapply(first, `[[`, "diag"))
 second_div <- dplyr::select(diag, cell, i, div_second = div_ratio)

@@ -1,6 +1,6 @@
 # Collate the Part 2 outputs into the tables the report reads.
 #
-#   Rscript analysis/part2_collate.R [<fetched directory> [<output file>]]
+#   Rscript analysis/part2_collate.R [<fetched directory> [<output file>]] [--partial]
 #
 # Reads the per-replicate files fetched by `hpc/part2-hpc.sh fetch` (by default
 # into ignore/part2/) and writes data/part2/part2_tables.rds, a list of:
@@ -8,8 +8,12 @@
 # `a_necbeta`, `a_timing`, `b_eq` (arm B, one row per equation and route),
 # `b_avg` (one row per rule and route), `b_timing` and `meta`. Every
 # concentration is on the normalised scale of the design. Stops if an output
-# differs from the current scenario definitions (R/guard.R).
+# differs from the current scenario definitions or was fitted at another
+# bayesnec commit, or if a scenario lacks datasets (R/guard.R).
+# `--partial` (pilots only) reports incomplete cells instead of stopping.
 args <- commandArgs(trailingOnly = TRUE)
+partial <- "--partial" %in% args
+args <- args[args != "--partial"]
 src <- if (length(args)) args[1] else "ignore/part2"
 dest <- if (length(args) >= 2) args[2] else "data/part2/part2_tables.rds"
 for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
@@ -42,6 +46,21 @@ defs <- sc
 defs$prior_type <- design$fit_request$prior_type
 guard_outputs(c(a_avg, a_sum, b_avg, b_sum), defs,
               function(s, rep) part2_simulate(s, design, rep), label = "Part 2 outputs")
+guard_commit(c(a_avg, a_sum, b_avg, b_sum), guard_allowed_commits(stored = TRUE),
+             "Part 2 outputs")
+# 100 datasets per scenario, each arm and file kind checked on its own.
+count <- function(x, arm) {
+  want <- sc$scenario[sc$arm == arm]
+  guard_complete(vapply(x, `[[`, "", "scenario"),
+                 vapply(x, function(o) as.integer(o$rep), integer(1)),
+                 stats::setNames(rep(100L, length(want)), want), partial,
+                 paste("Part 2 arm", arm, "datasets"))
+}
+count(a_avg, "A")
+count(a_sum, "A")
+count(b_avg, "B")
+count(b_sum[vapply(b_sum, function(o) !identical(o$route, "refit"), logical(1))], "B")
+count(b_sum[vapply(b_sum, function(o) identical(o$route, "refit"), logical(1))], "B")
 
 a_fits <- dplyr::bind_rows(lapply(a_avg, function(x) tag(x, x$eq)))
 a_necbeta <- dplyr::bind_rows(lapply(a_sum, function(x) tag(x, x$necbeta)))
@@ -49,6 +68,8 @@ a_timing <- dplyr::bind_rows(lapply(a_sum, function(x) tag(x, x$timing)))
 b_eq <- dplyr::bind_rows(lapply(b_avg, function(x) tag(x, x$eq)))
 b_avg_tab <- dplyr::bind_rows(lapply(b_avg, function(x) tag(x, x$avg)))
 guard_avg_seeds(b_avg_tab, defs, "Part 2 averages")
+guard_rules(a_fits, label = "Part 2 arm A verdicts")
+guard_rules(b_eq, label = "Part 2 arm B verdicts")
 b_timing <- dplyr::bind_rows(lapply(b_sum, function(x) {
   tag(x, cbind(route = if (is.null(x$route)) "primary" else x$route, x$timing))
 }))

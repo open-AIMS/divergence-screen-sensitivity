@@ -1,6 +1,6 @@
 # Collate the stacking check.
 #
-#   Rscript analysis/stacking_collate.R [<fetched directory> [<output file>]]
+#   Rscript analysis/stacking_collate.R [<fetched directory> [<output file>]] [--partial]
 #
 # Reads the files fetched by `PART_DIR=stacking hpc/part3-hpc.sh fetch` (by
 # default into ignore/stacking/): out/<scenario>/rep_NNN.rds. Writes (by
@@ -19,8 +19,12 @@
 #   geo_r3_p70_log);
 # - `meta`.
 # Every table has a `prior_type` column. Stops if an output differs from the
-# current definitions (R/guard.R).
+# current definitions or was not made at the production bayesnec commit, or
+# if a scenario lacks datasets (R/guard.R). `--partial` (pilots only) reports
+# incomplete scenarios instead of stopping.
 args <- commandArgs(trailingOnly = TRUE)
+partial <- "--partial" %in% args
+args <- args[args != "--partial"]
 src <- if (length(args) >= 1) args[1] else "ignore/stacking"
 dest <- if (length(args) >= 2) args[2] else "data/stacking/stacking_tables.rds"
 for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
@@ -46,6 +50,11 @@ tag <- function(o, d) cbind(scenario = o$scenario, rep = o$rep, d, stringsAsFact
 eq <- dplyr::bind_rows(lapply(res, function(o) tag(o, o$eq)))
 avg <- dplyr::bind_rows(lapply(res, function(o) tag(o, o$avg)))
 guard_avg_seeds(avg, scenarios, "stacking averages")
+guard_commit(res, guard_allowed_commits(), "stacking outputs")
+guard_complete(vapply(res, `[[`, "", "scenario"), vapply(res, `[[`, 1, "rep"),
+               stats::setNames(rep(50L, nrow(scenarios)), scenarios$scenario), partial,
+               "stacking datasets")
+guard_rules(eq, label = "stacking verdicts")
 
 # The pseudo-BMA rows repeat the pipeline's averages with the same seeds.
 keys <- c("scenario", "rep", "route", "rule")

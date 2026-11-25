@@ -32,6 +32,7 @@ if (tk$route != "C") stop("unknown route ", tk$route)
 cells <- sbc2_cells()
 cell <- cells[cells$cell == tk$name, ]
 if (nrow(cell) != 1L) stop("unknown cell ", tk$name)
+if (!cell$in_sbc2) stop(tk$name, " takes its runs from the refits of plan section 11")
 nm_cache <- file.path(cache, tk$name)
 dir.create(nm_cache, recursive = TRUE, showWarnings = FALSE)
 if (nzchar(seed_root)) {

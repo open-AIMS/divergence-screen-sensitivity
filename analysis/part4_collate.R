@@ -1,6 +1,6 @@
 # Collate the Part 4 outputs into the tables the report reads.
 #
-#   Rscript analysis/part4_collate.R [<fetched directory> [<output file>]]
+#   Rscript analysis/part4_collate.R [<fetched directory> [<output file>]] [--partial]
 #
 # Reads the files fetched by `PART_DIR=part4 hpc/part3-hpc.sh fetch` (by default
 # into ignore/part4/): sbc/priors/<cell>.rds, sbc/out/<cell>/draw_NNN.rds and
@@ -10,13 +10,18 @@
 # `sbc_diag` (one row per draw and route: sampler diagnostics), `sbc_ranks`
 # (one row per draw, route and quantity), `scenarios`, `avg`, `eq`, `fits` (the
 # pipeline designs, as in Part 3) and `meta`. Concentrations are on the normalised scale.
-# Stops if an output differs from the current definitions (R/guard.R).
+# Stops if an output differs from the current definitions or was fitted at
+# another bayesnec commit, or if a cell lacks draws or datasets (R/guard.R);
+# rebuilding the SBC priors needs bayesnec.
+# `--partial` (pilots only) reports incomplete cells instead of stopping.
 args <- commandArgs(trailingOnly = TRUE)
+partial <- "--partial" %in% args
+args <- args[args != "--partial"]
 src <- if (length(args)) args[1] else "ignore/part4"
 dest <- if (length(args) >= 2) args[2] else "data/part4/part4_tables.rds"
 for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
-            "R/part4_sim.R", "R/part4_sbc.R", "R/part4_score.R", "R/part5_sbc.R",
-            "R/guard.R")) {
+            "R/part2_fit.R", "R/part4_sim.R", "R/part4_sbc.R", "R/part4_score.R",
+            "R/part5_sbc.R", "R/guard.R")) {
   source(f)
 }
 design <- part2_read_design("data/part2/design.rds")
@@ -43,7 +48,11 @@ draws <- read_all(file.path(src, "sbc", "out"), "^draw_[0-9]+\\.rds$")
 cells$prior_type <- vapply(cells$design, function(d) part4_sbc_design(design, d)$prior_type, "")
 guard_sbc(draws, cells, pri, function(row) {
   part5_sbc_design(design, list(family = "gaussian", design = row$design))
-}, "Part 4 SBC outputs")
+}, label = "Part 4 SBC outputs")
+guard_commit(draws, guard_allowed_commits(stored = TRUE), "Part 4 SBC outputs",
+             ecxll5_cells = cells$cell[cells$equation == "ecxll5"])
+guard_complete(vapply(draws, `[[`, "", "cell"), vapply(draws, `[[`, 1, "i"),
+               stats::setNames(rep(500L, nrow(cells)), cells$cell), partial, "Part 4 SBC draws")
 sbc_draws <- dplyr::bind_rows(lapply(draws, function(o) {
   th <- as.list(o$theta)
   names(th) <- sub("^b_(.*)_Intercept$", "\\1", names(th))
@@ -72,6 +81,9 @@ scenarios <- cbind(sc, as.data.frame(t), row.names = NULL)
 new <- read_all(file.path(src, "out"), "^rep_[0-9]+\\.rds$")
 guard_outputs(new, scenarios, function(s, rep) part3_simulate(s, design, rep),
               label = "Part 4 pipeline outputs")
+guard_commit(new, guard_allowed_commits(stored = TRUE), "Part 4 pipeline outputs")
+guard_complete(vapply(new, `[[`, "", "scenario"), vapply(new, `[[`, 1, "rep"),
+               stats::setNames(rep(50L, nrow(sc)), sc$scenario), partial, "Part 4 datasets")
 tag2 <- function(x, d) {
   if (is.null(d) || !nrow(d)) return(NULL)
   cbind(scenario = x$scenario, rep = x$rep, d, stringsAsFactors = FALSE)
@@ -79,6 +91,7 @@ tag2 <- function(x, d) {
 avg <- dplyr::bind_rows(lapply(new, function(x) tag2(x, x$avg)))
 eq <- dplyr::bind_rows(lapply(new, function(x) tag2(x, x$eq)))
 guard_avg_seeds(avg, scenarios, "Part 4 averages")
+guard_rules(eq, label = "Part 4 verdicts")
 fits <- dplyr::bind_rows(lapply(new, function(x) {
   data.frame(scenario = x$scenario, rep = x$rep,
              n_fitted = nrow(x$diag_primary),

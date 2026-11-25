@@ -1,6 +1,6 @@
 # Collate the log-axis outputs into the tables of Parts 3 to 5.
 #
-#   Rscript analysis/logaxis_collate.R [<fetched directory> [<output file>]]
+#   Rscript analysis/logaxis_collate.R [<fetched directory> [<output file>]] [--partial]
 #
 # Reads the files fetched by `PART_DIR=logaxis hpc/part3-hpc.sh fetch` (by
 # default into ignore/logaxis/): out/<scenario>/rep_NNN.rds,
@@ -16,8 +16,13 @@
 # Estimates, truths and the `nec` and `ec50` ranks are on the concentration
 # scale. Every table of fits has a `prior_type` column. The thinned SBC draws
 # go to the git-ignored <fetched directory>/logaxis_thin.rds. Stops if an
-# output differs from the current definitions (R/guard.R).
+# output differs from the current definitions or was fitted at another
+# bayesnec commit, or if a cell lacks datasets or draws (R/guard.R);
+# rebuilding the SBC priors needs bayesnec.
+# `--partial` (pilots only) reports incomplete cells instead of stopping.
 args <- commandArgs(trailingOnly = TRUE)
+partial <- "--partial" %in% args
+args <- args[args != "--partial"]
 src <- if (length(args) >= 1) args[1] else "ignore/logaxis"
 dest <- if (length(args) >= 2) args[2] else "data/logaxis/logaxis_tables.rds"
 for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
@@ -40,6 +45,10 @@ scenarios <- cbind(sc, as.data.frame(tr), row.names = NULL)
 new <- read_all(file.path(src, "out"), "^rep_[0-9]+\\.rds$")
 guard_outputs(new, scenarios, function(s, rep) part3_simulate(s, design, rep),
               label = "log-axis pipeline outputs")
+guard_commit(new, guard_allowed_commits(stored = TRUE), "log-axis pipeline outputs")
+guard_complete(vapply(new, `[[`, "", "scenario"), vapply(new, `[[`, 1, "rep"),
+               stats::setNames(rep(50L, nrow(sc)), sc$scenario), partial,
+               "log-axis datasets")
 tag2 <- function(x, d) {
   if (is.null(d) || !nrow(d)) return(NULL)
   cbind(scenario = x$scenario, rep = x$rep, d, stringsAsFactors = FALSE)
@@ -47,6 +56,7 @@ tag2 <- function(x, d) {
 avg <- dplyr::bind_rows(lapply(new, function(x) tag2(x, x$avg)))
 eq <- dplyr::bind_rows(lapply(new, function(x) tag2(x, x$eq)))
 guard_avg_seeds(avg, scenarios, "log-axis averages")
+guard_rules(eq, label = "log-axis verdicts")
 decline <- c("nec3param", "nec4param", "neclin", "ecxlin", "ecxexp", "ecxsigm",
              "ecx4param", "ecxwb1", "ecxwb2", "ecxwb1p3", "ecxwb2p3", "ecxll5",
              "ecxll4", "ecxll3", "ecxflat")
@@ -84,7 +94,12 @@ if (nrow(sbc_cells)) {
 }
 draws <- read_all(file.path(src, "sbc", "out"), "^draw_[0-9]+\\.rds$")
 guard_sbc(draws, merge(cells, sbc_cell_prior_types(design), by = "cell"), pri,
-          function(row) logaxis_sbc_design(design, row), "log-axis SBC outputs")
+          function(row) logaxis_sbc_design(design, row), label = "log-axis SBC outputs")
+guard_commit(draws, guard_allowed_commits(stored = TRUE), "log-axis SBC outputs",
+             ecxll5_cells = cells$cell[cells$equation == "ecxll5"])
+guard_complete(vapply(draws, `[[`, "", "cell"), vapply(draws, `[[`, 1, "i"),
+               stats::setNames(rep(500L, nrow(cells)), cells$cell), partial,
+               "log-axis SBC draws")
 sbc_draws <- dplyr::bind_rows(lapply(draws, function(o) {
   th <- as.list(o$theta)
   names(th) <- sub("^b_(.*)_Intercept$", "\\1", names(th))

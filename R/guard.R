@@ -28,6 +28,116 @@ guard_stop <- function(bad, label) {
        paste(utils::head(bad, 20), collapse = "\n"), call. = FALSE)
 }
 
+#' The `bayesnec` commit of the production runs (plan section 11)
+#'
+#' The commit with the fix of #600. Fill it in when the fix lands: until then
+#' every output of an analysis that runs only at that commit is refused.
+#' @noRd
+guard_production_commit <- NA_character_
+
+#' The commit of the stored results of Parts 2-5 and the log-axis refit
+#' @noRd
+guard_stored_commit <- "bd160b834d6f3b9343c470ff1c4b3a76af917c40"
+
+#' Whether the stored `ecxll5` SBC cells have been replaced by the refits of
+#' plan section 11
+#'
+#' Set it to TRUE once those refits are collated: the stored cells' `ecxll5`
+#' draws at the stored commit are then refused.
+#' @noRd
+guard_ecxll5_refitted <- FALSE
+
+#' Commits an analysis accepts
+#'
+#' @param stored TRUE for the stored results of Parts 2-5 and the log-axis
+#'   refit, which also accept the stored commit.
+#' @noRd
+guard_allowed_commits <- function(stored = FALSE) {
+  out <- guard_production_commit[!is.na(guard_production_commit)]
+  if (stored) out <- c(out, guard_stored_commit)
+  out
+}
+
+#' Stop on outputs fitted at a `bayesnec` commit outside the allow-list
+#'
+#' Reads the commit each output's `session` records. With `ecxll5_cells`,
+#' draws of those cells may carry the stored commit only while
+#' `guard_ecxll5_refitted` is FALSE.
+#' @param outputs A list of outputs, each with `session$bayesnec_sha`.
+#' @param allowed Full or abbreviated commit hashes.
+#' @noRd
+guard_commit <- function(outputs, allowed, label = "outputs", ecxll5_cells = character()) {
+  if (!length(allowed) && length(outputs)) {
+    stop(label, ": no bayesnec commit is allowed yet; set guard_production_commit ",
+         "in R/guard.R", call. = FALSE)
+  }
+  sha <- vapply(outputs, function(o) {
+    v <- o$session$bayesnec_sha
+    if (is.null(v) || !length(v) || is.na(v)) NA_character_ else as.character(v)
+  }, "")
+  name <- vapply(outputs, function(o) {
+    paste(if (!is.null(o$scenario)) o$scenario else o$cell,
+          if (!is.null(o$rep)) o$rep else o$i)
+  }, "")
+  ok <- vapply(seq_along(sha), function(j) {
+    if (is.na(sha[j])) return(FALSE)
+    allow <- allowed
+    if (guard_ecxll5_refitted && !is.null(outputs[[j]]$cell) &&
+          outputs[[j]]$cell %in% ecxll5_cells) {
+      allow <- setdiff(allow, guard_stored_commit)
+    }
+    any(startsWith(sha[j], allow) | startsWith(allow, sha[j]))
+  }, logical(1))
+  guard_stop(sprintf("%s: bayesnec %s", name[!ok], sha[!ok]), label)
+  invisible(length(outputs))
+}
+
+#' Stop when the outputs of a cell are not the specified set
+#'
+#' Each name must have outputs numbered 1 to its specified number, once each,
+#' and no other name may appear. `partial = TRUE`, for a pilot only, reports
+#' the counts and does not stop.
+#' @param names,numbers The scenario or cell and the dataset or draw of each
+#'   output.
+#' @param expected Named integer vector of the specified numbers.
+#' @noRd
+guard_complete <- function(names, numbers, expected, partial = FALSE, label = "outputs") {
+  bad <- character()
+  for (nm in union(names(expected), unique(names))) {
+    have <- sort(numbers[names == nm])
+    want <- if (nm %in% names(expected)) seq_len(expected[[nm]]) else integer()
+    if (!identical(as.integer(have), as.integer(want))) {
+      bad <- c(bad, sprintf("%s: %d of %d", nm, length(have), length(want)))
+    }
+  }
+  if (!length(bad)) return(invisible(TRUE))
+  if (partial) {
+    message(label, ": partial collation, ", length(bad), " cells incomplete")
+    return(invisible(FALSE))
+  }
+  stop(label, ": ", length(bad), " cells are not complete:\n",
+       paste(utils::head(bad, 20), collapse = "\n"), call. = FALSE)
+}
+
+#' Stop when a table's rule verdicts differ from the current thresholds
+#'
+#' Recomputes every `pass_<rule>` column of an equation table from its
+#' diagnostics with `passes_rule()` and the `div_max` of `rules`.
+#' @noRd
+guard_rules <- function(eq, rules = part3_rules(), label = "rule verdicts") {
+  if (is.null(eq) || !nrow(eq)) return(invisible(0L))
+  bad <- character()
+  for (r in rules$rule) {
+    col <- paste0("pass_", r)
+    if (!col %in% names(eq)) next
+    want <- passes_rule(eq, rules$div_max[rules$rule == r])
+    n <- sum(eq[[col]] != want, na.rm = TRUE)
+    if (n) bad <- c(bad, sprintf("%s: %d rows", r, n))
+  }
+  guard_stop(bad, label)
+  invisible(nrow(eq))
+}
+
 #' Guard pipeline and single-equation outputs
 #'
 #' @param outputs A list of outputs, each with `scenario` and `rep` and any of
@@ -132,18 +242,33 @@ avg_seed_mismatch <- function(avg, defs) {
 #'
 #' Each draw's cell must be defined, its prior file must carry the cell's
 #' `cell_index`, its true values must be row `i` of the prior file's draws,
-#' its data must be rebuilt from those values and the data seed, and a prior
-#' set recorded with the draw or the prior file must be the cell's.
+#' its data must be rebuilt from those values and the data seed, and its prior
+#' set must be the cell's: as recorded with the draw or the prior file, or,
+#' where neither records it, by rebuilding the prior with `prior_of`.
 #' @param draws A list of SBC outputs.
 #' @param cells The current cells, with `cell`, `cell_index`, `equation` and
 #'   `prior_type`.
-#' @param priors A list of prior files (each with `cell` and `draws`).
+#' @param priors A list of prior files (each with `cell`, `prior` and `draws`).
 #' @param design_of Function of a cell row giving its design list.
+#' @param prior_of Function of a cell row and its design giving the prior the
+#'   cell fixes; `part5_sbc_prior()` builds it with `bayesnec::get_priors()`.
 #' @noRd
-guard_sbc <- function(draws, cells, priors, design_of, label = "SBC outputs") {
+guard_sbc <- function(draws, cells, priors, design_of,
+                      prior_of = function(row, dd) part5_sbc_prior(row$equation, dd),
+                      label = "SBC outputs") {
   bad <- character()
   pri <- stats::setNames(priors, vapply(priors, function(p) p$cell$cell, ""))
   dds <- list()
+  prior_ok <- list()
+  # Entries compared as text, so that the order of rows does not matter.
+  same_prior <- function(a, b) {
+    key <- function(x) {
+      x <- as.data.frame(x)[, c("prior", "class", "nlpar", "lb", "ub")]
+      x[is.na(x)] <- ""
+      sort(do.call(paste, c(x, sep = "|")))
+    }
+    identical(key(a), key(b))
+  }
   for (o in draws) {
     row <- cells[cells$cell == o$cell, , drop = FALSE]
     if (nrow(row) != 1L) {
@@ -169,6 +294,12 @@ guard_sbc <- function(draws, cells, priors, design_of, label = "SBC outputs") {
       why <- c(why, "prior set")
     }
     if (is.null(dds[[o$cell]])) dds[[o$cell]] <- design_of(row)
+    if (!is.null(p) && is.null(p$prior_type) && is.null(o$prior_type)) {
+      if (is.null(prior_ok[[o$cell]])) {
+        prior_ok[[o$cell]] <- same_prior(p$prior, prior_of(row, dds[[o$cell]]))
+      }
+      if (!prior_ok[[o$cell]]) why <- c(why, "prior")
+    }
     theta <- as.list(o$theta)
     seed <- part4_sbc_seeds(row$cell_index, o$i)[["data"]]
     sim <- part5_sbc_data(row$equation, theta, dds[[o$cell]], seed)
@@ -184,12 +315,16 @@ guard_sbc <- function(draws, cells, priors, design_of, label = "SBC outputs") {
 
 #' Guard second SBC runs
 #'
-#' Each run's cell must be defined, its three seeds must be the code's, and
-#' its data and true values must not differ from the first run's where that
-#' was checked when it ran.
+#' Each run's cell must be defined and its three seeds must be the code's. Its
+#' true values must be row `i` of the cell's prior file and its data must be
+#' rebuilt from them and the data seed, as `guard_sbc()` checks a first run.
+#' @param prior_file Function of a cell row giving the path of its prior file.
+#' @param design_of Function of a cell row giving its design list.
 #' @noRd
-guard_sbc2 <- function(runs, cells, label = "second runs") {
+guard_sbc2 <- function(runs, cells, prior_file, design_of, label = "second runs") {
   bad <- character()
+  pds <- list()
+  dds <- list()
   for (o in runs) {
     row <- cells[cells$cell == o$cell, , drop = FALSE]
     if (nrow(row) != 1L) {
@@ -199,8 +334,20 @@ guard_sbc2 <- function(runs, cells, label = "second runs") {
     why <- character()
     want <- sbc2_seeds(row$cell_index, o$i)
     if (!guard_same(unname(o$seeds[names(want)]), unname(want))) why <- c(why, "seeds")
-    if (isFALSE(o$data_match)) why <- c(why, "data")
-    if (isFALSE(o$theta_match)) why <- c(why, "truth")
+    if (is.null(pds[[o$cell]])) {
+      f <- prior_file(row)
+      pds[[o$cell]] <- if (file.exists(f)) readRDS(f) else FALSE
+      dds[[o$cell]] <- design_of(row)
+    }
+    pd <- pds[[o$cell]]
+    if (isFALSE(pd)) {
+      why <- c(why, "no prior file")
+    } else {
+      theta <- as.list(pd$draws[o$i, , drop = FALSE])
+      if (!guard_same(unname(unlist(theta)), unname(o$theta))) why <- c(why, "truth")
+      sim <- part5_sbc_data(row$equation, theta, dds[[o$cell]], want[["data"]])
+      if (!identical(as.numeric(o$data), as.numeric(sim$response))) why <- c(why, "data")
+    }
     if (length(why)) {
       bad <- c(bad, sprintf("%s draw %d: %s", o$cell, o$i, paste(why, collapse = ", ")))
     }

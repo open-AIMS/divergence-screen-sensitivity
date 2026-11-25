@@ -1,6 +1,6 @@
 # Collate the dense design into the tables of Parts 2 to 5.
 #
-#   Rscript analysis/dense_collate.R [<fetched directory> [<output file>]]
+#   Rscript analysis/dense_collate.R [<fetched directory> [<output file>]] [--partial]
 #
 # Reads the files fetched by `PART_DIR=dense hpc/part3-hpc.sh fetch` (by default
 # into ignore/dense/): out/<scenario>/rep_NNN.rds (model-average and
@@ -20,8 +20,13 @@
 # Estimates, truths and the `nec` and `ec50` ranks are on the concentration
 # scale. Every table of fits has a `prior_type` column. The thinned SBC draws
 # go to the git-ignored <fetched directory>/dense_thin.rds. Stops if an output
-# differs from the current definitions (R/guard.R).
+# differs from the current definitions or was not fitted at the production
+# bayesnec commit, or if a cell lacks datasets or draws (R/guard.R);
+# rebuilding the SBC priors needs bayesnec. `--partial` (pilots only) reports
+# incomplete cells instead of stopping.
 args <- commandArgs(trailingOnly = TRUE)
+partial <- "--partial" %in% args
+args <- args[args != "--partial"]
 src <- if (length(args) >= 1) args[1] else "ignore/dense"
 dest <- if (length(args) >= 2) args[2] else "data/dense/dense_tables.rds"
 for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
@@ -73,6 +78,13 @@ a_scenarios <- with_truths(dense_a_scenarios(design), dense_a_scenario)
 guard_outputs(out, dplyr::bind_rows(scenarios, a_scenarios),
               function(s, rep) part3_simulate(s, design, rep), label = "dense outputs")
 guard_avg_seeds(avg, scenarios, "dense averages")
+guard_commit(out, guard_allowed_commits(), "dense outputs")
+guard_complete(vapply(out, `[[`, "", "scenario"), vapply(out, `[[`, 1, "rep"),
+               c(stats::setNames(rep(50L, nrow(scenarios)), scenarios$scenario),
+                 stats::setNames(rep(100L, nrow(a_scenarios)), a_scenarios$scenario)),
+               partial, "dense datasets")
+guard_rules(eq, label = "dense verdicts")
+guard_rules(dplyr::bind_rows(lapply(single, `[[`, "eq")), label = "dense single-equation verdicts")
 
 a_eq <- dplyr::bind_rows(lapply(single, function(o) {
   tag2(o, cbind(seed = o$seed, o$eq))
@@ -103,7 +115,10 @@ if (nrow(sbc_cells)) {
 }
 draws <- read_all(file.path(src, "sbc", "out"), "^draw_[0-9]+\\.rds$")
 guard_sbc(draws, merge(cells, sbc_cell_prior_types(design), by = "cell"), pri,
-          function(row) dense_sbc_design(design, row), "dense SBC outputs")
+          function(row) dense_sbc_design(design, row), label = "dense SBC outputs")
+guard_commit(draws, guard_allowed_commits(), "dense SBC outputs")
+guard_complete(vapply(draws, `[[`, "", "cell"), vapply(draws, `[[`, 1, "i"),
+               stats::setNames(rep(500L, nrow(cells)), cells$cell), partial, "dense SBC draws")
 sbc_draws <- dplyr::bind_rows(lapply(draws, function(o) {
   th <- as.list(o$theta)
   names(th) <- sub("^b_(.*)_Intercept$", "\\1", names(th))
@@ -111,6 +126,9 @@ sbc_draws <- dplyr::bind_rows(lapply(draws, function(o) {
                    family = o$family, scale = o$scale, trials = o$trials, i = o$i,
                    seed_data = part4_sbc_seeds(cells$cell_index[cells$cell == o$cell],
                                                o$i)[["data"]],
+                   seed_fit = part4_sbc_seeds(cells$cell_index[cells$cell == o$cell],
+                                              o$i)[["fit"]],
+                   seed_prior = 9e8 + cells$cell_index[cells$cell == o$cell],
                    flat = o$flags[["flat"]], rising = o$flags[["rising"]],
                    fit_error = !is.null(o$error), refit_error = !is.null(o$refit_error),
                    seconds = o$seconds,

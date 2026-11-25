@@ -6,7 +6,7 @@
 # `from` to `to` of `scenario` (see stacking_scenarios()). The fits are read in
 # place from the scenario's source directory beside PART3_BASE, never written;
 # outputs go to PART3_BASE/out/<scenario>/. A dataset whose pipeline has not
-# finished is reported as missing and left for a later task.
+# finished stops the task with an error.
 args <- commandArgs(trailingOnly = TRUE)
 tasks <- utils::read.table(args[1], col.names = c("route", "name", "from", "to"),
                            stringsAsFactors = FALSE)

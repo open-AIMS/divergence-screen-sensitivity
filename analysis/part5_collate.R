@@ -1,6 +1,6 @@
 # Collate the Part 5 outputs into the tables the report reads.
 #
-#   Rscript analysis/part5_collate.R [<fetched directory> [<output file>]]
+#   Rscript analysis/part5_collate.R [<fetched directory> [<output file>]] [--partial]
 #
 # Reads the files fetched by `PART_DIR=part5 hpc/part3-hpc.sh fetch` (by default
 # into ignore/part5/): sbc/priors/<cell>.rds and sbc/out/<cell>/draw_NNN.rds.
@@ -12,13 +12,17 @@
 # NSEC cells' ranks beside Part 4's for the same draws) and `meta`.
 # The thinned draws themselves, about 10 KB per fit, go to the git-ignored
 # <fetched directory>/part5_thin.rds. Stops if an output differs from the
-# current definitions (R/guard.R).
+# current definitions or was fitted at another bayesnec commit, or if a cell
+# lacks draws (R/guard.R); rebuilding the SBC priors needs bayesnec.
+# `--partial` (pilots only) reports incomplete cells instead of stopping.
 args <- commandArgs(trailingOnly = TRUE)
+partial <- "--partial" %in% args
+args <- args[args != "--partial"]
 src <- if (length(args)) args[1] else "ignore/part5"
 dest <- if (length(args) >= 2) args[2] else "data/part5/part5_tables.rds"
 for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
-            "R/part4_sim.R", "R/part4_sbc.R", "R/part4_score.R",
-            "R/part5_sbc.R", "R/guard.R")) {
+            "R/part2_fit.R", "R/part4_sim.R", "R/part4_sbc.R",
+            "R/part4_score.R", "R/part5_sbc.R", "R/guard.R")) {
   source(f)
 }
 design <- part2_read_design("data/part2/design.rds")
@@ -50,7 +54,12 @@ cells$prior_type <- vapply(seq_len(nrow(cells)), function(k) {
   part4_sbc_design(design, cells$design[k])$prior_type
 }, "")
 guard_sbc(draws, cells, pri, function(row) part5_sbc_design(design, row),
-          "Part 5 SBC outputs")
+          label = "Part 5 SBC outputs")
+guard_commit(draws, guard_allowed_commits(stored = TRUE), "Part 5 SBC outputs")
+# Part 5 ran draws 1-200 of the NSEC cells and 1-300 of the binomial cells.
+guard_complete(vapply(draws, `[[`, "", "cell"), vapply(draws, `[[`, 1, "i"),
+               stats::setNames(ifelse(cells$family == "binomial", 300L, 200L), cells$cell),
+               partial, "Part 5 SBC draws")
 # The step share reads a binomial count as a proportion of its trials.
 step_of <- function(o) {
   dd <- dds[[o$cell]]

@@ -16,7 +16,10 @@ sbc2_seed_offset <- 7e8
 #' prior file and first fits; `n_draws` is the size of the first run. A cell
 #' is added by listing it here; `cell_index` stays the first run's, so the
 #' data and seeds are the first run's. `base_design` is set for the prior-set
-#' variants only.
+#' variants only. `in_sbc2` is FALSE for the `ecxll5` cells whose first runs
+#' were made at bd160b83 (Part 4 and the log-axis refit): their first and
+#' second runs both come from the refits of plan section 11, so no task here
+#' runs them.
 #' @noRd
 sbc2_cells <- function(design = part2_read_design()) {
   cols <- c("cell", "equation", "design", "cell_index", "family", "scale", "trials",
@@ -45,6 +48,7 @@ sbc2_cells <- function(design = part2_read_design()) {
   out <- rbind(p4[, cols], p5[, cols], la[, cols], dn[, cols], ps[, cols])
   cp <- sbc_cell_prior_types(design)
   out$prior_type <- cp$prior_type[match(out$cell, cp$cell)]
+  out$in_sbc2 <- !(out$equation == "ecxll5" & out$source %in% c("part4", "logaxis"))
   rownames(out) <- NULL
   out
 }

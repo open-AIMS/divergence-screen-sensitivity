@@ -172,14 +172,18 @@ stacking_route <- function(x, spec, rep, route_i, cores = 1, rules = part3_rules
 #' Stacking check of one stored dataset, both routes
 #'
 #' A route whose refit file does not exist refitted nothing and is the primary
-#' set. Writes `<out_root>/out/<scenario>/rep_NNN.rds`.
+#' set. Writes `<out_root>/out/<scenario>/rep_NNN.rds`. Stops if the
+#' pipeline has not finished the dataset, so that the task fails visibly.
 #' @noRd
 stacking_run_rep <- function(row, spec, rep, divsens, out_root, cores = 1,
                              rules = part3_rules()) {
   out_path <- file.path(out_root, "out", row$scenario, sprintf("rep_%03d.rds", rep))
   if (file.exists(out_path)) return(invisible("skipped"))
   pa <- stacking_paths(divsens, row, rep)
-  if (!file.exists(pa$done)) return(invisible("missing"))
+  if (!file.exists(pa$done)) {
+    stop("the stored set of ", row$scenario, " dataset ", rep, " is not complete: ",
+         pa$done, call. = FALSE)
+  }
   t0 <- proc.time()[["elapsed"]]
   routes <- list(primary = stacking_route(readRDS(pa$primary), spec, rep, 1, cores, rules))
   refitted <- file.exists(pa$refit)

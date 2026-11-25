@@ -1,6 +1,6 @@
 # Collate the prior-set variants.
 #
-#   Rscript analysis/priorset_collate.R [<fetched directory> [<output file>]]
+#   Rscript analysis/priorset_collate.R [<fetched directory> [<output file>]] [--partial]
 #
 # Reads the files fetched by `PART_DIR=priorset hpc/part3-hpc.sh fetch` (by
 # default into ignore/priorset/): out/<scenario>/rep_NNN.rds (model-average and
@@ -14,9 +14,8 @@
 # - `avg`, `eq` and `fits`: the model-average variants, as in Parts 3 and 4;
 # - `a_eq`, `a_necbeta` and `a_timing`: the single-equation variants, as in
 #   the dense tables;
-# - `datasets`: one row per dataset, with its fit and data seeds and whether
-#   its data are identical to the stored cell's (`NA` where that output was not
-#   fetched);
+# - `datasets`: one row per dataset, with its fit and data seeds and
+#   `data_match`, which must be TRUE for every dataset;
 # - `priors`: the fixed priors of every variant, one row per equation and
 #   parameter;
 # - `sbc_cells`, `sbc_draws`, `sbc_diag`, `sbc_ranks` and `sbc_nsec`: the SBC
@@ -25,8 +24,14 @@
 # Every table of fits has a `prior_type` column. Estimates, truths and the
 # `nec` and `ec50` ranks are on the concentration scale. The thinned SBC draws
 # go to the git-ignored <fetched directory>/priorset_thin.rds. Stops if an
-# output differs from the current definitions (R/guard.R).
+# output differs from the current definitions or was not fitted at the
+# production bayesnec commit, if a cell lacks datasets or draws, or if a
+# dataset cannot be shown identical to its stored cell's because that output
+# was not fetched (R/guard.R); rebuilding the SBC priors needs bayesnec.
+# `--partial` (pilots only) reports incomplete cells instead of stopping.
 args <- commandArgs(trailingOnly = TRUE)
+partial <- "--partial" %in% args
+args <- args[args != "--partial"]
 src <- if (length(args) >= 1) args[1] else "ignore/priorset"
 dest <- if (length(args) >= 2) args[2] else "data/priorset/priorset_tables.rds"
 for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
@@ -62,6 +67,15 @@ pipe <- out[!is_a]
 avg <- dplyr::bind_rows(lapply(pipe, function(o) tag2(o, o$avg)))
 eq <- dplyr::bind_rows(lapply(pipe, function(o) tag2(o, o$eq)))
 guard_avg_seeds(avg, scenarios, "variant averages")
+guard_commit(out, guard_allowed_commits(), "variant outputs")
+guard_complete(vapply(out, `[[`, "", "scenario"), vapply(out, `[[`, 1, "rep"),
+               c(stats::setNames(scenarios$n_datasets, scenarios$scenario),
+                 stats::setNames(a_scenarios$n_datasets, a_scenarios$scenario)),
+               partial, "variant datasets")
+guard_rules(eq, label = "variant verdicts")
+guard_rules(dplyr::bind_rows(lapply(out[vapply(out, function(o) identical(o$arm, "A"),
+                                               logical(1))], `[[`, "eq")),
+            label = "single-equation variant verdicts")
 decline <- c("nec3param", "nec4param", "neclin", "ecxlin", "ecxexp", "ecxsigm",
              "ecx4param", "ecxwb1", "ecxwb2", "ecxwb1p3", "ecxwb2p3", "ecxll5",
              "ecxll4", "ecxll3", "ecxflat")
@@ -92,10 +106,11 @@ datasets <- dplyr::bind_rows(lapply(out, function(o) {
              data_match = priorset_data_match(o$data, priorset_stored_path("ignore", row,
                                                                            o$rep)))
 }))
-if (any(datasets$data_match %in% FALSE)) {
-  stop("variant datasets differ from their stored cell's: ",
-       paste(unique(datasets$scenario[datasets$data_match %in% FALSE]), collapse = ", "),
-       call. = FALSE)
+if (!all(datasets$data_match %in% TRUE)) {
+  off <- !datasets$data_match %in% TRUE
+  stop("variant datasets not shown identical to their stored cell's (differ, or the ",
+       "stored output was not fetched into ignore/): ",
+       paste(unique(datasets$scenario[off]), collapse = ", "), call. = FALSE)
 }
 
 # Fixed priors of every variant
@@ -135,7 +150,11 @@ if (nrow(sbc_cells)) {
 }
 draws <- read_all(file.path(src, "sbc", "out"), "^draw_[0-9]+\\.rds$")
 guard_sbc(draws, cells, pri, function(row) priorset_sbc_design(design, row),
-          "variant SBC outputs")
+          label = "variant SBC outputs")
+guard_commit(draws, guard_allowed_commits(), "variant SBC outputs")
+guard_complete(vapply(draws, `[[`, "", "cell"), vapply(draws, `[[`, 1, "i"),
+               stats::setNames(rep(500L, nrow(cells)), cells$cell), partial,
+               "variant SBC draws")
 tag <- function(o, d) {
   if (is.null(d) || !NROW(d)) return(NULL)
   cbind(cell = o$cell, equation = o$equation, design = o$design, i = o$i,
@@ -148,6 +167,7 @@ sbc_draws <- dplyr::bind_rows(lapply(draws, function(o) {
   cbind(data.frame(cell = o$cell, equation = o$equation, design = o$design,
                    family = o$family, scale = o$scale, trials = o$trials, i = o$i,
                    seed_data = part4_sbc_seeds(ci, o$i)[["data"]],
+                   seed_fit = part4_sbc_seeds(ci, o$i)[["fit"]], seed_prior = 9e8 + ci,
                    flat = o$flags[["flat"]], rising = o$flags[["rising"]],
                    fit_error = !is.null(o$error), refit_error = !is.null(o$refit_error),
                    seconds = o$seconds,
