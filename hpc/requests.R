@@ -3,8 +3,8 @@
 #
 #   Rscript hpc/requests.R
 #
-# Writes hpc/<analysis>-tasks/requests.csv for the dense, priorset, sbc2 and
-# stacking task files. Seconds per dataset or draw are the pilot means in the
+# Writes hpc/<analysis>-tasks/requests.csv for the dense, priorset, sbc2,
+# stacking and recfit task files. Seconds per dataset or draw are the pilot means in the
 # task directory's blocks file; a prep line takes about a minute (32-56 s in
 # the dense and prior-set pilots). Peak memory is the largest MaxRSS (sacct)
 # of the pilot jobs named, in GiB. The memory request is at least 25% above
@@ -31,8 +31,13 @@ priorset,sbc.txt,8,5.58,957348
 sbc2,sbc2_part4-part5.txt,6,2.63,953506
 sbc2,sbc2_priorset.txt,6,2.63,953506
 stacking,stacking.txt,10,7.07,953513
+recfit,prep.txt,4,2.80,957580
+recfit,pipe.txt,16,9.56,957579
+recfit,pipe_superseded.txt,16,9.56,957579
+recfit,sbc.txt,6,2.61,957587
 ", stringsAsFactors = FALSE)
-blocks <- c(dense = "blocks.csv", priorset = "blocks.csv", stacking = "blocks.csv")
+blocks <- c(dense = "blocks.csv", priorset = "blocks.csv", stacking = "blocks.csv",
+            recfit = "blocks.csv")
 sbc2_blocks <- c("sbc2_part4-part5.txt" = "blocks_part4-part5.csv",
                  "sbc2_priorset.txt" = "blocks_priorset.csv")
 hms <- function(min) sprintf("%d:%02d:00", min %/% 60, min %% 60)

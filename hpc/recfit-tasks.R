@@ -58,20 +58,26 @@ if (length(args)) {
     o <- readRDS(f)
     data.frame(name = o$cell, i = o$i, seconds = o$seconds)
   }))
-  # Seconds per dataset by family and axis, since the pilot covered five scenarios;
-  # the first dataset of a task also compiles the scenario's ecxll5 program.
+  # Seconds per dataset by family and axis, since the pilot covered five scenarios,
+  # or by family where the pilot did not fit that axis; the first dataset of a task
+  # also compiles the scenario's ecxll5 program.
   kind <- function(s) {
     r <- sc[match(s, sc$scenario), ]
     paste(r$family, ifelse(r$x_fit == "log1p", "log1p", "conc"))
   }
+  family_of <- function(s) sc$family[match(s, sc$scenario)]
   pipe$kind <- kind(pipe$name)
+  pipe$family <- family_of(pipe$name)
   per_kind <- stats::aggregate(seconds ~ kind, pipe, mean)
+  per_family <- stats::aggregate(seconds ~ family, pipe, mean)
+  pipe_s <- per_kind$seconds[match(kind(sc$scenario), per_kind$kind)]
+  pipe_s[is.na(pipe_s)] <- per_family$seconds[match(family_of(sc$scenario[is.na(pipe_s)]),
+                                                    per_family$family)]
   per_draw <- stats::aggregate(seconds ~ name, sbc, sum)
   per_draw$seconds <- per_draw$seconds / stats::aggregate(i ~ name, unique(sbc[, 1:2]),
                                                           length)$i
   est <- rbind(
-    data.frame(name = sc$scenario,
-               seconds = per_kind$seconds[match(kind(sc$scenario), per_kind$kind)]),
+    data.frame(name = sc$scenario, seconds = pipe_s),
     per_draw
   )
   if (anyNA(est$seconds)) {

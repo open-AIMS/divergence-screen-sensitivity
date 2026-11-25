@@ -54,6 +54,7 @@ dplyr::bind_rows(
   as.data.frame() |> print(row.names = FALSE)
 
 errors <- function(avg) {
+  avg$prior_type <- NULL
   avg |>
     dplyr::filter(rule %in% c("none", "p0125", "p20000")) |>
     dplyr::inner_join(sc, by = "scenario") |>
