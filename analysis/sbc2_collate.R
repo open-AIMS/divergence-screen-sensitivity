@@ -116,6 +116,7 @@ if (file.exists(recfit_path)) {
   )))
   ranks <- dplyr::bind_rows(ranks, rf$sbc2_ranks[rf$sbc2_ranks$cell %in% recfit_cells, ])
   diag <- dplyr::bind_rows(diag, rf$sbc2_diag[rf$sbc2_diag$cell %in% recfit_cells, ])
+  cells <- all_cells[all_cells$cell %in% c(cells$cell, unique(rf$sbc2_diag$cell)), ]
 } else {
   message("no refits of plan section 11 collated; left out: ",
           paste(recfit_cells, collapse = ", "))
@@ -137,7 +138,7 @@ paired <- dplyr::bind_rows(
 ) |>
   dplyr::inner_join(second_div, by = c("cell", "i")) |>
   dplyr::inner_join(first_div, by = c("cell", "i")) |>
-  dplyr::left_join(dplyr::select(cells, cell, equation, design, source), by = "cell") |>
+  dplyr::left_join(dplyr::select(all_cells, cell, equation, design, source), by = "cell") |>
   dplyr::relocate(cell, equation, design, source, i, route, quantity)
 
 sessions <- lapply(runs, `[[`, "session")

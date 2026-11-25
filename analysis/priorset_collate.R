@@ -152,6 +152,7 @@ draws <- read_all(file.path(src, "sbc", "out"), "^draw_[0-9]+\\.rds$")
 guard_sbc(draws, cells, pri, function(row) priorset_sbc_design(design, row),
           label = "variant SBC outputs")
 guard_commit(draws, guard_allowed_commits(), "variant SBC outputs")
+guard_commit(pri, guard_allowed_commits(), "variant SBC prior files")
 guard_complete(vapply(draws, `[[`, "", "cell"), vapply(draws, `[[`, 1, "i"),
                stats::setNames(rep(500L, nrow(cells)), cells$cell), partial,
                "variant SBC draws")

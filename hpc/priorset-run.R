@@ -70,6 +70,15 @@ if (tk$route %in% c("S", "A")) {
   prior_path <- file.path(root, "sbc", "priors", paste0(tk$name, ".rds"))
   if (tk$route == "P") {
     t0 <- proc.time()[["elapsed"]]
+    # An existing prior file is kept only if this bayesnec made it.
+    if (file.exists(prior_path)) {
+      made <- readRDS(prior_path)$session$bayesnec_sha
+      here <- utils::packageDescription("bayesnec")$RemoteSha
+      if (is.null(made) || is.null(here) || !identical(made, here)) {
+        stop(prior_path, " was made at bayesnec ", if (is.null(made)) "unknown" else made,
+             ", not ", if (is.null(here)) "unknown" else here, "; set it aside first")
+      }
+    }
     if (!file.exists(prior_path)) {
       pd <- part5_sbc_prior_draws(cell$equation, dd, seed = 9e8 + cell$cell_index,
                                   cores = cores)

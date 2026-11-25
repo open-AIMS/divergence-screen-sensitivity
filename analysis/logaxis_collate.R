@@ -97,6 +97,8 @@ guard_sbc(draws, merge(cells, sbc_cell_prior_types(design), by = "cell"), pri,
           function(row) logaxis_sbc_design(design, row), label = "log-axis SBC outputs")
 guard_commit(draws, guard_allowed_commits(stored = TRUE), "log-axis SBC outputs",
              ecxll5_cells = cells$cell[cells$equation == "ecxll5"])
+guard_commit(pri, guard_allowed_commits(stored = TRUE), "log-axis SBC prior files",
+             ecxll5_cells = cells$cell[cells$equation == "ecxll5"])
 guard_complete(vapply(draws, `[[`, "", "cell"), vapply(draws, `[[`, 1, "i"),
                stats::setNames(rep(500L, nrow(cells)), cells$cell), partial,
                "log-axis SBC draws")

@@ -60,30 +60,36 @@ guard_allowed_commits <- function(stored = FALSE) {
 
 #' Stop on outputs fitted at a `bayesnec` commit outside the allow-list
 #'
-#' Reads the commit each output's `session` records. With `ecxll5_cells`,
-#' draws of those cells may carry the stored commit only while
-#' `guard_ecxll5_refitted` is FALSE.
-#' @param outputs A list of outputs, each with `session$bayesnec_sha`.
-#' @param allowed Full or abbreviated commit hashes.
+#' Reads the commit each output's `session` records; SBC prior files and the
+#' fits a stacking task reads are checked the same way. A hash shorter than
+#' seven characters, or none, is refused. With `ecxll5_cells`, outputs of
+#' those cells may carry the stored commit only while `guard_ecxll5_refitted`
+#' is FALSE.
+#' @param outputs A list of outputs or prior files, each with
+#'   `session$bayesnec_sha`.
+#' @param allowed Full or abbreviated commit hashes, seven characters or more.
 #' @noRd
 guard_commit <- function(outputs, allowed, label = "outputs", ecxll5_cells = character()) {
   if (!length(allowed) && length(outputs)) {
     stop(label, ": no bayesnec commit is allowed yet; set guard_production_commit ",
          "in R/guard.R", call. = FALSE)
   }
+  if (any(nchar(allowed) < 7L)) stop("an allowed commit is shorter than 7 characters")
   sha <- vapply(outputs, function(o) {
     v <- o$session$bayesnec_sha
     if (is.null(v) || !length(v) || is.na(v)) NA_character_ else as.character(v)
   }, "")
+  # A prior file stores its cell as a one-row data frame.
+  cell_of <- function(o) if (is.data.frame(o$cell)) o$cell$cell else o$cell
   name <- vapply(outputs, function(o) {
-    paste(if (!is.null(o$scenario)) o$scenario else o$cell,
-          if (!is.null(o$rep)) o$rep else o$i)
+    nm <- if (!is.null(o$scenario)) o$scenario else cell_of(o)
+    paste(c(nm, if (!is.null(o$rep)) o$rep else o$i), collapse = " ")
   }, "")
   ok <- vapply(seq_along(sha), function(j) {
-    if (is.na(sha[j])) return(FALSE)
+    if (is.na(sha[j]) || nchar(sha[j]) < 7L) return(FALSE)
     allow <- allowed
-    if (guard_ecxll5_refitted && !is.null(outputs[[j]]$cell) &&
-          outputs[[j]]$cell %in% ecxll5_cells) {
+    cl <- cell_of(outputs[[j]])
+    if (guard_ecxll5_refitted && !is.null(cl) && cl %in% ecxll5_cells) {
       allow <- setdiff(allow, guard_stored_commit)
     }
     any(startsWith(sha[j], allow) | startsWith(allow, sha[j]))
@@ -126,6 +132,11 @@ guard_complete <- function(names, numbers, expected, partial = FALSE, label = "o
 #' @noRd
 guard_rules <- function(eq, rules = part3_rules(), label = "rule verdicts") {
   if (is.null(eq) || !nrow(eq)) return(invisible(0L))
+  need <- c("div_ratio", "max_rhat", "min_ess")
+  if (any(startsWith(names(eq), "pass_")) && !all(need %in% names(eq))) {
+    stop(label, ": the table lacks ", paste(setdiff(need, names(eq)), collapse = ", "),
+         ", so its verdicts cannot be checked", call. = FALSE)
+  }
   bad <- character()
   for (r in rules$rule) {
     col <- paste0("pass_", r)

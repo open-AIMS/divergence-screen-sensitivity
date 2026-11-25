@@ -117,6 +117,7 @@ draws <- read_all(file.path(src, "sbc", "out"), "^draw_[0-9]+\\.rds$")
 guard_sbc(draws, merge(cells, sbc_cell_prior_types(design), by = "cell"), pri,
           function(row) dense_sbc_design(design, row), label = "dense SBC outputs")
 guard_commit(draws, guard_allowed_commits(), "dense SBC outputs")
+guard_commit(pri, guard_allowed_commits(), "dense SBC prior files")
 guard_complete(vapply(draws, `[[`, "", "cell"), vapply(draws, `[[`, 1, "i"),
                stats::setNames(rep(500L, nrow(cells)), cells$cell), partial, "dense SBC draws")
 sbc_draws <- dplyr::bind_rows(lapply(draws, function(o) {
