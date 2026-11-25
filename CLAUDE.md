@@ -35,10 +35,14 @@ Those records appear here only under anonymised IDs `R01` to `R51`.
 
 ## bayesnec version
 
-Pinned to commit `bd160b83` (the local `release-3.0.0` branch, version 3.0.0),
-recorded as `Config/bayesnec_sha` in `DESCRIPTION`. That commit is not on
-GitHub, so HPC tasks install it from a `git archive` of the local `bayesnec`
-checkout. The divergence rules are applied by this compendium to stored
+Production runs use commit `d7dc65e8` (the local `release-3.0.0` branch,
+version 3.0.0, with the `ecxll5` fix of `bayesnec` #600), recorded as
+`Config/bayesnec_sha` in `DESCRIPTION`. Parts 2–5 and the log-axis refit were
+fitted at `bd160b83` (`Config/bayesnec_stored_sha`); their `ecxll5` results are
+replaced by the refits of section 11 of `notes/plan/manuscript-claude.md`, and
+the collation guards accept each commit only where that section allows it.
+Neither commit is on GitHub, so HPC tasks install from a `git archive` of the
+local `bayesnec` checkout. The divergence rules are applied by this compendium to stored
 diagnostics, so the result does not depend on the screen inside `bayesnec`.
 
 ## HPC

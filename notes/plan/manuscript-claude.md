@@ -405,7 +405,9 @@ of `bnec()`'s prior sets (RF, 2026-11-25).
   1e-10, which the SBC guards accept for `ecxll5` only.
 - Stored results: the fix changes only `bf_ecxll5` and `pred_ecxll5()`.
   Bring every stored model-average dataset of Parts 2–4 and the log-axis refit
-  to the new commit by refitting `ecxll5` alone
+  to the new commit by refitting `ecxll5` alone, except the concentration-axis
+  cells that the log-axis refit superseded, which are not in the manuscript
+  (section 9) and are not refitted (`pipe_superseded.txt` is not submitted).
   with the dataset's original fit seed and fixed priors, which gives it the
   initial values it receives in the set (#600 report), through both routes;
   then recompute the averages under all rules from the stored results of the
