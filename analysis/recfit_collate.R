@@ -9,8 +9,9 @@
 # - `scenarios` (with truths), `avg`, `eq` and `fits`: every stored
 #   model-average dataset of Parts 2-4 and the log-axis refit, averaged again
 #   with `ecxll5` refitted, as in Parts 3 and 4; `ecxll5`: the `ecxll5` fits by
-#   dataset and route; `inputs`: the commit of the stored fits and of each
-#   `ecxll5` refit read;
+#   dataset and route; `stored_ecxll5`: the stored `ecxll5` diagnostics, one
+#   row per dataset and route where it fitted; `inputs`: the commit of the
+#   stored fits and of each `ecxll5` refit read;
 # - `sbc_cells`, `sbc_draws`, `sbc_diag`, `sbc_ranks` and `sbc_nsec`: the first
 #   runs of the refitted SBC cells, as in Part 5; `sbc2_draws`, `sbc2_diag`,
 #   `sbc2_ranks` and `sbc2_nsec`: their second runs, as in data/sbc2/;
@@ -76,6 +77,8 @@ tag <- function(x, d) {
 avg <- dplyr::bind_rows(lapply(new, function(x) tag(x, x$avg)))
 eq <- dplyr::bind_rows(lapply(new, function(x) tag(x, x$eq)))
 ecxll5 <- dplyr::bind_rows(lapply(new, function(x) tag(x, x$ecxll5)))
+# The stored ecxll5 of each dataset and route; a route without a row lost it.
+stored_ecxll5 <- dplyr::bind_rows(lapply(new, function(x) tag(x, x$stored_ecxll5)))
 guard_avg_seeds(avg, scenarios, "recfit averages")
 guard_rules(eq, label = "recfit verdicts")
 fits <- dplyr::bind_rows(lapply(new, function(x) {
@@ -180,7 +183,8 @@ meta <- list(
 )
 dir.create(dirname(dest), recursive = TRUE, showWarnings = FALSE)
 saveRDS(add_prior_type(list(scenarios = scenarios, avg = avg, eq = eq, fits = fits,
-                            ecxll5 = ecxll5, inputs = inputs, sbc_cells = sbc_cells,
+                            ecxll5 = ecxll5, stored_ecxll5 = stored_ecxll5,
+                            inputs = inputs, sbc_cells = sbc_cells,
                             sbc_draws = sbc_draws, sbc_diag = sbc_diag,
                             sbc_ranks = sbc_ranks, sbc_nsec = sbc_nsec,
                             sbc2_draws = sbc2_draws, sbc2_diag = sbc2_diag,

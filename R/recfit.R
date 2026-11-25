@@ -220,12 +220,21 @@ recfit_run_rep <- function(spec, design, rep, divsens, out_root, cores = 4,
     v <- x$session$bayesnec_sha
     if (is.null(v)) NA_character_ else v
   }
+  stored_eq <- if (identical(spec$layout, "part2")) {
+    dplyr::bind_rows(cbind(route = "primary", readRDS(st$data)$eq, stringsAsFactors = FALSE),
+                     cbind(route = "refit", done$eq, stringsAsFactors = FALSE))
+  } else {
+    done$eq
+  }
+  stored_ecxll5 <- stored_eq[stored_eq$model == "ecxll5",
+                             intersect(c("route", "n_div", "div_ratio", "max_rhat", "min_ess"),
+                                       names(stored_eq)), drop = FALSE]
   out <- list(
     arm = "R", scenario = spec$scenario, rep = rep, seed = seed,
     data_seed = part3_data_seed(spec, rep), spec = spec,
     truth = part2_truth_all(spec), data = data,
     stored_refitted = done$refitted, refitted = av$refitted,
-    ecxll5 = recfit_ecxll5_table(rf),
+    ecxll5 = recfit_ecxll5_table(rf), stored_ecxll5 = stored_ecxll5,
     eq = bind("eq"), avg = bind("avg"),
     notes = unique(unlist(lapply(av$routes, `[[`, "notes"))),
     inputs = data.frame(role = c("stored", "ecxll5_primary", "ecxll5_refit"),

@@ -60,8 +60,12 @@ print(alone[, c("scenario", "rep", "route", "in_old", "in_new", "draws_identical
                 "nuts_identical", "loo_identical")])
 cat("\nlargest difference between the section 11 averages and the new set's own:\n")
 print(stats::aggregate(cbind(weight_removed, ec10_q50, ec50_q50, ne_q50) ~ rule, avg, max))
-cat("\nlargest difference from the stored averages, rules dropping the same equations:\n")
-same <- avg_stored[avg_stored$same_pass, ]
+# A rule that drops the same equations as the stored run reproduces its average
+# only where ecxll5 is among them; `none` keeps the refitted ecxll5.
+cat("\nlargest difference from the stored averages, rules other than none dropping",
+    "the same equations:\n")
+same <- avg_stored[avg_stored$same_pass & avg_stored$n_pass == 0 &
+                     avg_stored$rule != "none", ]
 if (nrow(same)) {
   print(stats::aggregate(cbind(ec10_q50, ec50_q50, ne_q50) ~ rule, same, max, na.action = na.pass))
 }
