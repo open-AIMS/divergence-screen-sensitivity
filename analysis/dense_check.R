@@ -74,7 +74,7 @@ order_designs <- c("R15_r3_p70", "R15_r3_full", "R15_r2_p70", "R15_r2_full",
 cat("\nModel-average arm, within each prior set\n")
 truth_cols <- c("scenario", "truth_ne", "truth_ec10", "truth_ec50r")
 with_truth <- function(t) {
-  if (is.null(t) || is.null(t$avg)) return(NULL)
+  if (is.null(t) || !NROW(t$avg)) return(NULL)
   dplyr::inner_join(t$avg, dplyr::distinct(t$scenarios[, truth_cols]), by = "scenario")
 }
 avg <- dplyr::bind_rows(with_truth(x), with_truth(p3), with_truth(ps)) |>
@@ -95,7 +95,7 @@ avg |>
                    ec50r = pct(stats::median(e_ec50r)), .groups = "drop") |>
   as.data.frame() |> print(row.names = FALSE)
 cat("Divergent share by equation, default fits, within each prior set\n")
-dplyr::bind_rows(x$eq, p3$eq, ps$eq) |>
+dplyr::bind_rows(lapply(list(x$eq, p3$eq, ps$eq), function(e) if (NROW(e)) e)) |>
   dplyr::mutate(design = design_of(scenario)) |>
   dplyr::filter(design %in% order_designs, route == "primary") |>
   dplyr::mutate(design = factor(design, order_designs)) |>
@@ -170,7 +170,9 @@ if (!is.null(s2)) {
   print(cover(pr, "div_own"), row.names = FALSE)
 }
 cat("Share of first-run SBC fits above 20% divergent, by equation and route\n")
-dplyr::bind_rows(x$sbc_diag, ps$sbc_diag) |>
+dplyr::bind_rows(lapply(list(x$sbc_diag, ps$sbc_diag), function(d) if (NROW(d)) d),
+                 data.frame(design = character(), model = character(), route = character(),
+                            div_ratio = numeric())) |>
   dplyr::filter(design %in% sbc_designs) |>
   dplyr::group_by(design, model, route) |>
   dplyr::summarise(n = dplyr::n(), median_div = signif(stats::median(div_ratio), 2),

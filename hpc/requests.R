@@ -18,6 +18,7 @@ dir,file,floor_gb,peak_gib,peak_jobs
 dense,prep.txt,6,2.53,953474
 dense,pipe.txt,16,14.19,953475 953503
 dense,single.txt,4,1.86,953502
+dense,single_d1r3.txt,4,2.54,957542
 dense,sbc.txt,8,3.89,953504
 dense,fine_first.txt,16,14.16,957176 957177
 dense,fine.txt,16,14.16,957176 957177
