@@ -365,8 +365,8 @@ while later batches are prepared.
 1. The log-axis refit is collated and checked independently, and
    `notes/divergence-ruling.md` is updated; any change in the evidence for the
    20% limit goes to RF first (section 2).
-2. The `ecxll5` investigation (report in the main `bayesnec` checkout,
-   `ignore/ecxll5/report.md`) has been read by RF, who rules whether anything
+2. The `ecxll5` investigation (`bayesnec` #600; full report in the main
+   `bayesnec` checkout, `ignore/ecxll5/check_report.txt`) has been read by RF, who rules whether anything
    in the simulations changes: for example how a failed `ecxll5` fit is
    handled, or the prior on `f`. The simulations test the package as it is at
    the pinned commit unless RF rules otherwise.
