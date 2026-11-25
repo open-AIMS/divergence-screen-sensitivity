@@ -314,7 +314,9 @@ recfit_prior_compare <- function(new, old) {
 #' The first run is `part5_sbc_one()`, which repeats Part 4's data and fit and
 #' adds the NSEC; the second is `sbc2_one()`, seed + 7e8. Where the stored
 #' first run can be read, the first run records whether its data and true
-#' values are identical to it. Each run already written is skipped.
+#' values are identical to it, and the largest difference in the data, which
+#' the rewritten curve changes in the last digits. Each run already written is
+#' skipped.
 #' @noRd
 recfit_sbc_draw <- function(cell, dd, pd, i, root, stored_first = NULL, cores = 4) {
   pa <- recfit_sbc_paths(root, cell, i)
@@ -324,10 +326,12 @@ recfit_sbc_draw <- function(cell, dd, pd, i, root, stored_first = NULL, cores = 
     res <- part5_sbc_one(cell, dd, pd, i, cores)
     res$source <- cell$source
     res$stored_data_match <- NA
+    res$stored_data_max_diff <- NA_real_
     res$stored_theta_match <- NA
     if (!is.null(stored_first) && file.exists(stored_first)) {
       s <- readRDS(stored_first)
       res$stored_data_match <- identical(as.numeric(s$data), as.numeric(res$data))
+      res$stored_data_max_diff <- max(abs(as.numeric(s$data) - as.numeric(res$data)))
       res$stored_theta_match <- identical(unname(s$theta), unname(res$theta))
     }
     res$seconds <- proc.time()[["elapsed"]] - t0

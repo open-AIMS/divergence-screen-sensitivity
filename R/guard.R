@@ -289,6 +289,20 @@ avg_seed_mismatch <- function(avg, defs) {
 }
 
 
+#' Whether an SBC draw's data equal the data rebuilt from its truth and seed
+#'
+#' Exact, except for `ecxll5`: the production commit writes its curve without
+#' `pow()`, so data simulated from it at bd160b83 differ in the last digits
+#' when rebuilt there (relative difference at most 1e-10 in Part 4's cells).
+#' @noRd
+guard_same_data <- function(data, rebuilt, equation) {
+  a <- as.numeric(data)
+  b <- as.numeric(rebuilt)
+  if (identical(a, b)) return(TRUE)
+  identical(equation, "ecxll5") && length(a) == length(b) &&
+    isTRUE(all(abs(a - b) <= 1e-8 * pmax(1, abs(b))))
+}
+
 #' Guard SBC outputs
 #'
 #' Each draw's cell must be defined, its prior file must carry the cell's
@@ -354,7 +368,7 @@ guard_sbc <- function(draws, cells, priors, design_of,
     theta <- as.list(o$theta)
     seed <- part4_sbc_seeds(row$cell_index, o$i)[["data"]]
     sim <- part5_sbc_data(row$equation, theta, dds[[o$cell]], seed)
-    if (!identical(as.numeric(o$data), as.numeric(sim$response))) why <- c(why, "data")
+    if (!guard_same_data(o$data, sim$response, row$equation)) why <- c(why, "data")
     if (length(why)) {
       bad <- c(bad, sprintf("%s draw %d: %s", o$cell, o$i, paste(unique(why),
                                                                   collapse = ", ")))
@@ -397,7 +411,7 @@ guard_sbc2 <- function(runs, cells, prior_file, design_of, label = "second runs"
       theta <- as.list(pd$draws[o$i, , drop = FALSE])
       if (!guard_same(unname(unlist(theta)), unname(o$theta))) why <- c(why, "truth")
       sim <- part5_sbc_data(row$equation, theta, dds[[o$cell]], want[["data"]])
-      if (!identical(as.numeric(o$data), as.numeric(sim$response))) why <- c(why, "data")
+      if (!guard_same_data(o$data, sim$response, row$equation)) why <- c(why, "data")
     }
     if (length(why)) {
       bad <- c(bad, sprintf("%s draw %d: %s", o$cell, o$i, paste(why, collapse = ", ")))

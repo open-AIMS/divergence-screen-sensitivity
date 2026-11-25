@@ -135,6 +135,7 @@ sbc_draws <- dplyr::bind_rows(lapply(first, function(o) {
                    rising = o$flags[["rising"]], fit_error = !is.null(o$error),
                    refit_error = !is.null(o$refit_error), seconds = o$seconds,
                    stored_data_match = o$stored_data_match,
+                   stored_data_max_diff = o$stored_data_max_diff,
                    stored_theta_match = o$stored_theta_match,
                    step_share = part4_step_share(o$data, dds[[o$cell]]$conc),
                    stringsAsFactors = FALSE),
