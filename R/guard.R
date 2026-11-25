@@ -47,7 +47,7 @@ guard_stored_commit <- "bd160b834d6f3b9343c470ff1c4b3a76af917c40"
 #' and log-axis tables by `guard_drop_ecxll5()`; their refits are collated in
 #' data/recfit/.
 #' @noRd
-guard_ecxll5_refitted <- FALSE
+guard_ecxll5_refitted <- TRUE
 
 #' The stored `ecxll5` SBC cells that plan section 11 refits in full
 #'
