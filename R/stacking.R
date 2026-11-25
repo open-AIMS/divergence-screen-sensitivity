@@ -33,20 +33,59 @@ stacking_spec <- function(design, row) {
     logaxis_scenario(design, row$scenario)
 }
 
-#' Stored files of one dataset
+#' Files read for one dataset
 #'
-#' `done` is the file the pipeline writes last for the dataset, so both fits
-#' are complete where it exists.
+#' `primary` and `refit` are the stored sets of the two routes, made at
+#' bd160b83; `done` is the file the pipeline writes last for the dataset, so
+#' both are complete where it exists, and it records their commit. `ecxll5`
+#' gives, for each route, the refit of `ecxll5` alone made under plan section
+#' 11 at the production commit, which replaces the stored `ecxll5` (see
+#' `stacking_set()`).
 #' @noRd
 stacking_paths <- function(divsens, row, rep) {
   root <- file.path(divsens, row$source)
-  if (identical(row$layout, "part2")) {
-    p <- part2_paths(root, row$scenario, rep)
-    list(primary = p$fit_primary, refit = p$fit_refit, done = p$sum_refit)
+  p <- if (identical(row$layout, "part2")) {
+    part2_paths(root, row$scenario, rep)
   } else {
-    p <- part3_paths(root, row$scenario, rep)
-    list(primary = p$fit_primary, refit = p$fit_refit, done = p$out)
+    part3_paths(root, row$scenario, rep)
   }
+  list(primary = p$fit_primary, refit = p$fit_refit,
+       done = if (identical(row$layout, "part2")) p$sum_refit else p$out,
+       ecxll5 = stacking_ecxll5_paths(divsens, row, rep))
+}
+
+#' Where the section 11 refit of `ecxll5` for a stored dataset is read from
+#'
+#' Hook for plan section 11, which is not yet implemented. Each file is
+#' expected to hold a list with `fit` (the refitted `ecxll5`, a `bayesnecfit`
+#' carrying its LOO criterion, or NULL where the refit failed) and `session`
+#' (as `part2_session()` records it). The section 11 code must write them
+#' here, one per route.
+#' @noRd
+stacking_ecxll5_paths <- function(divsens, row, rep) {
+  dir <- file.path(divsens, "recfit", "ecxll5", row$scenario)
+  c(primary = file.path(dir, sprintf("rep_%03d_primary.rds", rep)),
+    refit = file.path(dir, sprintf("rep_%03d_refit.rds", rep)))
+}
+
+#' A stored set with its `ecxll5` replaced by the section 11 refit
+#'
+#' The other equations are the stored fits. The set is reassembled as the
+#' refit route of the pipeline was (`part2_refit_set()`): the seed is set and
+#' `amend()` and `c()` recompute the weights, so the section 11 averages must
+#' be recomputed the same way for the pseudo-BMA comparison to hold.
+#' @param stored A `bayesmanecfit`.
+#' @param ecxll5 The refitted `ecxll5` (`bayesnecfit`), or NULL if it failed.
+#' @param seed The dataset's fit seed.
+#' @noRd
+stacking_set <- function(stored, ecxll5, seed) {
+  set.seed(seed)
+  others <- if ("ecxll5" %in% names(stored$mod_fits)) {
+    bayesnec::amend(stored, drop = "ecxll5")
+  } else {
+    stored
+  }
+  if (is.null(ecxll5)) others else c(others, ecxll5)
 }
 
 #' Seeds of the stacking draw indices, one per rule
@@ -171,9 +210,13 @@ stacking_route <- function(x, spec, rep, route_i, cores = 1, rules = part3_rules
 
 #' Stacking check of one stored dataset, both routes
 #'
-#' A route whose refit file does not exist refitted nothing and is the primary
-#' set. Writes `<out_root>/out/<scenario>/rep_NNN.rds`. Stops if the
-#' pipeline has not finished the dataset, so that the task fails visibly.
+#' Each route's set is the stored set with `ecxll5` replaced by its section 11
+#' refit (`stacking_set()`). A route whose stored refit file does not exist
+#' refitted nothing and is the primary set. Records in `inputs` the commit of
+#' the stored fits and of each `ecxll5` refit read. Writes
+#' `<out_root>/out/<scenario>/rep_NNN.rds`. Stops, so that the task fails
+#' visibly, if the pipeline has not finished the dataset or a refit of
+#' `ecxll5` is not there.
 #' @noRd
 stacking_run_rep <- function(row, spec, rep, divsens, out_root, cores = 1,
                              rules = part3_rules()) {
@@ -184,11 +227,22 @@ stacking_run_rep <- function(row, spec, rep, divsens, out_root, cores = 1,
     stop("the stored set of ", row$scenario, " dataset ", rep, " is not complete: ",
          pa$done, call. = FALSE)
   }
-  t0 <- proc.time()[["elapsed"]]
-  routes <- list(primary = stacking_route(readRDS(pa$primary), spec, rep, 1, cores, rules))
   refitted <- file.exists(pa$refit)
+  need <- if (refitted) pa$ecxll5 else pa$ecxll5["primary"]
+  missing <- need[!file.exists(need)]
+  if (length(missing)) {
+    stop("the section 11 refit of ecxll5 is not there: ", paste(missing, collapse = ", "),
+         call. = FALSE)
+  }
+  seed <- part2_seed(spec, rep)
+  t0 <- proc.time()[["elapsed"]]
+  rf <- lapply(need, readRDS)
+  routes <- list(primary = stacking_route(stacking_set(readRDS(pa$primary),
+                                                       rf$primary$fit, seed),
+                                          spec, rep, 1, cores, rules))
   routes$refit <- if (refitted) {
-    stacking_route(readRDS(pa$refit), spec, rep, 2, cores, rules)
+    stacking_route(stacking_set(readRDS(pa$refit), rf$refit$fit, seed), spec, rep, 2,
+                   cores, rules)
   } else {
     routes$primary
   }
@@ -197,9 +251,19 @@ stacking_run_rep <- function(row, spec, rep, divsens, out_root, cores = 1,
       cbind(route = r, routes[[r]][[part]], stringsAsFactors = FALSE)
     }))
   }
+  sha <- function(x) {
+    v <- x$session$bayesnec_sha
+    if (is.null(v)) NA_character_ else v
+  }
+  inputs <- data.frame(
+    role = c("stored", paste0("ecxll5_", names(need))),
+    file = c(pa$done, unname(need)),
+    bayesnec_sha = c(sha(readRDS(pa$done)), vapply(rf, sha, "")),
+    stringsAsFactors = FALSE
+  )
   out <- list(scenario = row$scenario, cell = row$cell, truth_label = row$truth,
               rep = rep, index = spec$index, truth = part2_truth_all(spec),
-              refit_file = refitted, eq = bind("eq"), avg = bind("avg"),
+              refit_file = refitted, inputs = inputs, eq = bind("eq"), avg = bind("avg"),
               seconds = proc.time()[["elapsed"]] - t0, session = part2_session())
   part2_save(out, out_path)
   invisible("done")

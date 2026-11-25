@@ -15,7 +15,7 @@ options(width = 160)
 cat("Datasets:", x$meta$n_datasets, " seconds per dataset, median",
     round(stats::median(x$meta$seconds)), "\n")
 if (!is.null(x$repro)) {
-  cat("Pseudo-BMA rows against the pipeline's averages:", nrow(x$repro),
+  cat("Pseudo-BMA rows against the averages of plan section 11:", nrow(x$repro),
       "compared, largest absolute difference", signif(max(x$repro$max_abs_diff), 3), "\n")
 }
 

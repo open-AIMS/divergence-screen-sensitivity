@@ -14,9 +14,11 @@
 #   `avg` tables of Parts 3 and 4, with `w_lower`, the weight the average
 #   gives to the six lower-asymptote equations; stacking rows record their
 #   draw-index seed;
-# - `repro`: the pseudo-BMA rows against the pipeline's own averages, where
-#   those are collated (data/part3 for R15_r2_p70, data/logaxis for
-#   geo_r3_p70_log);
+# - `inputs`: the bayesnec commit of the stored fits and of each refit of
+#   `ecxll5` (plan section 11) that every dataset read;
+# - `repro`: the pseudo-BMA rows against the averages recomputed in plan
+#   section 11 with the refitted `ecxll5` (data/recfit/recfit_tables.rds),
+#   once those are collated;
 # - `meta`.
 # Every table has a `prior_type` column. Stops if an output differs from the
 # current definitions or was not made at the production bayesnec commit, or
@@ -51,20 +53,42 @@ eq <- dplyr::bind_rows(lapply(res, function(o) tag(o, o$eq)))
 avg <- dplyr::bind_rows(lapply(res, function(o) tag(o, o$avg)))
 guard_avg_seeds(avg, scenarios, "stacking averages")
 guard_commit(res, guard_allowed_commits(), "stacking outputs")
+if (any(vapply(res, function(o) is.null(o$inputs), logical(1)))) {
+  stop("stacking outputs without a record of the fits they read", call. = FALSE)
+}
+inputs <- dplyr::bind_rows(lapply(res, function(o) {
+  cbind(scenario = o$scenario, rep = o$rep, o$inputs[, c("role", "bayesnec_sha")],
+        stringsAsFactors = FALSE)
+}))
+as_out <- function(d) {
+  lapply(seq_len(nrow(d)), function(j) {
+    list(scenario = d$scenario[j], rep = d$rep[j],
+         session = list(bayesnec_sha = d$bayesnec_sha[j]))
+  })
+}
+# The stored fits are at the stored commit; each refit of ecxll5 at the
+# production commit.
+guard_commit(as_out(inputs[inputs$role == "stored", ]), guard_allowed_commits(stored = TRUE),
+             "stacking: stored fits read")
+guard_commit(as_out(inputs[inputs$role != "stored", ]), guard_allowed_commits(),
+             "stacking: refits of ecxll5 read")
 guard_complete(vapply(res, `[[`, "", "scenario"), vapply(res, `[[`, 1, "rep"),
                stats::setNames(rep(50L, nrow(scenarios)), scenarios$scenario), partial,
                "stacking datasets")
 guard_rules(eq, label = "stacking verdicts")
 
-# The pseudo-BMA rows repeat the pipeline's averages with the same seeds.
+# The pseudo-BMA rows repeat the averages that plan section 11 recomputes with
+# the refitted ecxll5, with the same seeds.
 keys <- c("scenario", "rep", "route", "rule")
 cols <- c("weight_removed", "ne_q50", "ec10_q50", "ec50_q50", "ec50r_q50", "draw_seed")
-pipe <- dplyr::bind_rows(lapply(c("data/part3/part3_tables.rds",
-                                  "data/logaxis/logaxis_tables.rds"), function(f) {
-  if (!file.exists(f)) return(NULL)
-  a <- read_collated(f, design)$avg
+recfit_path <- "data/recfit/recfit_tables.rds"
+pipe <- if (file.exists(recfit_path)) {
+  a <- read_collated(recfit_path, design)$avg
   a[a$scenario %in% sc$scenario, c(keys, cols)]
-}))
+} else {
+  message("no section 11 averages collated; the pseudo-BMA rows are not compared")
+  data.frame()
+}
 repro <- if (nrow(pipe)) {
   mine <- avg[avg$method == "pseudobma", c(keys, cols)]
   m <- dplyr::inner_join(mine, pipe, by = keys, suffix = c("", "_pipe"))
@@ -89,13 +113,13 @@ meta <- list(
   hosts = table(vapply(sessions, function(s) s$host, ""))
 )
 dir.create(dirname(dest), recursive = TRUE, showWarnings = FALSE)
-saveRDS(add_prior_type(list(scenarios = scenarios, eq = eq, avg = avg, repro = repro,
-                            meta = meta), design),
+saveRDS(add_prior_type(list(scenarios = scenarios, eq = eq, avg = avg, inputs = inputs,
+                            repro = repro, meta = meta), design),
         dest)
 cat("datasets:", length(res), "\n")
 print(table(avg$scenario[avg$method == "stacking" & avg$rule == "none" &
                            avg$route == "primary"]))
 if (!is.null(repro)) {
-  cat("pseudo-BMA rows compared with the pipeline:", nrow(repro), " largest difference",
+  cat("pseudo-BMA rows compared with section 11:", nrow(repro), " largest difference",
       signif(max(repro$max_abs_diff), 3), "\n")
 }

@@ -3,10 +3,12 @@
 #   Rscript hpc/stacking-run.R <task file> <line>
 #
 # A line is `S scenario from to`: the stacking check of the stored datasets
-# `from` to `to` of `scenario` (see stacking_scenarios()). The fits are read in
-# place from the scenario's source directory beside PART3_BASE, never written;
-# outputs go to PART3_BASE/out/<scenario>/. A dataset whose pipeline has not
-# finished stops the task with an error.
+# `from` to `to` of `scenario` (see stacking_scenarios()). Each set is the
+# stored fits of the other equations, read in place from the scenario's source
+# directory beside PART3_BASE, with the refit of ecxll5 made under plan
+# section 11 (PART3_BASE/../recfit/ecxll5/); nothing read is written. Outputs
+# go to PART3_BASE/out/<scenario>/. A dataset whose pipeline has not finished,
+# or whose ecxll5 refit is not there, stops the task with an error.
 args <- commandArgs(trailingOnly = TRUE)
 tasks <- utils::read.table(args[1], col.names = c("route", "name", "from", "to"),
                            stringsAsFactors = FALSE)
