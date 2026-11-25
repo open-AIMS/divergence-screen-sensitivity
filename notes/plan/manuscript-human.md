@@ -148,7 +148,7 @@ single-equation `nec4param` fits, the model average, and the calibration
 check.
 
 The fine design is a best case, as if a range-finding test had located the
-decline. It has 14 concentrations at a ratio of 1.18, which puts three inside
+decline. It has 14 concentrations at a ratio of 1.162, which puts three inside
 the `nec4param` decline and four inside the `ecxll4` decline. It is run in the
 model average only, because the single-equation truths are defined relative
 to each design's own gap between concentrations.

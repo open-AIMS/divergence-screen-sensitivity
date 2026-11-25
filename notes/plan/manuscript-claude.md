@@ -205,14 +205,23 @@ can resolve removes the divergences or the miscalibration.
   the batch 1 agent and recomputed independently by the coordinator.
 - Fine design (`fine`, RF 2026-11-25): a best case, as if a range-finding test
   had located the decline. A control plus 14 concentrations in a geometric
-  series with the highest at 1 and ratio 1.18 (lowest 0.116), three
-  observations per level. On the concentration-axis truths this puts three
-  levels inside each T1 decline, four inside each T2 decline and three below
-  T1's threshold. Re-express the truths on its axis as `dense_scenarios()` does
-  (same threshold or EC50, same EC10) and confirm the counts for the
-  re-expressed truths; if a re-expressed T1 decline contains fewer than three
-  levels, take the largest ratio below 1.18 that restores three and
-  record the derivation. Model-average arm only: T1 and T2 × plateau and full
+  series with the highest at 1 and ratio 1.16225 (`fine_ratio`; lowest
+  0.1416), three observations per level, fitted on log1p (offset 0.873). The
+  truths are re-expressed on its axis as `dense_scenarios()` does (same
+  threshold or EC50, same EC10). Each T1 decline then contains three levels
+  (0.1913, 0.2223, 0.2584; T1 falls over 0.1880 to 0.2621–0.2624) and each T2
+  decline four; two levels lie below T1's threshold.
+- The fine ratio is the middle of the contiguous range of ratios below 1.18
+  (1.1605–1.1640 on a 0.0005 grid) at which every re-expressed T1 decline
+  contains three levels, the rule used for the dense ratio
+  (`fine_derivation()`). The plan first gave 1.18 with three levels below the
+  threshold; the coordinator had read T1's decline from the dense design's
+  axis (upper edge 0.272), and at 1.18 each T1 decline contains two levels.
+  A pilot at 1.164 (jobs 957176, 957177) is set aside, unused, in
+  `superseded-ratio-1.164/` on the HPC and in `ignore/dense/`;
+  `dense_collate.R` refuses outputs whose truth differs from the current
+  scenario.
+- Fine design runs: model-average arm only, T1 and T2 × plateau and full
   decline, 50 datasets each, both routes, all rules, the `decline` set,
   uninformative priors. Seed indices 381–384. Collated into the `dense`
   tables. It has no single-equation arm, because those truths are defined
