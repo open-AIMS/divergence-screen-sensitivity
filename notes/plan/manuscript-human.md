@@ -133,22 +133,37 @@ and changes no rule.
 
 ### A dense design
 
-This asks how much changes when the experiment is well designed. The dense
-design has a control and 10 concentrations in a geometric series, three
-observations at each, and at least three concentrations inside the decline of
-each true curve. It keeps the same true curves as the other designs, so that
-only the design differs. It is run in all three arms: the single-equation
-`nec4param` fits, the model average, and the calibration check (section 8). It
-is done when we can state, for the dense design against R15's, how often fits
-diverge, how much weight the 0.125% screen removes, how biased the screened
-average is, and whether divergent fits remain calibrated.
+This asks how much changes when the experiment is well designed, at two
+levels (RF, 2026-11-25). Both designs keep the same true curves as the others,
+so that only the design differs.
+
+The dense design is a careful conventional test: a control and 10
+concentrations in a geometric series with a ratio of 1.565 between levels,
+three observations at each. It puts one concentration inside the decline of
+the `nec4param` truth and two inside the decline of the `ecxll4` truth, where
+R15's design has one in each. A conventional ratio cannot put more there,
+because R15's curves fall from 90% to 10% of their range over less than a
+twofold rise in concentration. The dense design is run in all three arms: the
+single-equation `nec4param` fits, the model average, and the calibration
+check.
+
+The fine design is a best case, as if a range-finding test had located the
+decline. It has 14 concentrations at a ratio of 1.18, which puts three inside
+the `nec4param` decline and four inside the `ecxll4` decline. It is run in the
+model average only, because the single-equation truths are defined relative
+to each design's own gap between concentrations.
+
+The work is done when we can state, for each design against R15's, how often
+fits diverge, how much weight the 0.125% screen removes and how biased the
+screened average is, and for the dense design whether divergent fits remain
+calibrated (section 8).
 
 ## Order of work
 
 1. The log-axis refit finishes; its results are checked independently and the
    numbers in `notes/divergence-ruling.md` are updated.
-2. First batch on the HPC: the dense design, the second calibration runs and
-   the stacking check, which need no new decisions.
+2. First batch on the HPC: the dense and fine designs, the second calibration
+   runs and the stacking check, which need no new decisions.
 3. Second batch: the families and the full model set, then the `beta` prior
    sensitivity.
 4. Third batch: posterior calibration on the records, after a pilot on one

@@ -36,7 +36,7 @@ draft the manuscript. Read `CLAUDE.md`, `hpc/README.md`,
 - Seeds: every scenario and SBC cell takes a new index that no existing
   one uses (existing: pipeline 1–234, SBC `cell_index` 1–120 and 201–214).
   Reserve: dense 301–320, families 321–340, `all` set 341–360, `beta` prior
-  361–380, posterior SBC 401–460. Second SBC runs use the first run's seed plus
+  361–380, fine design 381–390, posterior SBC 401–460. Second SBC runs use the first run's seed plus
   7e8. Record the realised seeds in each collated table.
 - HPC: `cpuq` only; array route `hpc/part3-hpc.sh array` with PART_DIR,
   PFX, TASKDIR, MAX_TASKS and PART3_ARRAY; `hpc/local.conf` overrides
@@ -191,13 +191,34 @@ can resolve removes the divergences or the miscalibration.
 
 ## 8. Dense design (`dense`)
 
-- Levels: a control plus 10 concentrations in a geometric series with ratio
-  between 1.5 and 1.7 and the highest at 1, positioned so that at least three
-  levels lie inside the 10–90% decline of each truth (T1 and T2, plateau 0.70
-  and full decline). Compute the decline intervals from the truths, choose the
-  ratio and lowest level, and record the derivation. Three observations per
-  level. The rule will put it on the log axis; confirm with `fit_axis()`.
-- Arms:
+- Levels: a control plus 10 concentrations in a geometric series with the
+  highest at 1 and ratio 1.565 (`dense_ratio`), three observations per level,
+  fitted on log1p (offset 0.0314). The ratio is the middle of those between
+  1.5 and 1.7 that put the most levels inside the 10–90% declines of the truths
+  re-expressed on that axis (`dense_derivation()`): one inside each T1 decline and two inside each
+  T2 decline, as against one in each for R15's design.
+- The original requirement of three levels inside every decline at a ratio of
+  1.5–1.7 cannot be met with these truths (RF, 2026-11-25). T1 falls from 90%
+  to 10% of its range between 0.188 and 0.272–0.274 (a 1.44–1.46-fold rise in
+  concentration) and T2 between 0.152–0.157 and 0.288–0.297 (1.84–1.96-fold),
+  so three levels need a ratio of at most 1.20 (T1) or 1.36 (T2). Computed by
+  the batch 1 agent and recomputed independently by the coordinator.
+- Fine design (`fine`, RF 2026-11-25): a best case, as if a range-finding test
+  had located the decline. A control plus 14 concentrations in a geometric
+  series with the highest at 1 and ratio 1.18 (lowest 0.116), three
+  observations per level. On the concentration-axis truths this puts three
+  levels inside each T1 decline, four inside each T2 decline and three below
+  T1's threshold. Re-express the truths on its axis as `dense_scenarios()` does
+  (same threshold or EC50, same EC10) and confirm the counts for the
+  re-expressed truths; if a re-expressed T1 decline contains fewer than three
+  levels, take the largest ratio below 1.18 that restores three and
+  record the derivation. Model-average arm only: T1 and T2 × plateau and full
+  decline, 50 datasets each, both routes, all rules, the `decline` set,
+  uninformative priors. Seed indices 381–384. Collated into the `dense`
+  tables. It has no single-equation arm, because those truths are defined
+  relative to each design's own gap and so cannot show the effect of a finer
+  series, and no SBC.
+- Arms of the dense design:
   - single equation: `nec4param` alone, nine truths built as in Part 2's D1
     (threshold at a tested level, mid-way between two levels, and at 0.9 of the
     way to the next; k = 1, 3, 10 relative to that local gap), 100 datasets
@@ -206,9 +227,10 @@ can resolve removes the divergences or the miscalibration.
     routes, all rules, the `decline` set, uninformative priors (three
     observations everywhere);
   - SBC: the seven equations, 500 datasets each, both routes, with second runs.
-- Report against R15's design: divergent shares by equation, weight removed by
-  `p0125`, errors under `none`, `p0125` and `p20000`, coverage by divergent
-  share, and the share of fits above 20%.
+- Report the dense and fine designs against R15's design: divergent shares by
+  equation, weight removed by `p0125`, errors under `none`, `p0125` and
+  `p20000`, and the share of fits above 20%; for the dense design also coverage
+  by divergent share.
 
 ## 9. The manuscript
 
