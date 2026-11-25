@@ -1,0 +1,73 @@
+# Record the memory and time requests of every production task file, with the
+# pilot peaks and means they come from (plan section 12, item 9).
+#
+#   Rscript hpc/requests.R
+#
+# Writes hpc/<analysis>-tasks/requests.csv for the dense, priorset, sbc2 and
+# stacking task files. Seconds per dataset or draw are the pilot means in the
+# task directory's blocks file; a prep line takes about a minute (32-56 s in
+# the dense and prior-set pilots). Peak memory is the largest MaxRSS (sacct)
+# of the pilot jobs named, in GiB, and the request leaves headroom above it.
+# The time limit is at least twice the longest block's expected run time,
+# rounded up to half an hour, and at least an hour (half an hour for prep).
+peaks <- utils::read.csv(text = "
+dir,file,memory_gb,peak_gib,peak_jobs
+dense,prep.txt,6,2.53,953474
+dense,pipe.txt,16,14.19,953475 953503
+dense,single.txt,4,1.86,953502
+dense,sbc.txt,8,3.89,953504
+dense,fine_first.txt,16,14.16,957176 957177
+dense,fine.txt,16,14.16,957176 957177
+priorset,prep.txt,4,0.96,957312
+priorset,pipe.txt,16,13.34,957321 957346
+priorset,pipe_dense.txt,20,18.18,957321 957346
+priorset,pipe_bin.txt,16,13.71,957330 957347
+priorset,single.txt,4,2.53,957331
+priorset,sbc.txt,8,5.58,957348
+sbc2,sbc2_part4-part5.txt,6,2.63,953506
+sbc2,sbc2_priorset.txt,6,2.63,953506
+stacking,stacking.txt,10,7.07,953513
+", stringsAsFactors = FALSE)
+blocks <- c(dense = "blocks.csv", priorset = "blocks.csv", stacking = "blocks.csv")
+sbc2_blocks <- c("sbc2_part4-part5.txt" = "blocks_part4-part5.csv",
+                 "sbc2_priorset.txt" = "blocks_priorset.csv")
+hms <- function(min) sprintf("%d:%02d:00", min %/% 60, min %% 60)
+rows <- lapply(seq_len(nrow(peaks)), function(k) {
+  p <- peaks[k, ]
+  dir <- file.path("hpc", paste0(p$dir, "-tasks"))
+  t <- utils::read.table(file.path(dir, p$file), col.names = c("route", "name", "from", "to"),
+                         stringsAsFactors = FALSE)
+  units <- t$to - t$from + 1L
+  if (p$file == "prep.txt") {
+    sec <- rep(60, nrow(t))
+    units <- rep(1L, nrow(t))
+  } else {
+    bf <- if (p$dir == "sbc2") sbc2_blocks[[p$file]] else blocks[[p$dir]]
+    b <- utils::read.csv(file.path(dir, bf), stringsAsFactors = FALSE)
+    key <- if ("cell" %in% names(b)) b$cell else b$name
+    sec <- b$seconds[match(t$name, key)]
+    if (anyNA(sec)) stop("no pilot seconds for ", p$file, ": ",
+                         paste(unique(t$name[is.na(sec)]), collapse = ", "))
+  }
+  block_min <- units * sec / 60
+  floor_min <- if (p$file == "prep.txt") 30 else 60
+  limit <- max(floor_min, 30 * ceiling(2 * max(block_min) / 30))
+  data.frame(file = p$file, tasks = nrow(t), units = sum(units),
+             seconds_per_unit = round(sum(units * sec) / sum(units), 1),
+             mean_block_min = round(mean(block_min), 1),
+             max_block_min = round(max(block_min), 1),
+             task_hours = round(sum(units * sec) / 3600, 1),
+             time_limit = hms(limit), memory_gb = p$memory_gb, pilot_peak_gib = p$peak_gib,
+             pilot_jobs = p$peak_jobs, stringsAsFactors = FALSE)
+})
+out <- do.call(rbind, rows)
+out$dir <- peaks$dir
+for (d in unique(out$dir)) {
+  utils::write.csv(out[out$dir == d, setdiff(names(out), "dir")],
+                   file.path("hpc", paste0(d, "-tasks"), "requests.csv"), row.names = FALSE)
+}
+print(out[, c("dir", "file", "tasks", "units", "task_hours", "mean_block_min",
+              "max_block_min", "time_limit", "memory_gb", "pilot_peak_gib")], row.names = FALSE)
+tot <- tapply(out$task_hours, out$dir, sum)
+print(round(tot, 1))
+cat("total task-hours:", round(sum(out$task_hours), 1), "\n")
