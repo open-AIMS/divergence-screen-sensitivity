@@ -311,6 +311,13 @@ can resolve removes the divergences or the miscalibration.
   share; dense against sparse; the records under the rules.
 - Prose: `CLAUDE.md` section 12; load the `scientific-voice` skill before
   drafting and run the `prose-check` skill before calling a section finished.
+- `ecxsigm` is left as it is (RF, 2026-11-25). On a fitted predictor above 1,
+  `x^exp(d)` overflows during sampling when `d` > log(709.78 / log(max x))
+  (6.62 on the binomial log axis), so the divergent shares and `d` ranks of
+  the Part 5 log-axis `ecxsigm` SBC cells include that overflow; report them
+  as such. Its EC10 and range-EC50 coverage (0.90–0.95) and the pipeline fits
+  (divergent share about 0) are unaffected (follow-up to #600,
+  `bayesnec/ignore/ecxll5/20_sigm_divshare.R` to `25_necsigm_check.R`).
 - The records are reported from their refits under both prior sets (section
   11). The reanalysis's own fits of the records (Part 1) serve only as a check.
 - Not in the manuscript: the concentration-axis runs of the geometric designs,
@@ -508,6 +515,10 @@ while later batches are prepared.
 - Dropping the reported-control prior on `top` of the pooled records (RF,
   2026-11-25): it is based on information from the source, not on a fitting
   rule.
+- An upper bound on `d` of `ecxsigm` taken from the highest fitted
+  concentration (RF, 2026-11-25): it would remove the overflow but make the
+  prior depend on the concentration units, because the step of a large-`d`
+  curve is pinned near a fitted predictor of 1.
 - Keeping bd160b83 for production and reporting the `ecxll5` defect: the
   results for `ecxll5` would describe a version that the next release
   corrects.
