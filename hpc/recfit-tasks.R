@@ -7,7 +7,8 @@
 # cover both prior sets, Part 2's arm B, Part 4 and the log-axis refit, and
 # datasets where ecxll5 did and did not fit at bd160b83. pilot_pipe.txt: two
 # datasets of five stored scenarios; pilot_prep.txt and pilot_sbc.txt: the
-# prior files of the three refitted SBC cells and draws 1-5 of each.
+# prior files of the three refitted SBC cells and draws 1-5 of each;
+# pilot_edge.txt: the stored dataset with no refit set.
 # The production files cover every dataset or draw from 1, in blocks expected
 # to take about an hour, from the mean seconds in the timing dir (fetched with
 # `PART_DIR=recfit hpc/part3-hpc.sh fetch`): pipe.txt the stored scenarios that
@@ -43,6 +44,9 @@ pilot <- c("B_T2", "T1_R15_r3_p70", "T1_gamlog_r3_p70", "T1_geo_r3_p70_bin_log",
 w(data.frame(route = "S", name = pilot, from = 1L, to = 2L), "pilot_pipe.txt")
 w(data.frame(route = "P", name = cells$cell, from = 0L, to = 0L), "pilot_prep.txt")
 w(data.frame(route = "C", name = cells$cell, from = 1L, to = 5L), "pilot_sbc.txt")
+# The one stored dataset whose refit route refitted nothing (ecxll5 failed and
+# every other equation passed), so its refit route is the primary set.
+w(data.frame(route = "S", name = "T2_geo_r2_p70_log", from = 14L, to = 14L), "pilot_edge.txt")
 
 if (length(args)) {
   files <- list.files(file.path(args[1], "out"), "^rep_[0-9]+\\.rds$", recursive = TRUE,
