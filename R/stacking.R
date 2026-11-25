@@ -52,11 +52,11 @@ stacking_paths <- function(divsens, row, rep) {
 #' Seeds of the stacking draw indices, one per rule
 #'
 #' Stacking weights take no random numbers, so these seeds set only the draw
-#' index. They lie in 6e8 onwards, which no other seed of the compendium uses.
+#' index. They are the pseudo-BMA seeds plus 1e8, a range no other seed of the
+#' compendium uses.
 #' @noRd
 stacking_seeds <- function(spec, rep, route_i, rules = part3_rules()) {
-  stats::setNames(6e8 + spec$index * 1e5 + rep * 100 + route_i * 10 +
-                    seq_len(nrow(rules)), rules$rule)
+  part3_avg_seeds(spec, rep, route_i, rules) + 1e8
 }
 
 #' Weighting controls for loo::stacking_weights() at its defaults
