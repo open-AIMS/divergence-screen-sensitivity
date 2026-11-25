@@ -4,12 +4,15 @@
 #   hpc/part3-hpc.sh deploy
 #   hpc/part3-hpc.sh job <name> <script> <time> <cpus> [args] [-- sbatch options]
 #   hpc/part3-hpc.sh array <name> <script> <task file> <time> [-- sbatch options]
+#   hpc/part3-hpc.sh submit <name> <script> <task file> [-- sbatch options]
 #   hpc/part3-hpc.sh status
 #   hpc/part3-hpc.sh fetch
 #
 # `job` runs one R script in the image; `array` runs one task per line of a task
 # file under hpc/part3-tasks/, passing the file and the line number to the
-# script. Job names are prefixed with p3-. Arrays run at most MAX_TASKS (8) at
+# script; `submit` does the same with the time limit and memory recorded for
+# that file in $TASKDIR/requests.csv (written by hpc/requests.R), and stops if
+# the file is not listed there. Job names are prefixed with p3-. Arrays run at most MAX_TASKS (8) at
 # once. PART3_STAN_CACHE sets the compiled-program cache of an array (the pilot
 # writes to the shared seed cache). Settings are in hpc/local.conf, as for Part 2.
 set -euo pipefail
@@ -48,9 +51,21 @@ case "$cmd" in
     [ "${1:-}" = "--" ] && { shift; extra="$*"; }
     remote "cd $CODE && sbatch --parsable --job-name=$PFX-$name --time=$t --cpus-per-task=$cpus --output=$BASE/logs/%x-%j.log --export=ALL,PART3_SCRIPT=$script,PART3_ARGS='${args# }' $extra hpc/part3-job.slurm"
     ;;
-  array)
-    name="$1"; script="$2"; tasks="$3"; t="$4"; shift 4
+  array|submit)
+    if [ "$cmd" = submit ]; then
+      name="$1"; script="$2"; tasks="$3"; shift 3
+      req="$TASKDIR/requests.csv"
+      [ -f "$req" ] || { echo "no $req" >&2; exit 1; }
+      line=$(awk -F, -v f="$tasks" 'NR == 1 { for (i = 1; i <= NF; i++) { gsub(/"/, "", $i); h[$i] = i }; next }
+        { gsub(/"/, ""); if ($h["file"] == f) print $h["time_limit"], $h["memory_gb"] }' "$req")
+      [ -n "$line" ] || { echo "$tasks is not listed in $req" >&2; exit 1; }
+      t="${line% *}"; mem="${line#* }"
+      echo "requests from $req: --time=$t --mem=${mem}G" >&2
+    else
+      name="$1"; script="$2"; tasks="$3"; t="$4"; shift 4; mem=""
+    fi
     extra=""; [ "${1:-}" = "--" ] && { shift; extra="$*"; }
+    [ -n "$mem" ] && extra="--mem=${mem}G $extra"
     n=$(grep -c . "$TASKDIR/$tasks")
     idx="${PART3_ARRAY:-1-$n}"
     cache_env=""

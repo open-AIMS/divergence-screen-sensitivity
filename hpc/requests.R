@@ -7,11 +7,14 @@
 # stacking task files. Seconds per dataset or draw are the pilot means in the
 # task directory's blocks file; a prep line takes about a minute (32-56 s in
 # the dense and prior-set pilots). Peak memory is the largest MaxRSS (sacct)
-# of the pilot jobs named, in GiB, and the request leaves headroom above it.
-# The time limit is at least twice the longest block's expected run time,
-# rounded up to half an hour, and at least an hour (half an hour for prep).
+# of the pilot jobs named, in GiB. The memory request is at least 25% above
+# it, in whole GiB (`--mem` takes G as GiB), and not below the floor listed,
+# which keeps room where a production block is longer than the pilot's. The
+# time limit is at least twice the longest block's expected run time, rounded
+# up to half an hour, and at least an hour (half an hour for prep).
+# `hpc/part3-hpc.sh submit` reads both from the table.
 peaks <- utils::read.csv(text = "
-dir,file,memory_gb,peak_gib,peak_jobs
+dir,file,floor_gb,peak_gib,peak_jobs
 dense,prep.txt,6,2.53,953474
 dense,pipe.txt,16,14.19,953475 953503
 dense,single.txt,4,1.86,953502
@@ -57,7 +60,9 @@ rows <- lapply(seq_len(nrow(peaks)), function(k) {
              mean_block_min = round(mean(block_min), 1),
              max_block_min = round(max(block_min), 1),
              task_hours = round(sum(units * sec) / 3600, 1),
-             time_limit = hms(limit), memory_gb = p$memory_gb, pilot_peak_gib = p$peak_gib,
+             time_limit = hms(limit),
+             memory_gb = max(p$floor_gb, ceiling(1.25 * p$peak_gib)),
+             pilot_peak_gib = p$peak_gib,
              pilot_jobs = p$peak_jobs, stringsAsFactors = FALSE)
 })
 out <- do.call(rbind, rows)
