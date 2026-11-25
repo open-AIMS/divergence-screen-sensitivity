@@ -41,7 +41,7 @@ draft the manuscript. Read `CLAUDE.md`, `hpc/README.md`,
   one uses (existing: pipeline 1–234, SBC `cell_index` 1–120 and 201–214).
   Reserve: dense 301–320, families 321–340, `all` set 341–360, `beta` prior
   361–380, fine design 381–390, posterior SBC 401–460, prior-set variants
-  501–600 (section 10), record refits 601–720 (section 11). Second SBC runs use the first
+  501–600 (section 10), record refits 601–720 (section 11), `D1_r3` 721–740 (section 8). Second SBC runs use the first
   run's seed plus 7e8.
   Record the realised seeds in each collated table.
 - HPC: `cpuq` only; array route `hpc/part3-hpc.sh array` with PART_DIR,
@@ -271,9 +271,14 @@ can resolve removes the divergences or the miscalibration.
   - Model average: the comparator is `R15_r3_p70` and `R15_r3_full` (R15's
     levels with three observations, as in the dense and fine designs), with
     `R15_r2_*` (the motivating record's design) beside it.
-  - Single equation: the dense cells against D1, which has two observations
-    per concentration, so the comparison is between whole designs (levels and
-    replication); the model-average comparison separates the replication.
+  - Single equation: the dense cells against `D1_r3` (RF, 2026-11-25): R15's
+    levels and Part 2's nine D1 truths (threshold at a tested level, mid-gap
+    and at 0.9 of the gap; k = 1, 3, 10 relative to the local gap) with three
+    observations per concentration, as in the dense design, so that only the
+    levels differ. 100 datasets per truth, both prior sets, both routes, all
+    rules, the concentration axis that `fit_axis()` chooses for R15's levels,
+    priors fixed from dataset 0, new data and fit seeds (indices 721–738). D1
+    (two observations) is shown beside it.
   - SBC: `dense_r3_p70` (default set) against `R15_r2_p70_uninf`, binned by
     the second run's divergent share as section 3 sets out.
 

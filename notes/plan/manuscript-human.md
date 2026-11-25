@@ -183,6 +183,11 @@ twofold rise in concentration. The dense design is run in all three arms: the
 single-equation `nec4param` fits, the model average, and the calibration
 check.
 
+R15's design is also run with three observations per concentration in the
+single-equation arm (RF, 2026-11-25). R15's design has two, so without it the
+comparison with the dense design would mix the spacing of the concentrations
+with the replication.
+
 The fine design is a best case, as if a range-finding test had located the
 decline. It has 14 concentrations at a ratio of 1.162, which puts three inside
 the `nec4param` decline and four inside the `ecxll4` decline. It is run in the
