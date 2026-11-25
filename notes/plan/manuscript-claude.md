@@ -24,10 +24,14 @@ draft the manuscript. Read `CLAUDE.md`, `hpc/README.md`,
   control or full decline. On the log axis, truths follow `logaxis_beta()`:
   the same threshold or EC50 concentration, and `beta` chosen so that the EC10
   equals the concentration-axis truth's (steepest root).
-- Priors: the reanalysis rule: regularising priors where any concentration
-  has fewer than three observations, uninformative otherwise, fixed per design
-  from one further dataset, as Parts 3–4 do. SBC priors are fixed per cell as
-  in Parts 4–5, with Part 4's `sigma` prior where a Gaussian `sigma` exists.
+- Priors: every simulated design is fitted under both of `bnec()`'s prior
+  sets, `"uninformative"` (the default) and `"regularizing"` (RF, 2026-11-25;
+  section 10). The reanalysis's rule (regularising priors where any
+  concentration has fewer than three observations) chose the set of each
+  existing cell and is not followed further. Priors are fixed per design and
+  set from one further dataset (dataset 0), as Parts 3–4 do. SBC priors are
+  fixed per cell as in Parts 4–5, with Part 4's `sigma` prior where a Gaussian
+  `sigma` exists.
 - Scoring: errors are medians of log(estimate / truth), reported as
   percentages; a median with `p_cens >= 0.5` is beyond the tested range. SBC
   uses L = 99 draws; covered means rank 3–96 (expected 0.94); misses below are
@@ -36,13 +40,15 @@ draft the manuscript. Read `CLAUDE.md`, `hpc/README.md`,
 - Seeds: every scenario and SBC cell takes a new index that no existing
   one uses (existing: pipeline 1–234, SBC `cell_index` 1–120 and 201–214).
   Reserve: dense 301–320, families 321–340, `all` set 341–360, `beta` prior
-  361–380, fine design 381–390, posterior SBC 401–460. Second SBC runs use the first run's seed plus
-  7e8. Record the realised seeds in each collated table.
+  361–380, fine design 381–390, posterior SBC 401–460, prior-set variants
+  501–600 (section 10). Second SBC runs use the first run's seed plus 7e8.
+  Record the realised seeds in each collated table.
 - HPC: `cpuq` only; array route `hpc/part3-hpc.sh array` with PART_DIR,
   PFX, TASKDIR, MAX_TASKS and PART3_ARRAY; `hpc/local.conf` overrides
   MAX_TASKS (throttle with `scontrol update JobId=<id> ArrayTaskThrottle=N`).
   Short time limits and modest memory requests backfill best. Same container
-  image and `bayesnec` commit as the log-axis refit. Pilot each batch first;
+  image and `bayesnec` commit (bd160b83) as Parts 2–5 and the log-axis refit;
+  see section 11. Pilot each batch first;
   stop if more than 5% of fits fail or time per fit exceeds three times the
   nearest existing cell.
 - Outputs: each analysis has `R/<name>.R`, `hpc/<name>-run.R` and
@@ -151,6 +157,10 @@ can resolve removes the divergences or the miscalibration.
   capping the steepness limits how late in an untested gap the threshold can
   lie, so improved sampling alone does not show the estimates are unchanged
   (#535).
+- Prior set: the default (`"uninformative"`) set only. Both sets give `beta`
+  normal(0, 5), so the design-derived prior replaces the same entry in either,
+  and the comparison is made against the default-set results at each design
+  (at `R15_r2_p70`, its default-set variant from section 10).
 - Designs: `R15_r2_p70` (concentration axis) and `geo_r3_p70` (log axis), T1
   and T2, 50 datasets each, pipeline with all 11 rules, both routes. SBC for
   `nec4param`, `ecx4param`, `ecxll4` and `ecxwb1` at `geo_r3_p70`, 300 datasets
@@ -174,6 +184,8 @@ can resolve removes the divergences or the miscalibration.
   (log axis), T1 and T2, 50 datasets each, both routes, all rules. Hormesis
   equations are kept; report the weight they receive.
 - Beta and Poisson families are not simulated: no record uses them.
+- Both prior sets (section 10) for every cell of this section, pipeline and
+  SBC alike.
 
 ## 7. Stacking (`stacking`)
 
@@ -188,6 +200,8 @@ can resolve removes the divergences or the miscalibration.
   retained equations.
 - Report errors and weight removed beside the pseudo-BMA results. No rule
   depends on this analysis.
+- The stored sets only, each under the prior set it was fitted with; no
+  prior-set variant is added for stacking.
 
 ## 8. Dense design (`dense`)
 
@@ -262,6 +276,9 @@ can resolve removes the divergences or the miscalibration.
   the full set; the `beta` prior; posterior SBC on records; the records under
   the rules. Stacking and the families' detail go to the supplement unless they
   change a conclusion.
+- Every simulation result is given for both prior sets. A conclusion is
+  stated as general only where the results of each set separately support it;
+  where the sets differ, the difference is reported as a result.
 - Figures planned: the designs; weight removed and EC50 error by rule; the D1
   ridge (from `ignore/coordinator/arm_a_explainer.R`); coverage by divergent
   share; dense against sparse; the records under the rules.
@@ -270,8 +287,124 @@ can resolve removes the divergences or the miscalibration.
 - Not in the manuscript: the concentration-axis runs of the geometric designs,
   D2, the binomial concentration-axis SBC cells, and any comparison of axes.
 
-## 10. Rejected alternatives
+## 10. Prior sets (`priorset`)
 
+Purpose: make the prior set a factor of the simulations rather than a
+consequence of the replication, so that each conclusion is tested under both
+of `bnec()`'s prior sets (RF, 2026-11-25).
+
+- What differs between the sets (`R/define_prior.R` at bd160b83 and on
+  `release-3.0.0`):
+  - `top` and `bot`: the regularising entry is centred on the mean response at
+    the end of the concentration range where the parameter is the level of the
+    curve, with 0.4 times the default spread, floored at the standard error of
+    that mean and capped at the default width;
+  - `nec` and `ec50`: the regularising spread is set so that the central 98%
+    of the prior reaches the farthest tested concentration;
+  - the log exponents `d` and `f`: normal(0, 1) against normal(0, 5);
+  - `beta` and `slope`: normal(0, 5) in both sets;
+  - group-level scales: narrowed by the same factor of 0.4 (no simulated design
+    has a group-level term).
+- Each existing cell keeps its stored results under the set it was fitted
+  with; a variant cell is added under the other set, with the same truths,
+  datasets (same data seeds), priors fixed from the same dataset 0, sampler
+  settings, routes and rules. Only the prior set and the fit seeds differ.
+- Model-average cells (the decline set, T1 and T2, both routes, all rules), 50
+  datasets per truth unless stated:
+
+  | Cell | Stored set | Variant |
+  |---|---|---|
+  | `R15_r2_p70` (Part 2 arm B, 100 datasets per truth) | regularising | default, 100 per truth |
+  | `R15_r2_full` | regularising | default |
+  | `R15_r3_p70`, `R15_r3_full` | default | regularising |
+  | `geo_r2_p70_log` | regularising | default |
+  | `geo_r3_p70_log`, `geo_r3_full_log`, `geo_r3_p70_gam_log` | default | regularising |
+  | `gamlog_r3_p70` | default | regularising |
+  | `binfull_r1_full_log`, `geo_r3_p70_bin_log` (binomial) | default | regularising |
+  | `dense_r3_p70`, `dense_r3_full`, `fine_r3_p70`, `fine_r3_full` | default | regularising |
+
+  Before implementing, list from the collated tables every model-average cell
+  whose results enter the manuscript, and confirm the table is complete; add a missing
+  cell rather than leave it under one set.
+- Single-equation cells (`nec4param`, nine truths, 100 datasets each, both
+  routes, all rules): R15's D1 (stored regularising) gains a default variant,
+  and the dense design's single-equation cells (stored default) gain a
+  regularising variant. This also removes a difference of prior set from the
+  comparison of the two designs.
+- SBC cells (seven equations, 500 datasets each, both routes, with second
+  runs as in section 3): `R15_r2_p70` (stored regularising) gains a default
+  variant and `geo_r3_p70_log` (stored default) a regularising variant, so
+  that each of the two designs is checked under both sets. Truths are drawn
+  from the variant's own priors. The binomial, `geo_r3_full_log` and dense SBC
+  cells keep one set.
+- Binomial under the regularising set: the reanalysis did not use it for
+  binomial records, so confirm in the pilot that `get_priors()` builds the
+  entries for `binfull_r1_full_log` (one observation per level) and
+  `geo_r3_p70_bin_log`, and record them.
+- Names and tables: a variant cell is the stored cell's name with `_reg` or
+  `_uninf` appended. Every collated table of every analysis has a
+  `prior_type` column; for the tables of Parts 2–5 and the log-axis refit, add
+  it in the code that reads them from the scenario definitions rather than
+  editing the stored `.rds` files.
+- Seeds: pipeline indices 501–540, single-equation 541–560, SBC `cell_index`
+  561–580; record the assignment in the code and the collated tables.
+- Pilot: 2–3 datasets of every new combination of design and set (and one
+  SBC block per new cell), with the stop criteria of section 1.
+- Size, from the batch 1 pilot timings: about 310 task-hours for the model
+  average, 110 for the single-equation cells and 180 for the SBC cells with
+  their second runs; section 6 doubles as well. Re-estimate from the pilot.
+
+## 11. Before the production runs
+
+No production array of an analysis in sections 3 and 5–10 is submitted until
+items 1–3 and 8 are closed, and items 4–7 and 9 are closed for that analysis.
+Record each closure here with its commit or date. Batches proceed in the order
+of `manuscript-human.md`, each through these items, so the cluster is used
+while later batches are prepared.
+
+1. The log-axis refit is collated and checked independently, and
+   `notes/divergence-ruling.md` is updated; any change in the evidence for the
+   20% limit goes to RF first (section 2).
+2. The `ecxll5` investigation (report in the main `bayesnec` checkout,
+   `ignore/ecxll5/report.md`) has been read by RF, who rules whether anything
+   in the simulations changes: for example how a failed `ecxll5` fit is
+   handled, or the prior on `f`. The simulations test the package as it is at
+   the pinned commit unless RF rules otherwise.
+3. The `bayesnec` commit is fixed for every production run: bd160b83, which
+   fitted Parts 2–5 and the log-axis refit. Between bd160b83 and
+   `release-3.0.0` the package changed the divergence screen to a proportion
+   (#597), added grouped K-fold scoring (#598, #599) and edited weights for
+   grouped data, the summary and printing; none of these is expected to change
+   a fit or a pseudo-BMA weight of the ungrouped simulated designs, because the
+   compendium applies its own rules to stored diagnostics. Before submission
+   of the manuscript, refit a sample (for example 5 datasets from each of 4
+   cells, both sets) with the released version and confirm the estimates and
+   diagnostics agree within Monte Carlo error; report the version used and the
+   check in the Methods.
+4. The analysis, with its prior-set variants (section 10), is implemented and
+   piloted.
+5. A seed audit (`analysis/seed_audit.R`) confirms that no two scenarios or SBC
+   cells across all analyses share a seed index or a data seed, and that the
+   seeds in every collated table match the code.
+6. Every collate script refuses an output whose stored truth, prior set,
+   index or offset differs from the current scenario definition, as
+   `analysis/dense_collate.R` does.
+7. An agent that wrote none of the code reviews this specification and the
+   analysis's code against each other (seeds, cell lists, prior sets, numbers
+   of datasets, collation, the check scripts), and its findings are resolved.
+8. The records (Part 1) and posterior SBC (section 4) keep the reanalysis's
+   fits and prior sets, because they show the rule applied to that analysis
+   (coordinator's recommendation; RF to confirm).
+9. The size and order of submission are set from the pilots, with memory
+   requests from the pilots' peaks.
+
+## 12. Rejected alternatives
+
+- Following the reanalysis's prior rule in the simulations (RF, 2026-11-25):
+  it ties the prior set to the replication, so a comparison of designs with
+  two and three observations per concentration would mix the replication with
+  the prior set, and no conclusion could be tested under the default set at
+  every design.
 - D2 (an added concentration in R15's gap): the rule fits it on the log axis,
   so its comparison with D1 mixes the added concentration with a change of
   axis. The dense design asks the broader question.

@@ -45,17 +45,32 @@ The `bayesnec` default stays at 0.125% until the manuscript has been through
 peer review (RF, 2026-11-24). The manuscript proposes the 20% rule; the package
 does not adopt it yet.
 
+Every simulated design is fitted under both of `bnec()`'s prior sets, the
+default (`"uninformative"`) set and the regularising set (RF, 2026-11-25).
+Until now each design took its set from the reanalysis's rule, which uses the
+regularising set where some concentration has fewer than three observations.
+A comparison between designs with two and three observations therefore also
+compared the two prior sets. The regularising set centres the priors on `top`
+and `bot` on the data at each end of the concentration range and narrows them.
+It also narrows the priors on the threshold and the EC50 to the tested range,
+and gives the shape exponents that some equations add, such as the asymmetry
+of `ecxll5`, a standard deviation of 1 instead of 5. Both sets give `beta` the
+same prior. Each existing design keeps its results and gains a second set of
+runs under the other prior set. A conclusion is stated as general only where
+it is true under both sets (specification section 10).
+
 The single-observation binomial design is described in general terms, as a case
 where the design and the priors, not the sampler, bias the estimate.
 
 ## The existing work retained
 
-Everything in Parts 1–5 is kept, with three changes:
+Everything in Parts 1–5 is kept, with four changes:
 - the results of the geometric designs are replaced by their log-axis refits;
 - the single-equation runs of Part 2 keep R15's design (D1) and drop the design
   with an added concentration (D2), whose comparison with D1 would now mix the
   added concentration with a change of axis;
-- the binomial calibration check keeps only its log-axis cells.
+- the binomial calibration check keeps only its log-axis cells;
+- each simulated design gains runs under the second prior set.
 
 D1 is kept because it shows where divergent transitions come from: with no
 concentration between 0.125 and 0.25, any threshold in that gap fits the data
@@ -112,7 +127,9 @@ and biasing steep curves. The prior is translated equation by equation where
 `beta` maps onto the width of the decline, and the other equations keep
 normal(0, 5). The NEC is the estimate to watch, because capping the steepness
 also limits how late in an untested gap the threshold can lie. This is a
-sensitivity analysis and proposes no package default (section 5).
+sensitivity analysis and proposes no package default (section 5). It is run
+under the default prior set only, because both sets give `beta` the same
+prior.
 
 ### Response families and the full model set
 
@@ -120,7 +137,8 @@ The simulations used Gaussian, Gamma and binomial responses and the 15-equation
 `decline` set. Negative binomial and beta-binomial responses, which some
 records use, are added at a plateau design in the model-average simulation and
 the calibration check. The 24-equation `all` set, the `bnec()` default, is run
-at two designs in the model-average simulation (section 6).
+at two designs in the model-average simulation (section 6). Both are run
+under both prior sets.
 
 ### Stacking weights
 
@@ -158,20 +176,51 @@ fits diverge, how much weight the 0.125% screen removes and how biased the
 screened average is, and for the dense design whether divergent fits remain
 calibrated (section 8).
 
+## Before the production runs
+
+No analysis is submitted to the HPC for production until the plan and its code
+have been checked against each other and the open questions below are closed
+(RF, 2026-11-25). The remaining runs total roughly 1,500 task-hours, and an
+error found after they finish would need a second run of the same size. The
+items, in full in specification section 11:
+- The log-axis results are checked and the ruling note is updated. Any change
+  in the evidence for the 20% limit comes to you first.
+- You read the `ecxll5` report and decide whether anything in the simulations
+  changes. Until then the simulations test the package as it is.
+- Every run uses the `bayesnec` commit that fitted Parts 2–5 and the log-axis
+  refit (bd160b83). The package has changed since then, but not in ways
+  expected to alter these fits. Before the manuscript is submitted, a sample
+  is refitted with the released version to confirm the results agree, and the
+  Methods report the version and the check.
+- Each analysis, with its runs under the second prior set, is built and
+  piloted.
+- A script confirms that no two analyses share a seed.
+- Every collation script refuses results that do not match the current
+  definition of their design, as the dense design's already does.
+- An agent that wrote none of the code reviews the specification and the code
+  of each analysis together, and its findings are fixed.
+- The records and their posterior calibration keep the reanalysis's own fits
+  and prior sets, because they show the rule applied to that analysis.
+
+Two of these need your confirmation: the fixed `bayesnec` commit, and keeping
+the records as the reanalysis fitted them.
+
 ## Order of work
 
 1. The log-axis refit finishes; its results are checked independently and the
    numbers in `notes/divergence-ruling.md` are updated.
-2. First batch on the HPC: the dense and fine designs, the second calibration
-   runs and the stacking check, which need no new decisions.
-3. Second batch: the families and the full model set, then the `beta` prior
-   sensitivity.
-4. Third batch: posterior calibration on the records, after a pilot on one
+2. You rule on the `ecxll5` report and confirm the `bayesnec` commit.
+3. First batch: the dense and fine designs, the second calibration runs, the
+   stacking check, and the runs under the second prior set. Each is built,
+   piloted and reviewed before its production run is submitted.
+4. Second batch: the families and the full model set, then the `beta` prior
+   sensitivity, through the same steps.
+5. Third batch: posterior calibration on the records, after a pilot on one
    record confirms the method.
-5. While the HPC runs, the Methods and the Results that will not change are
+6. While the HPC runs, the Methods and the Results that will not change are
    drafted. The Introduction and Discussion follow once all results are in.
-6. The prose check, then your review of the full draft.
+7. The prose check, then your review of the full draft.
 
 Each batch is checked independently before its numbers enter the draft, as
-Parts 1–5 were. The HPC work is roughly four to six times the size of the
-log-axis refit, so about a week of cluster time if the queue allows.
+Parts 1–5 were. At the rate the cluster has given so far, the runs take one to
+two weeks of cluster time.
