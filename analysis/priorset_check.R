@@ -75,7 +75,8 @@ a <- dplyr::bind_rows(
   dense_a,
   dplyr::inner_join(x$a_eq, a_truth, by = "scenario")
 ) |>
-  dplyr::mutate(design = ifelse(grepl("_D1_", scenario), "D1", "dense"),
+  dplyr::mutate(design = ifelse(grepl("^A_D1_r3_", scenario), "D1_r3",
+                                ifelse(grepl("_D1_", scenario), "D1", "dense")),
                 e_ne = log(ifelse(ne_p_cens >= 0.5, Inf, ne_q50) / truth_ne),
                 e_ec10 = log(ifelse(ec10_p_cens >= 0.5, Inf, ec10_q50) / truth_ec10))
 a |>
