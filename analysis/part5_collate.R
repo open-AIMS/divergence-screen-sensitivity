@@ -1,6 +1,6 @@
 # Collate the Part 5 outputs into the tables the report reads.
 #
-#   Rscript analysis/part5_collate.R <fetched directory>
+#   Rscript analysis/part5_collate.R [<fetched directory> [<output file>]]
 #
 # Reads the files fetched by `PART_DIR=part5 hpc/part3-hpc.sh fetch` (by default
 # into ignore/part5/): sbc/priors/<cell>.rds and sbc/out/<cell>/draw_NNN.rds.
@@ -11,12 +11,14 @@
 # and route: Spearman correlations within the thinned posterior), `repro` (the
 # NSEC cells' ranks beside Part 4's for the same draws) and `meta`.
 # The thinned draws themselves, about 10 KB per fit, go to the git-ignored
-# <fetched directory>/part5_thin.rds.
+# <fetched directory>/part5_thin.rds. Stops if an output differs from the
+# current definitions (R/guard.R).
 args <- commandArgs(trailingOnly = TRUE)
 src <- if (length(args)) args[1] else "ignore/part5"
+dest <- if (length(args) >= 2) args[2] else "data/part5/part5_tables.rds"
 for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
             "R/part4_sim.R", "R/part4_sbc.R", "R/part4_score.R",
-            "R/part5_sbc.R")) {
+            "R/part5_sbc.R", "R/guard.R")) {
   source(f)
 }
 design <- part2_read_design("data/part2/design.rds")
@@ -43,6 +45,12 @@ sbc_cells <- dplyr::bind_rows(lapply(pri, function(p) {
                    by = "cell")
 
 draws <- read_all(file.path(src, "sbc", "out"), "^draw_[0-9]+\\.rds$")
+cells$prior_type <- vapply(seq_len(nrow(cells)), function(k) {
+  if (cells$family[k] == "binomial") return("uninformative")
+  part4_sbc_design(design, cells$design[k])$prior_type
+}, "")
+guard_sbc(draws, cells, pri, function(row) part5_sbc_design(design, row),
+          "Part 5 SBC outputs")
 # The step share reads a binomial count as a proportion of its trials.
 step_of <- function(o) {
   dd <- dds[[o$cell]]
@@ -122,7 +130,7 @@ dir.create("data/part5", showWarnings = FALSE)
 saveRDS(list(sbc_cells = sbc_cells, sbc_draws = sbc_draws, sbc_diag = sbc_diag,
              sbc_ranks = sbc_ranks, sbc_nsec = sbc_nsec, sbc_post = sbc_post,
              repro = repro, meta = meta),
-        "data/part5/part5_tables.rds")
+        dest)
 saveRDS(thin, file.path(src, "part5_thin.rds"))
 cat("SBC draws:", nrow(sbc_draws), " fit errors:", sum(sbc_draws$fit_error), "\n")
 print(table(sbc_draws$cell))

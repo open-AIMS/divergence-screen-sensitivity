@@ -18,12 +18,14 @@
 #   those are collated (data/part3 for R15_r2_p70, data/logaxis for
 #   geo_r3_p70_log);
 # - `meta`.
+# Every table has a `prior_type` column. Stops if an output differs from the
+# current definitions (R/guard.R).
 args <- commandArgs(trailingOnly = TRUE)
 src <- if (length(args) >= 1) args[1] else "ignore/stacking"
 dest <- if (length(args) >= 2) args[2] else "data/stacking/stacking_tables.rds"
 for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
             "R/part4_sim.R", "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R",
-            "R/stacking.R")) {
+            "R/dense.R", "R/priorset.R", "R/stacking.R", "R/guard.R")) {
   source(f)
 }
 design <- part2_read_design("data/part2/design.rds")
@@ -38,9 +40,12 @@ scenarios <- cbind(sc, index = vapply(seq_len(nrow(sc)), function(k) {
 files <- list.files(file.path(src, "out"), "^rep_[0-9]+\\.rds$", recursive = TRUE,
                     full.names = TRUE)
 res <- lapply(files, readRDS)
+guard_outputs(res, scenarios, truth = function(def) part2_truth_all(stacking_spec(design, def)),
+              label = "stacking outputs")
 tag <- function(o, d) cbind(scenario = o$scenario, rep = o$rep, d, stringsAsFactors = FALSE)
 eq <- dplyr::bind_rows(lapply(res, function(o) tag(o, o$eq)))
 avg <- dplyr::bind_rows(lapply(res, function(o) tag(o, o$avg)))
+guard_avg_seeds(avg, scenarios, "stacking averages")
 
 # The pseudo-BMA rows repeat the pipeline's averages with the same seeds.
 keys <- c("scenario", "rep", "route", "rule")
@@ -48,7 +53,7 @@ cols <- c("weight_removed", "ne_q50", "ec10_q50", "ec50_q50", "ec50r_q50", "draw
 pipe <- dplyr::bind_rows(lapply(c("data/part3/part3_tables.rds",
                                   "data/logaxis/logaxis_tables.rds"), function(f) {
   if (!file.exists(f)) return(NULL)
-  a <- readRDS(f)$avg
+  a <- read_collated(f, design)$avg
   a[a$scenario %in% sc$scenario, c(keys, cols)]
 }))
 repro <- if (nrow(pipe)) {
@@ -75,7 +80,9 @@ meta <- list(
   hosts = table(vapply(sessions, function(s) s$host, ""))
 )
 dir.create(dirname(dest), recursive = TRUE, showWarnings = FALSE)
-saveRDS(list(scenarios = scenarios, eq = eq, avg = avg, repro = repro, meta = meta), dest)
+saveRDS(add_prior_type(list(scenarios = scenarios, eq = eq, avg = avg, repro = repro,
+                            meta = meta), design),
+        dest)
 cat("datasets:", length(res), "\n")
 print(table(avg$scenario[avg$method == "stacking" & avg$rule == "none" &
                            avg$route == "primary"]))

@@ -18,14 +18,15 @@
 #   cells, as in Part 5;
 # - `meta`.
 # Estimates, truths and the `nec` and `ec50` ranks are on the concentration
-# scale. The thinned SBC draws go to the git-ignored
-# <fetched directory>/dense_thin.rds.
+# scale. Every table of fits has a `prior_type` column. The thinned SBC draws
+# go to the git-ignored <fetched directory>/dense_thin.rds. Stops if an output
+# differs from the current definitions (R/guard.R).
 args <- commandArgs(trailingOnly = TRUE)
 src <- if (length(args) >= 1) args[1] else "ignore/dense"
 dest <- if (length(args) >= 2) args[2] else "data/dense/dense_tables.rds"
 for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
             "R/part4_sim.R", "R/part4_sbc.R", "R/part4_score.R", "R/part5_sbc.R",
-            "R/logaxis.R", "R/dense.R")) {
+            "R/logaxis.R", "R/dense.R", "R/priorset.R", "R/guard.R")) {
   source(f)
 }
 design <- part2_read_design("data/part2/design.rds")
@@ -69,20 +70,9 @@ fits <- dplyr::bind_rows(lapply(pipe, function(o) {
 single <- out[is_a]
 a_scenarios <- with_truths(dense_a_scenarios(design), dense_a_scenario)
 
-# Stop on an output fitted under another definition of its scenario, such as
-# the fine design's pilot at ratio 1.164.
-keys <- c("index", "offset", "beta", "nec", "ec50")
-all_sc <- rbind(scenarios[, c("scenario", keys)], a_scenarios[, c("scenario", keys)])
-stale <- vapply(out, function(o) {
-  row <- all_sc[all_sc$scenario == o$scenario, keys, drop = FALSE]
-  nrow(row) != 1L || !isTRUE(all.equal(unlist(o$spec[keys]), unlist(row[1, ]),
-                                       check.attributes = FALSE))
-}, logical(1))
-if (any(stale)) {
-  stop("outputs not fitted under the current scenarios: ",
-       paste(unique(vapply(out[stale], `[[`, "", "scenario")), collapse = ", "),
-       call. = FALSE)
-}
+guard_outputs(out, dplyr::bind_rows(scenarios, a_scenarios),
+              function(s, rep) part3_simulate(s, design, rep), label = "dense outputs")
+guard_avg_seeds(avg, scenarios, "dense averages")
 
 a_eq <- dplyr::bind_rows(lapply(single, function(o) {
   tag2(o, cbind(seed = o$seed, o$eq))
@@ -112,6 +102,8 @@ if (nrow(sbc_cells)) {
   sbc_cells$offset <- vapply(sbc_cells$cell, function(cl) dds[[cl]]$offset, numeric(1))
 }
 draws <- read_all(file.path(src, "sbc", "out"), "^draw_[0-9]+\\.rds$")
+guard_sbc(draws, merge(cells, sbc_cell_prior_types(design), by = "cell"), pri,
+          function(row) dense_sbc_design(design, row), "dense SBC outputs")
 sbc_draws <- dplyr::bind_rows(lapply(draws, function(o) {
   th <- as.list(o$theta)
   names(th) <- sub("^b_(.*)_Intercept$", "\\1", names(th))
@@ -158,12 +150,14 @@ meta <- list(
   sigma_prior = part4_sigma_prior, L = part4_sbc_L, rules = part3_rules()
 )
 dir.create(dirname(dest), recursive = TRUE, showWarnings = FALSE)
-saveRDS(list(derivation = dense_derivation(design),
-             fine_derivation = fine_derivation(design), scenarios = scenarios, avg = avg,
-             eq = eq, fits = fits, a_scenarios = a_scenarios, a_eq = a_eq,
-             a_necbeta = a_necbeta, a_timing = a_timing, sbc_cells = sbc_cells,
-             sbc_draws = sbc_draws, sbc_diag = sbc_diag, sbc_ranks = sbc_ranks,
-             sbc_nsec = sbc_nsec, meta = meta),
+saveRDS(add_prior_type(list(derivation = dense_derivation(design),
+                            fine_derivation = fine_derivation(design),
+                            scenarios = scenarios, avg = avg, eq = eq, fits = fits,
+                            a_scenarios = a_scenarios, a_eq = a_eq, a_necbeta = a_necbeta,
+                            a_timing = a_timing, sbc_cells = sbc_cells,
+                            sbc_draws = sbc_draws, sbc_diag = sbc_diag,
+                            sbc_ranks = sbc_ranks, sbc_nsec = sbc_nsec, meta = meta),
+                       design),
         dest)
 saveRDS(thin, file.path(src, "dense_thin.rds"))
 cat("model-average datasets:", length(pipe), " single-equation datasets:", length(single),

@@ -32,7 +32,8 @@ if (length(args)) {
   sources <- if (length(args) >= 2) strsplit(args[2], ",")[[1]] else pilot_sources
   tables <- c(part4 = "data/part4/part4_tables.rds", part5 = "data/part5/part5_tables.rds",
               logaxis = "data/logaxis/logaxis_tables.rds",
-              dense = "data/dense/dense_tables.rds")
+              dense = "data/dense/dense_tables.rds",
+              priorset = "data/priorset/priorset_tables.rds")
   # Mean default-route seconds of each cell's first run, per draw.
   first <- do.call(rbind, lapply(unique(c(pilot_sources, sources)), function(s) {
     d <- readRDS(tables[[s]])$sbc_diag

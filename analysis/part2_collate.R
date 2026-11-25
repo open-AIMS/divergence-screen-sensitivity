@@ -1,16 +1,21 @@
 # Collate the Part 2 outputs into the tables the report reads.
 #
-#   Rscript analysis/part2_collate.R <fetched directory>
+#   Rscript analysis/part2_collate.R [<fetched directory> [<output file>]]
 #
 # Reads the per-replicate files fetched by `hpc/part2-hpc.sh fetch` (by default
 # into ignore/part2/) and writes data/part2/part2_tables.rds, a list of:
 # `scenarios` (with the truths), `a_fits` (arm A, one row per fit),
 # `a_necbeta`, `a_timing`, `b_eq` (arm B, one row per equation and route),
 # `b_avg` (one row per rule and route), `b_timing` and `meta`. Every
-# concentration is on the normalised scale of the design.
+# concentration is on the normalised scale of the design. Stops if an output
+# differs from the current scenario definitions (R/guard.R).
 args <- commandArgs(trailingOnly = TRUE)
 src <- if (length(args)) args[1] else "ignore/part2"
-for (f in c("R/simulate.R", "R/part2_average.R")) source(f)
+dest <- if (length(args) >= 2) args[2] else "data/part2/part2_tables.rds"
+for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
+            "R/guard.R")) {
+  source(f)
+}
 
 design <- part2_read_design("data/part2/design.rds")
 sc <- part2_scenarios(design)
@@ -33,12 +38,17 @@ a_avg <- read_all(file.path(src, "armA", "average"), "^rep_[0-9]+\\.rds$")
 a_sum <- read_all(file.path(src, "armA", "summary"), "^rep_[0-9]+_primary\\.rds$")
 b_avg <- read_all(file.path(src, "armB", "average"), "^rep_[0-9]+\\.rds$")
 b_sum <- read_all(file.path(src, "armB", "summary"), "^rep_[0-9]+_(primary|refit)\\.rds$")
+defs <- sc
+defs$prior_type <- design$fit_request$prior_type
+guard_outputs(c(a_avg, a_sum, b_avg, b_sum), defs,
+              function(s, rep) part2_simulate(s, design, rep), label = "Part 2 outputs")
 
 a_fits <- dplyr::bind_rows(lapply(a_avg, function(x) tag(x, x$eq)))
 a_necbeta <- dplyr::bind_rows(lapply(a_sum, function(x) tag(x, x$necbeta)))
 a_timing <- dplyr::bind_rows(lapply(a_sum, function(x) tag(x, x$timing)))
 b_eq <- dplyr::bind_rows(lapply(b_avg, function(x) tag(x, x$eq)))
 b_avg_tab <- dplyr::bind_rows(lapply(b_avg, function(x) tag(x, x$avg)))
+guard_avg_seeds(b_avg_tab, defs, "Part 2 averages")
 b_timing <- dplyr::bind_rows(lapply(b_sum, function(x) {
   tag(x, cbind(route = if (is.null(x$route)) "primary" else x$route, x$timing))
 }))
@@ -73,7 +83,7 @@ meta <- list(
 out <- list(scenarios = scenarios, a_fits = a_fits, a_necbeta = a_necbeta,
             a_timing = a_timing, b_eq = b_eq, b_avg = b_avg_tab,
             b_timing = b_timing, b_refitted = b_refitted, meta = meta)
-saveRDS(out, "data/part2/part2_tables.rds")
+saveRDS(out, dest)
 cat("arm A fits:", nrow(a_fits), " arm B equations:", nrow(b_eq),
     " arm B averages:", nrow(b_avg_tab), "\n")
 print(meta[c("n_a", "n_b", "b_status", "bayesnec_sha", "provenance", "fit_provenance")])

@@ -1,6 +1,6 @@
 # Collate the Part 4 outputs into the tables the report reads.
 #
-#   Rscript analysis/part4_collate.R <fetched directory>
+#   Rscript analysis/part4_collate.R [<fetched directory> [<output file>]]
 #
 # Reads the files fetched by `PART_DIR=part4 hpc/part3-hpc.sh fetch` (by default
 # into ignore/part4/): sbc/priors/<cell>.rds, sbc/out/<cell>/draw_NNN.rds and
@@ -10,10 +10,13 @@
 # `sbc_diag` (one row per draw and route: sampler diagnostics), `sbc_ranks`
 # (one row per draw, route and quantity), `scenarios`, `avg`, `eq`, `fits` (the
 # pipeline designs, as in Part 3) and `meta`. Concentrations are on the normalised scale.
+# Stops if an output differs from the current definitions (R/guard.R).
 args <- commandArgs(trailingOnly = TRUE)
 src <- if (length(args)) args[1] else "ignore/part4"
+dest <- if (length(args) >= 2) args[2] else "data/part4/part4_tables.rds"
 for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
-            "R/part4_sim.R", "R/part4_sbc.R", "R/part4_score.R")) {
+            "R/part4_sim.R", "R/part4_sbc.R", "R/part4_score.R", "R/part5_sbc.R",
+            "R/guard.R")) {
   source(f)
 }
 design <- part2_read_design("data/part2/design.rds")
@@ -37,6 +40,10 @@ sbc_cells <- dplyr::bind_rows(lapply(pri, function(p) {
              min_prior_ess = min(p$ess), stringsAsFactors = FALSE)
 }))
 draws <- read_all(file.path(src, "sbc", "out"), "^draw_[0-9]+\\.rds$")
+cells$prior_type <- vapply(cells$design, function(d) part4_sbc_design(design, d)$prior_type, "")
+guard_sbc(draws, cells, pri, function(row) {
+  part5_sbc_design(design, list(family = "gaussian", design = row$design))
+}, "Part 4 SBC outputs")
 sbc_draws <- dplyr::bind_rows(lapply(draws, function(o) {
   th <- as.list(o$theta)
   names(th) <- sub("^b_(.*)_Intercept$", "\\1", names(th))
@@ -63,12 +70,15 @@ t <- t(vapply(sc$scenario, function(s) part2_truth_all(part4_scenario(design, s)
 colnames(t) <- paste0("truth_", colnames(t))
 scenarios <- cbind(sc, as.data.frame(t), row.names = NULL)
 new <- read_all(file.path(src, "out"), "^rep_[0-9]+\\.rds$")
+guard_outputs(new, scenarios, function(s, rep) part3_simulate(s, design, rep),
+              label = "Part 4 pipeline outputs")
 tag2 <- function(x, d) {
   if (is.null(d) || !nrow(d)) return(NULL)
   cbind(scenario = x$scenario, rep = x$rep, d, stringsAsFactors = FALSE)
 }
 avg <- dplyr::bind_rows(lapply(new, function(x) tag2(x, x$avg)))
 eq <- dplyr::bind_rows(lapply(new, function(x) tag2(x, x$eq)))
+guard_avg_seeds(avg, scenarios, "Part 4 averages")
 fits <- dplyr::bind_rows(lapply(new, function(x) {
   data.frame(scenario = x$scenario, rep = x$rep,
              n_fitted = nrow(x$diag_primary),
@@ -92,11 +102,11 @@ meta <- list(
   }))),
   sigma_prior = part4_sigma_prior, L = part4_sbc_L, rules = part3_rules()
 )
-dir.create("data/part4", showWarnings = FALSE)
+dir.create(dirname(dest), recursive = TRUE, showWarnings = FALSE)
 saveRDS(list(sbc_cells = sbc_cells, sbc_draws = sbc_draws, sbc_diag = sbc_diag,
              sbc_ranks = sbc_ranks, scenarios = scenarios, avg = avg, eq = eq,
              fits = fits, meta = meta),
-        "data/part4/part4_tables.rds")
+        dest)
 cat("SBC draws:", nrow(sbc_draws), " pipeline datasets:", length(new), "\n")
 print(table(sbc_draws$cell))
 print(table(avg$scenario[avg$rule == "none" & avg$route == "primary"]))

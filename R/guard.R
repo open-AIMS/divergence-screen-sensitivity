@@ -1,0 +1,192 @@
+# Guards that every collate script runs before it writes a table: each output
+# must have been fitted under the current definition of its scenario or SBC
+# cell. A check is made wherever the output stores what it needs: the scenario
+# fields and prior set (`spec`), the true values, the seeds and the simulated
+# data, which is rebuilt from the current definition and compared.
+
+#' Fields of a scenario compared with an output's stored `spec`
+#' @noRd
+guard_fields <- c("index", "data_index", "prior_type", "offset", "truth_model", "top",
+                  "bot", "beta", "nec", "ec50", "sigma", "shape", "trials", "levels",
+                  "n_rep", "family", "x_fit", "design")
+
+#' Whether two stored values agree, treating NA and NULL as equal
+#' @noRd
+guard_same <- function(a, b) {
+  if (is.null(a) || is.null(b)) return(is.null(a) && is.null(b))
+  if (length(a) != length(b)) return(FALSE)
+  if (all(is.na(a)) && all(is.na(b))) return(TRUE)
+  if (is.numeric(a) && is.numeric(b)) return(isTRUE(all.equal(a, b, check.attributes = FALSE)))
+  identical(as.character(a), as.character(b))
+}
+
+#' Stop with the list of outputs that differ from the current definitions
+#' @noRd
+guard_stop <- function(bad, label) {
+  if (!length(bad)) return(invisible(TRUE))
+  stop(label, ": ", length(bad), " outputs differ from the current definitions:\n",
+       paste(utils::head(bad, 20), collapse = "\n"), call. = FALSE)
+}
+
+#' Guard pipeline and single-equation outputs
+#'
+#' @param outputs A list of outputs, each with `scenario` and `rep` and any of
+#'   `spec`, `index`, `truth`, `seed`, `data_seed` and `data`.
+#' @param defs The current definitions, one row per scenario, with `index`
+#'   and the fields of `guard_fields` that apply.
+#' @param simulate Function of a definition (as a list) and a dataset number
+#'   that rebuilds the dataset, or `NULL`.
+#' @param truth Function of a definition giving the true values, or `NULL`.
+#' @return The number of outputs checked, invisibly; stops on any difference.
+#' @noRd
+guard_outputs <- function(outputs, defs, simulate = NULL, truth = part2_truth_all,
+                          label = "outputs") {
+  bad <- character()
+  truths <- list()
+  for (o in outputs) {
+    row <- defs[defs$scenario == o$scenario, , drop = FALSE]
+    if (nrow(row) != 1L) {
+      bad <- c(bad, paste(o$scenario, "has no current definition"))
+      next
+    }
+    def <- as.list(row)
+    why <- character()
+    if (!is.null(o$spec)) {
+      for (k in intersect(intersect(names(o$spec), names(def)), guard_fields)) {
+        if (!guard_same(o$spec[[k]], def[[k]])) why <- c(why, k)
+      }
+    }
+    if (!is.null(o$truth) && !is.null(truth)) {
+      if (is.null(truths[[o$scenario]])) truths[[o$scenario]] <- truth(def)
+      want <- truths[[o$scenario]]
+      k <- intersect(names(o$truth), names(want))
+      if (!guard_same(unname(o$truth[k]), unname(want[k]))) why <- c(why, "truth")
+    }
+    if (!is.null(o$index) && !guard_same(as.numeric(o$index), as.numeric(def$index))) {
+      why <- c(why, "index")
+    }
+    if (!is.null(o$seed) && !guard_same(as.numeric(o$seed), def$index * 1000 + o$rep)) {
+      why <- c(why, "seed")
+    }
+    if (!is.null(o$data_seed) &&
+          !guard_same(as.numeric(o$data_seed), as.numeric(part3_data_seed(def, o$rep)))) {
+      why <- c(why, "data seed")
+    }
+    if (!is.null(o$data) && !is.null(simulate)) {
+      d <- if (is.data.frame(o$data)) o$data$response else o$data
+      if (!identical(as.numeric(d), as.numeric(simulate(def, o$rep)$response))) {
+        why <- c(why, "data")
+      }
+    }
+    if (length(why)) {
+      bad <- c(bad, sprintf("%s dataset %d: %s", o$scenario, o$rep,
+                            paste(why, collapse = ", ")))
+    }
+  }
+  guard_stop(bad, label)
+  invisible(length(outputs))
+}
+
+#' Guard the averaging seeds of an `avg` table against the code
+#'
+#' Pseudo-BMA rows take `part3_avg_seeds()`, stacking rows `stacking_seeds()`
+#' (where a `method` column says so). Rows with no seed reuse stored weights.
+#' @noRd
+guard_avg_seeds <- function(avg, defs, label = "averages") {
+  if (is.null(avg) || !nrow(avg)) return(invisible(0L))
+  rules <- part3_rules()
+  idx <- defs$index[match(avg$scenario, defs$scenario)]
+  route_i <- c(primary = 1L, refit = 2L)
+  stk <- if ("method" %in% names(avg)) avg$method == "stacking" else rep(FALSE, nrow(avg))
+  has <- which(!is.na(avg$seed))
+  want <- vapply(has, function(j) {
+    fun <- if (stk[j]) stacking_seeds else part3_avg_seeds
+    fun(list(index = idx[j]), avg$rep[j], route_i[[avg$route[j]]], rules)[[avg$rule[j]]]
+  }, numeric(1))
+  off <- has[is.na(want) | abs(avg$seed[has] - want) > 0.5]
+  guard_stop(sprintf("%s dataset %d %s %s: seed %s", avg$scenario[off], avg$rep[off],
+                     avg$route[off], avg$rule[off], format(avg$seed[off], scientific = FALSE)),
+             label)
+  invisible(length(has))
+}
+
+#' Guard SBC outputs
+#'
+#' Each draw's cell must be defined, its prior file must carry the cell's
+#' `cell_index`, its true values must be row `i` of the prior file's draws,
+#' its data must be rebuilt from those values and the data seed, and a prior
+#' set recorded with the draw or the prior file must be the cell's.
+#' @param draws A list of SBC outputs.
+#' @param cells The current cells, with `cell`, `cell_index`, `equation` and
+#'   `prior_type`.
+#' @param priors A list of prior files (each with `cell` and `draws`).
+#' @param design_of Function of a cell row giving its design list.
+#' @noRd
+guard_sbc <- function(draws, cells, priors, design_of, label = "SBC outputs") {
+  bad <- character()
+  pri <- stats::setNames(priors, vapply(priors, function(p) p$cell$cell, ""))
+  dds <- list()
+  for (o in draws) {
+    row <- cells[cells$cell == o$cell, , drop = FALSE]
+    if (nrow(row) != 1L) {
+      bad <- c(bad, paste(o$cell, "has no current definition"))
+      next
+    }
+    why <- character()
+    p <- pri[[o$cell]]
+    if (is.null(p)) {
+      why <- c(why, "no prior file")
+    } else {
+      if (!guard_same(as.numeric(p$cell$cell_index), as.numeric(row$cell_index))) {
+        why <- c(why, "cell_index")
+      }
+      if (!guard_same(unname(unlist(p$draws[o$i, , drop = FALSE])), unname(o$theta))) {
+        why <- c(why, "truth")
+      }
+      if (!is.null(p$prior_type) && !guard_same(p$prior_type, row$prior_type)) {
+        why <- c(why, "prior set")
+      }
+    }
+    if (!is.null(o$prior_type) && !guard_same(o$prior_type, row$prior_type)) {
+      why <- c(why, "prior set")
+    }
+    if (is.null(dds[[o$cell]])) dds[[o$cell]] <- design_of(row)
+    theta <- as.list(o$theta)
+    seed <- part4_sbc_seeds(row$cell_index, o$i)[["data"]]
+    sim <- part5_sbc_data(row$equation, theta, dds[[o$cell]], seed)
+    if (!identical(as.numeric(o$data), as.numeric(sim$response))) why <- c(why, "data")
+    if (length(why)) {
+      bad <- c(bad, sprintf("%s draw %d: %s", o$cell, o$i, paste(unique(why),
+                                                                  collapse = ", ")))
+    }
+  }
+  guard_stop(bad, label)
+  invisible(length(draws))
+}
+
+#' Guard second SBC runs
+#'
+#' Each run's cell must be defined, its three seeds must be the code's, and
+#' its data and true values must not differ from the first run's where that
+#' was checked when it ran.
+#' @noRd
+guard_sbc2 <- function(runs, cells, label = "second runs") {
+  bad <- character()
+  for (o in runs) {
+    row <- cells[cells$cell == o$cell, , drop = FALSE]
+    if (nrow(row) != 1L) {
+      bad <- c(bad, paste(o$cell, "has no current definition"))
+      next
+    }
+    why <- character()
+    want <- sbc2_seeds(row$cell_index, o$i)
+    if (!guard_same(unname(o$seeds[names(want)]), unname(want))) why <- c(why, "seeds")
+    if (isFALSE(o$data_match)) why <- c(why, "data")
+    if (isFALSE(o$theta_match)) why <- c(why, "truth")
+    if (length(why)) {
+      bad <- c(bad, sprintf("%s draw %d: %s", o$cell, o$i, paste(why, collapse = ", ")))
+    }
+  }
+  guard_stop(bad, label)
+  invisible(length(runs))
+}

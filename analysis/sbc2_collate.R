@@ -18,20 +18,24 @@
 #   (`div_second`);
 # - `meta`.
 # The R15_r2_p70 cells take Part 4's ranks, and their NSEC ranks from Part 5,
-# which ranked it for five equations at draws 1-200. The thinned draws go to
-# the git-ignored <fetched directory>/sbc2_thin.rds.
+# which ranked it for five equations at draws 1-200. Every table has a
+# `prior_type` column. The thinned draws go to the git-ignored
+# <fetched directory>/sbc2_thin.rds. Stops if a run's seeds differ from the
+# code or its data or true values from the first run's (R/guard.R).
 args <- commandArgs(trailingOnly = TRUE)
 src <- if (length(args) >= 1) args[1] else "ignore/sbc2"
 dest <- if (length(args) >= 2) args[2] else "data/sbc2/sbc2_tables.rds"
 for (f in c("R/simulate.R", "R/rules.R", "R/part3_sim.R", "R/part4_sim.R",
             "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R", "R/dense.R", "R/priorset.R",
-            "R/sbc2.R")) {
+            "R/sbc2.R", "R/guard.R")) {
   source(f)
 }
+design <- part2_read_design()
 files <- list.files(file.path(src, "sbc", "out"), "^draw_[0-9]+\\.rds$", recursive = TRUE,
                     full.names = TRUE)
 runs <- lapply(files, readRDS)
-cells <- sbc2_cells()
+cells <- sbc2_cells(design)
+guard_sbc2(runs, cells)
 cells <- cells[cells$cell %in% vapply(runs, `[[`, "", "cell"), ]
 tag <- function(o, d) {
   if (is.null(d) || !NROW(d)) return(NULL)
@@ -59,19 +63,20 @@ thin <- dplyr::bind_rows(lapply(runs, function(o) {
 
 # First runs, from the tables of each source.
 tables <- c(part4 = "data/part4/part4_tables.rds", part5 = "data/part5/part5_tables.rds",
-            logaxis = "data/logaxis/logaxis_tables.rds", dense = "data/dense/dense_tables.rds")
+            logaxis = "data/logaxis/logaxis_tables.rds", dense = "data/dense/dense_tables.rds",
+            priorset = "data/priorset/priorset_tables.rds")
 first <- lapply(unique(cells$source), function(s) {
   if (!file.exists(tables[[s]])) {
     message("no collated table for ", s, "; its first runs are left out")
     return(NULL)
   }
-  t <- readRDS(tables[[s]])
+  t <- read_collated(tables[[s]], design)
   keep <- cells$cell[cells$source == s]
   r <- t$sbc_ranks[t$sbc_ranks$cell %in% keep, ]
   d <- t$sbc_diag[t$sbc_diag$cell %in% keep, ]
   if (identical(s, "part4")) {
     # Part 5 ranked the NSEC of these cells; its other ranks repeat Part 4's.
-    p5 <- readRDS(tables[["part5"]])$sbc_ranks
+    p5 <- read_collated(tables[["part5"]], design)$sbc_ranks
     r <- rbind(r, p5[p5$cell %in% keep & p5$quantity == "nsec", names(r)])
   }
   list(ranks = r[, c("cell", "i", "route", "quantity", "rank", "L")],
@@ -110,8 +115,9 @@ meta <- list(
   first_tables = tables[unique(cells$source)]
 )
 dir.create(dirname(dest), recursive = TRUE, showWarnings = FALSE)
-saveRDS(list(cells = cells, draws = draws, diag = diag, ranks = ranks, nsec = nsec,
-             paired = paired, meta = meta), dest)
+saveRDS(add_prior_type(list(cells = cells, draws = draws, diag = diag, ranks = ranks,
+                            nsec = nsec, paired = paired, meta = meta), design),
+        dest)
 saveRDS(thin, file.path(src, "sbc2_thin.rds"))
 cat("second runs:", nrow(draws), " fit errors:", sum(draws$fit_error),
     " data identical:", sum(draws$data_match, na.rm = TRUE), "of",

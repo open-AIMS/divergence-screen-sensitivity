@@ -14,14 +14,15 @@
 #   cells, as in Part 5;
 # - `meta`.
 # Estimates, truths and the `nec` and `ec50` ranks are on the concentration
-# scale. The thinned SBC draws go to the git-ignored
-# <fetched directory>/logaxis_thin.rds.
+# scale. Every table of fits has a `prior_type` column. The thinned SBC draws
+# go to the git-ignored <fetched directory>/logaxis_thin.rds. Stops if an
+# output differs from the current definitions (R/guard.R).
 args <- commandArgs(trailingOnly = TRUE)
 src <- if (length(args) >= 1) args[1] else "ignore/logaxis"
 dest <- if (length(args) >= 2) args[2] else "data/logaxis/logaxis_tables.rds"
 for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
             "R/part4_sim.R", "R/part4_sbc.R", "R/part4_score.R", "R/part5_sbc.R",
-            "R/logaxis.R")) {
+            "R/logaxis.R", "R/dense.R", "R/priorset.R", "R/guard.R")) {
   source(f)
 }
 design <- part2_read_design("data/part2/design.rds")
@@ -37,12 +38,15 @@ tr <- t(vapply(sc$scenario, function(s) part2_truth_all(logaxis_scenario(design,
 colnames(tr) <- paste0("truth_", colnames(tr))
 scenarios <- cbind(sc, as.data.frame(tr), row.names = NULL)
 new <- read_all(file.path(src, "out"), "^rep_[0-9]+\\.rds$")
+guard_outputs(new, scenarios, function(s, rep) part3_simulate(s, design, rep),
+              label = "log-axis pipeline outputs")
 tag2 <- function(x, d) {
   if (is.null(d) || !nrow(d)) return(NULL)
   cbind(scenario = x$scenario, rep = x$rep, d, stringsAsFactors = FALSE)
 }
 avg <- dplyr::bind_rows(lapply(new, function(x) tag2(x, x$avg)))
 eq <- dplyr::bind_rows(lapply(new, function(x) tag2(x, x$eq)))
+guard_avg_seeds(avg, scenarios, "log-axis averages")
 decline <- c("nec3param", "nec4param", "neclin", "ecxlin", "ecxexp", "ecxsigm",
              "ecx4param", "ecxwb1", "ecxwb2", "ecxwb1p3", "ecxwb2p3", "ecxll5",
              "ecxll4", "ecxll3", "ecxflat")
@@ -79,6 +83,8 @@ if (nrow(sbc_cells)) {
   sbc_cells$offset <- vapply(sbc_cells$cell, function(cl) dds[[cl]]$offset, numeric(1))
 }
 draws <- read_all(file.path(src, "sbc", "out"), "^draw_[0-9]+\\.rds$")
+guard_sbc(draws, merge(cells, sbc_cell_prior_types(design), by = "cell"), pri,
+          function(row) logaxis_sbc_design(design, row), "log-axis SBC outputs")
 sbc_draws <- dplyr::bind_rows(lapply(draws, function(o) {
   th <- as.list(o$theta)
   names(th) <- sub("^b_(.*)_Intercept$", "\\1", names(th))
@@ -123,10 +129,11 @@ meta <- list(
   sigma_prior = part4_sigma_prior, L = part4_sbc_L, rules = part3_rules()
 )
 dir.create(dirname(dest), recursive = TRUE, showWarnings = FALSE)
-saveRDS(list(designs = logaxis_designs(design), scenarios = scenarios, avg = avg,
-             eq = eq, fits = fits, sbc_cells = sbc_cells, sbc_draws = sbc_draws,
-             sbc_diag = sbc_diag, sbc_ranks = sbc_ranks, sbc_nsec = sbc_nsec,
-             meta = meta),
+saveRDS(add_prior_type(list(designs = logaxis_designs(design), scenarios = scenarios,
+                            avg = avg, eq = eq, fits = fits, sbc_cells = sbc_cells,
+                            sbc_draws = sbc_draws, sbc_diag = sbc_diag,
+                            sbc_ranks = sbc_ranks, sbc_nsec = sbc_nsec, meta = meta),
+                       design),
         dest)
 saveRDS(thin, file.path(src, "logaxis_thin.rds"))
 cat("pipeline datasets:", length(new), " SBC draws:", nrow(sbc_draws),

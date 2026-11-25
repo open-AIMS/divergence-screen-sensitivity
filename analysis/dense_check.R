@@ -12,7 +12,11 @@
 # (rank 3 to 96 of 0 to 99, 0.94 expected).
 args <- commandArgs(trailingOnly = TRUE)
 x <- readRDS(if (length(args)) args[1] else "data/dense/dense_tables.rds")
-for (f in c("R/simulate.R", "R/part2_average.R")) source(f)
+for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
+            "R/part4_sim.R", "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R",
+            "R/dense.R", "R/priorset.R")) {
+  source(f)
+}
 design <- part2_read_design("data/part2/design.rds")
 pct <- function(m) round(100 * (exp(m) - 1))
 options(width = 160)
@@ -42,7 +46,7 @@ x$fine_derivation$scan |>
   as.data.frame() |> print(row.names = FALSE)
 
 cat("\nModel-average arm\n")
-p3 <- readRDS("data/part3/part3_tables.rds")
+p3 <- read_collated("data/part3/part3_tables.rds", design)
 r15 <- c(B_T1 = "T1_R15_r2_p70", B_T2 = "T2_R15_r2_p70")
 # Part 3's scenario table holds the truths of Part 2's arm B (B_T1, B_T2).
 truths <- dplyr::bind_rows(
@@ -86,7 +90,7 @@ eq |>
   as.data.frame() |> print(row.names = FALSE)
 
 cat("\nSingle-equation arm (nec4param)\n")
-p2 <- readRDS("data/part2/part2_tables.rds")
+p2 <- read_collated("data/part2/part2_tables.rds", design)
 d1 <- p2$a_fits[grepl("^A_D1_", p2$a_fits$scenario), ]
 d1_truth <- dplyr::bind_rows(lapply(unique(d1$scenario), function(s) {
   t <- part2_truth_all(part2_scenario(design, s))
@@ -125,7 +129,7 @@ a |>
   as.data.frame() |> print(row.names = FALSE)
 
 cat("\nSBC, coverage of the 95% interval by the fit's own divergent share\n")
-p4 <- readRDS("data/part4/part4_tables.rds")
+p4 <- read_collated("data/part4/part4_tables.rds", design)
 brk <- c(-Inf, 0, 0.00125, 0.01, 0.05, 0.10, 0.20, 0.40, Inf)
 sbc <- function(t, design_id) {
   t$sbc_ranks |>

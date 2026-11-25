@@ -1,6 +1,6 @@
 # Collate the Part 3 outputs into the tables the report reads.
 #
-#   Rscript analysis/part3_collate.R <fetched directory>
+#   Rscript analysis/part3_collate.R [<fetched directory> [<output file>]]
 #
 # Reads the files fetched by `hpc/part3-hpc.sh fetch` (by default into
 # ignore/part3/): out/<scenario>/rep_NNN.rds for the Part 3 scenarios and
@@ -9,9 +9,13 @@
 # truths), `avg` (one row per dataset, route and rule), `eq` (one row per
 # dataset, route and equation), `fits` (per dataset: equations fitted and
 # refitted, run times) and `meta`. Concentrations are on the normalised scale.
+# Stops if an output differs from the current scenario definitions
+# (R/guard.R).
 args <- commandArgs(trailingOnly = TRUE)
 src <- if (length(args)) args[1] else "ignore/part3"
-for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R")) {
+dest <- if (length(args) >= 2) args[2] else "data/part3/part3_tables.rds"
+for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
+            "R/guard.R")) {
   source(f)
 }
 design <- part2_read_design("data/part2/design.rds")
@@ -45,9 +49,13 @@ tag <- function(x, d) {
 new <- read_all(file.path(src, "out"))
 old <- read_all(file.path(src, "armB_rules"))
 all <- c(old, new)
+guard_outputs(new, scenarios, function(s, rep) part3_simulate(s, design, rep),
+              label = "Part 3 outputs")
+guard_outputs(old, scenarios, label = "Part 2 arm B averaged again")
 
 avg <- dplyr::bind_rows(lapply(all, function(x) tag(x, x$avg)))
 eq <- dplyr::bind_rows(lapply(all, function(x) tag(x, x$eq)))
+guard_avg_seeds(avg, scenarios, "Part 3 averages")
 decline <- c("nec3param", "nec4param", "neclin", "ecxlin", "ecxexp", "ecxsigm",
              "ecx4param", "ecxwb1", "ecxwb2", "ecxwb1p3", "ecxwb2p3", "ecxll5",
              "ecxll4", "ecxll3", "ecxflat")
@@ -73,7 +81,7 @@ meta <- list(
   rules = part3_rules()
 )
 out <- list(scenarios = scenarios, avg = avg, eq = eq, fits = fits, meta = meta)
-saveRDS(out, "data/part3/part3_tables.rds")
+saveRDS(out, dest)
 cat("datasets: new", length(new), " arm B", length(old), "; averages", nrow(avg),
     "; equations", nrow(eq), "\n")
 print(table(avg$scenario[avg$rule == "none" & avg$route == "primary"]))
