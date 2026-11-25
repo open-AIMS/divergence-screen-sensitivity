@@ -395,8 +395,14 @@ of `bnec()`'s prior sets (RF, 2026-11-25).
 
 - Commit (RF, 2026-11-25): every production run uses the `bayesnec` commit
   that contains the fix of #600, which writes the `ecxll5` curve without
-  `pow()` and changes no prior. Record its hash here when it lands and build
-  the HPC library from it.
+  `pow()` and changes no prior. It is
+  `d7dc65e81876b3bf5e8e6a8635cfcf30aa4e534d` (local `release-3.0.0`, not on
+  GitHub), installed on the HPC in `lib-d7dc65e8` by `hpc/lib-build.sh`
+  (job 957525) and named in `hpc/part3-paths.sh` and `guard_production_commit`.
+  At this commit `check_sampling()` refuses a divergence cutoff of 1 or more,
+  so the compendium switches the criterion off with `Inf`; and data simulated
+  from `pred_ecxll5()` at bd160b83 are rebuilt with relative differences up to
+  1e-10, which the SBC guards accept for `ecxll5` only.
 - Stored results: the fix changes only `bf_ecxll5` and `pred_ecxll5()`.
   Bring every stored model-average dataset of Parts 2–4 and the log-axis refit
   to the new commit by refitting `ecxll5` alone
@@ -417,7 +423,31 @@ of `bnec()`'s prior sets (RF, 2026-11-25).
 - Check first: on a sample (for example 3 datasets from each of 3 cells, both
   prior sets) refit the whole set at the new commit and confirm that the draws
   of every equation other than `ecxll5` are identical to the stored fits. If
-  they are not, stop and report.
+  they are not, stop and report. Done (job 957530, `data/recfit/sample_check.rds`,
+  `analysis/recfit_sample_check.R`): 12 datasets of `B_T1` (regularising),
+  `T1_geo_r3_p70_log`, `T2_gamlog_r3_p70` and `T2_geo_r3_p70_bin_log`
+  (default), including three where `ecxll5` failed at bd160b83, both routes.
+  All 312 fits of the other equations have identical draws, NUTS diagnostics
+  and pointwise LOO elpd; every stored per-equation estimate and diagnostic is
+  identical, and the same equations are refitted. `ecxll5` fitted alone
+  (`recfit_fit_ecxll5()`) has the draws of the `ecxll5` in the refitted set, in
+  both routes, so the alone refit reproduces the set's.
+- Implementation (`R/recfit.R`, `hpc/recfit-run.R`, `hpc/recfit-tasks.R`,
+  `analysis/recfit_collate.R`, `analysis/recfit_check.R`): route S refits
+  `ecxll5` alone for one stored dataset and writes
+  `recfit/ecxll5/<scenario>/rep_NNN_<route>.rds`; the refit route keeps the
+  primary `ecxll5` where it passes 0.125% or its refit fails, as
+  `part2_refit_set()` does. `ecxll5_route_sets()` (`R/stacking.R`) assembles
+  both routes as `stacking_set()` does, and the stacking check uses it too, so
+  a refit route that refitted only `ecxll5` is no longer read as the primary
+  set. The averages take the dataset's own averaging seeds. Rules that
+  reweight give the same averages as the whole set refitted; a rule that drops
+  nothing reads the set's stored weights, which the assembly draws from the
+  RNG in another order (largest EC10 difference 0.002 in the sample check).
+  Routes P and C rebuild the prior files of the three SBC cells with their
+  prior seeds and run first and second runs. The concentration-axis cells the
+  log-axis refit replaced are in `pipe_superseded.txt`, apart from
+  `pipe.txt`.
 - Records (RF, 2026-11-25): refit all 51 records (R01–R51) at the new commit
   under both prior sets, so that the records, like the simulations, are
   reported by prior set at one package version. The reanalysis fitted them at
@@ -482,7 +512,9 @@ while later batches are prepared.
    released to CRAN differs from the production commit, refit a sample with
    the released version before submission of the manuscript and confirm the
    estimates and diagnostics agree within Monte Carlo error; report the
-   version and the check in the Methods.
+   version and the check in the Methods. Closed 2026-11-25 (75a7dfb): the
+   library is `lib-d7dc65e8`, and every code directory must be deployed again
+   before its production arrays are submitted.
 4. The analysis, with its prior-set variants (section 10), is implemented and
    piloted.
 5. A seed audit (`analysis/seed_audit.R`) confirms that no two scenarios or SBC
@@ -497,7 +529,7 @@ while later batches are prepared.
    of datasets, collation, the check scripts), and its findings are resolved.
 8. The sample check of section 11 has confirmed that, at the new commit, the
    fits of every equation other than `ecxll5` are identical to the stored
-   ones.
+   ones. Closed 2026-11-25 (4d6c4ac, job 957530).
 9. The size and order of submission are set from the pilots. Each task
    file's memory and time requests, with the pilot peaks and means they come
    from, are recorded in a committed table beside it, and the submission
