@@ -68,6 +68,22 @@ fits <- dplyr::bind_rows(lapply(pipe, function(o) {
 # Single-equation arm
 single <- out[is_a]
 a_scenarios <- with_truths(dense_a_scenarios(design), dense_a_scenario)
+
+# Stop on an output fitted under another definition of its scenario, such as
+# the fine design's pilot at ratio 1.164.
+keys <- c("index", "offset", "beta", "nec", "ec50")
+all_sc <- rbind(scenarios[, c("scenario", keys)], a_scenarios[, c("scenario", keys)])
+stale <- vapply(out, function(o) {
+  row <- all_sc[all_sc$scenario == o$scenario, keys, drop = FALSE]
+  nrow(row) != 1L || !isTRUE(all.equal(unlist(o$spec[keys]), unlist(row[1, ]),
+                                       check.attributes = FALSE))
+}, logical(1))
+if (any(stale)) {
+  stop("outputs not fitted under the current scenarios: ",
+       paste(unique(vapply(out[stale], `[[`, "", "scenario")), collapse = ", "),
+       call. = FALSE)
+}
+
 a_eq <- dplyr::bind_rows(lapply(single, function(o) {
   tag2(o, cbind(seed = o$seed, o$eq))
 }))

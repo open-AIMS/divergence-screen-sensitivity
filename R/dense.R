@@ -21,12 +21,12 @@ dense_n_rep <- 3L
 
 #' Ratio and positive concentrations of the fine series
 #'
-#' The largest ratio below 1.18 that puts three levels inside the 10-90%
-#' decline of each T1 truth; `fine_derivation()` records the search and stops
-#' if this value no longer meets it. The lowest of the three levels lies just
-#' inside the decline, so a small change of ratio loses it.
+#' The middle of the ratios below 1.18 that put three levels inside the
+#' 10-90% decline of each T1 truth; `fine_derivation()` records the search and
+#' stops if this value is no longer that middle. Changing it changes every
+#' truth, prior and dataset of the design.
 #' @noRd
-fine_ratio <- 1.164
+fine_ratio <- 1.16225
 fine_n_conc <- 14L
 
 #' Positive levels of a geometric series ending at 1
@@ -197,26 +197,34 @@ design_declines <- function(sc, lv, ratio) {
 
 #' How the ratio of the fine series was chosen
 #'
-#' Starts at 1.18 and steps down by 0.001 to the first ratio at which every T1
-#' decline, with the truths built at that ratio's offset, holds at least three
-#' levels. Stops if that ratio is not `fine_ratio`.
-#' @return As `dense_derivation()`; `chosen` also gives the starting ratio and
-#'   the number of levels below T1's threshold.
+#' Steps down from 1.18 by 0.0005, with the truths built at each ratio's
+#' offset, and takes the first contiguous run of ratios at which every T1
+#' decline holds at least three levels. `fine_ratio` must be the middle of
+#' that run and meet the rule itself; the function stops otherwise.
+#' @return As `dense_derivation()`; `chosen` also gives the starting ratio,
+#'   the feasible run (`feasible_lo`, `feasible_hi`) and the number of levels
+#'   below T1's threshold.
 #' @noRd
-fine_derivation <- function(design, ratios = round(seq(1.18, 1.15, by = -0.001), 3)) {
+fine_derivation <- function(design, ratios = round(seq(1.18, 1.15, by = -0.0005), 4)) {
   one <- function(r) {
     design_declines(fine_scenarios(design, r), dense_levels(r, fine_n_conc), r)
   }
+  t1_ok <- function(d) all(d$n_inside[grepl("^T1_", d$scenario)] >= 3)
   scan <- do.call(rbind, lapply(ratios, one))
-  t1 <- scan[grepl("^T1_", scan$scenario), ]
-  ok <- tapply(t1$n_inside >= 3, t1$ratio, all)
-  found <- max(as.numeric(names(ok)[ok]))
-  if (!isTRUE(all.equal(found, fine_ratio))) {
-    stop("the search gives ratio ", found, ", not fine_ratio ", fine_ratio, call. = FALSE)
+  ok <- vapply(ratios, function(r) t1_ok(scan[scan$ratio == r, ]), logical(1))
+  if (!any(ok)) stop("no ratio in the scan meets the rule", call. = FALSE)
+  first <- which(ok)[1]
+  last <- first
+  while (last < length(ok) && ok[last + 1L]) last <- last + 1L
+  middle <- (ratios[first] + ratios[last]) / 2
+  if (!isTRUE(all.equal(middle, fine_ratio)) || !t1_ok(one(fine_ratio))) {
+    stop("the middle of the feasible ratios is ", middle, ", not fine_ratio ",
+         fine_ratio, call. = FALSE)
   }
   lv <- dense_levels(fine_ratio, fine_n_conc)
   ax <- fit_axis(c(0, lv))
-  chosen <- data.frame(start = 1.18, ratio = fine_ratio, lowest = min(lv),
+  chosen <- data.frame(start = 1.18, feasible_hi = ratios[first],
+                       feasible_lo = ratios[last], ratio = fine_ratio, lowest = min(lv),
                        n_conc = fine_n_conc, n_rep = dense_n_rep, axis = ax$axis,
                        offset = ax$offset, cv_conc = ax$cv_conc, cv_log = ax$cv_log,
                        n_below_threshold = sum(lv < design$truth$nec4param[["nec"]]))

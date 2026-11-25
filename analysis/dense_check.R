@@ -32,9 +32,10 @@ cat("\nDerivation of the fine levels\n")
 print(x$fine_derivation$chosen, row.names = FALSE)
 cat("levels:", paste(signif(x$fine_derivation$levels, 4), collapse = ", "), "\n")
 print(x$fine_derivation$declines, row.names = FALSE)
-cat("Levels inside each T1 decline, from 1.18 down to the chosen ratio\n")
+cat("Levels inside each T1 decline, from 1.18 to just below the feasible ratios\n")
 x$fine_derivation$scan |>
-  dplyr::filter(ratio >= x$fine_derivation$chosen$ratio, grepl("^T1_", scenario)) |>
+  dplyr::filter(ratio >= x$fine_derivation$chosen$feasible_lo - 0.0005 - 1e-9,
+                grepl("^T1_", scenario)) |>
   dplyr::group_by(ratio) |>
   dplyr::summarise(t1_fewest = min(n_inside), .groups = "drop") |>
   dplyr::arrange(dplyr::desc(ratio)) |>

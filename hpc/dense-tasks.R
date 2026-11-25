@@ -1,7 +1,8 @@
 # Write the dense-design task files into hpc/dense-tasks/.
 #
 #   Rscript hpc/dense-tasks.R               # prep and the pilot files
-#   Rscript hpc/dense-tasks.R <pilot dir>   # also blocks.csv, pipe.txt,
+#   Rscript hpc/dense-tasks.R <pilot dir> [<fine timing dir>]
+#                                           # also blocks.csv, pipe.txt,
 #                                           # single.txt, sbc.txt and fine.txt
 #
 # The pilot fits datasets 1-5 of every model-average (S) and single-equation
@@ -13,9 +14,11 @@
 # outputs (out/<scenario>/rep_NNN.rds and sbc/out/<cell>/draw_NNN.rds). A
 # production block is the number of datasets or draws expected to take about
 # an hour, from the pilot's mean seconds without dataset 1, which compiles.
-# SBC draws 21-200 of every cell come before 201-500. The fine design's
-# pilot is datasets 1-3 of each scenario: dataset 1 (pilot_fine1.txt) writes to
-# the seed cache, then datasets 2 and 3 (pilot_fine2.txt), one per task.
+# SBC draws 21-200 of every cell come before 201-500. pilot_fine1.txt and
+# pilot_fine2.txt piloted the fine design at ratio 1.164, which was then
+# replaced; those outputs, in <fine timing dir>, give its seconds per dataset
+# only. fine.txt covers datasets 1-50 of each fine scenario, with a first
+# block of two datasets so that an early failure shows quickly.
 for (f in c("R/simulate.R", "R/rules.R", "R/part3_sim.R", "R/part4_sim.R",
             "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R", "R/dense.R")) source(f)
 args <- commandArgs(trailingOnly = TRUE)
@@ -52,19 +55,23 @@ if (length(args)) {
     files <- list.files(dir, pattern, recursive = TRUE, full.names = TRUE)
     do.call(rbind, lapply(files, function(f) fun(readRDS(f))))
   }
-  pipe <- read_dir(file.path(args[1], "out"), "^rep_[0-9]+\\.rds$", function(o) {
-    s <- if (identical(o$arm, "A")) {
-      sum(o$timing$elapsed_s) + o$timing$score_s[1]
-    } else {
-      o$timing$fit_s + o$timing$refit_s + o$timing$average_s
-    }
-    data.frame(name = o$scenario, route = if (identical(o$arm, "A")) "A" else "S",
-               i = o$rep, seconds = s)
-  })
+  pipe_dir <- function(dir) {
+    read_dir(file.path(dir, "out"), "^rep_[0-9]+\\.rds$", function(o) {
+      s <- if (identical(o$arm, "A")) {
+        sum(o$timing$elapsed_s) + o$timing$score_s[1]
+      } else {
+        o$timing$fit_s + o$timing$refit_s + o$timing$average_s
+      }
+      data.frame(name = o$scenario, route = if (identical(o$arm, "A")) "A" else "S",
+                 i = o$rep, seconds = s)
+    })
+  }
+  pipe <- pipe_dir(args[1])
+  timing <- rbind(pipe, if (length(args) >= 2) pipe_dir(args[2]))
   sbc <- read_dir(file.path(args[1], "sbc", "out"), "^draw_[0-9]+\\.rds$", function(o) {
     data.frame(name = o$cell, route = "C", i = o$i, seconds = o$seconds)
   })
-  est <- rbind(stats::aggregate(seconds ~ name + route, pipe[pipe$i > 1, ], mean),
+  est <- rbind(stats::aggregate(seconds ~ name + route, timing[timing$i > 1, ], mean),
                stats::aggregate(seconds ~ name + route, sbc, mean))
   cap <- c(S = 4L, A = 25L, C = 50L)
   est$block <- pmin(cap[est$route], pmax(ifelse(est$route == "C", 2L, 1L),
@@ -92,5 +99,11 @@ if (length(args)) {
   w(tier("A", sa$scenario, from(sa$scenario, pilot_reps), n_a), "single.txt")
   w(rbind(tier("C", cells$cell, from(cells$cell, pilot_draws), 200L),
           tier("C", cells$cell, rep(201L, nrow(cells)), n_sbc)), "sbc.txt")
-  w(tier("S", sf$scenario, from(sf$scenario, pilot_fine), n_pipe), "fine.txt")
+  fine <- do.call(rbind, lapply(seq_along(sf$scenario), function(k) {
+    b <- blk[[sf$scenario[k]]]
+    st <- c(1L, seq(3L, n_pipe, by = b))
+    data.frame(route = "S", name = sf$scenario[k], from = st,
+               to = pmin(c(2L, st[-1] + b - 1L), n_pipe), pos = seq_along(st), k = k)
+  }))
+  w(fine[order(fine$pos, fine$k), c("route", "name", "from", "to")], "fine.txt")
 }
