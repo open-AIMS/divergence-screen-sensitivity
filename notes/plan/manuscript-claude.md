@@ -197,8 +197,12 @@ can resolve removes the divergences or the miscalibration.
 
 ## 7. Stacking (`stacking`)
 
-- Run after the `ecxll5` refits of section 11, so that the stored sets read
-  here are those at the production commit.
+- Run after the `ecxll5` refits of section 11. Each set is the stored fits of
+  the other equations (bd160b83, unchanged by #600) with the refitted
+  `ecxll5` of section 11, whose refits store their pointwise log-likelihood
+  for this purpose. The guards check the commit of every fit read, not only
+  of the stacking run, and the pseudo-BMA comparison is against the averages
+  recomputed in section 11.
 - First check whether the fitted model sets of the log-axis `geo_r3_p70` and
   the `R15_r2_p70` cells (Part 2 arm B) are on the HPC with their pointwise
   log-likelihoods (or `loo` objects). If not, refit those 2 × 2 × 50 datasets
@@ -484,8 +488,12 @@ while later batches are prepared.
    ones.
 9. The size and order of submission are set from the pilots. Each task
    file's memory and time requests, with the pilot peaks and means they come
-   from, are recorded in a committed table beside it; time limits allow at
-   least twice the pilot mean of a block.
+   from, are recorded in a committed table beside it, and the submission
+   reads its requests from that table. Time limits allow at least twice the
+   pilot mean of a block, and memory at least 25% above the pilot peak.
+   Order: each `prep.txt` before its `sbc.txt`; `fine_first.txt` before
+   `fine.txt`; the prior-set collation only after the stored dense, fine and
+   log-axis outputs it is compared with are complete and fetched.
 
 ## 13. Rejected alternatives
 
