@@ -10,8 +10,12 @@
 "A_dense_mid_k10","A",413.8015,8
 "T1_dense_r3_full","S",832.3715,4
 "T1_dense_r3_p70","S",922.3745,3
+"T1_fine_r3_full","S",692.406,4
+"T1_fine_r3_p70","S",783.353,4
 "T2_dense_r3_full","S",666.363,4
 "T2_dense_r3_p70","S",1087.2085,3
+"T2_fine_r3_full","S",460.6105,4
+"T2_fine_r3_p70","S",735.6485,4
 "dense_r3_p70__ecx4param","C",56.3792,50
 "dense_r3_p70__ecxexp","C",21.41935,50
 "dense_r3_p70__ecxll4","C",85.52555,42
