@@ -11,12 +11,13 @@
 # The production files cover every dataset or draw from 1, in blocks expected
 # to take about an hour, from the mean seconds in the timing dir (fetched with
 # `PART_DIR=recfit hpc/part3-hpc.sh fetch`): pipe.txt the stored scenarios that
-# enter the manuscript, pipe_superseded.txt the concentration-axis cells the
+# enter the manuscript, the four the stacking check reads first,
+# pipe_superseded.txt the concentration-axis cells the
 # log-axis refit replaced, prep.txt the prior files and sbc.txt the SBC draws.
 # Outputs made by the pilot at the production commit are skipped.
 for (f in c("R/simulate.R", "R/rules.R", "R/part3_sim.R", "R/part4_sim.R",
             "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R", "R/dense.R",
-            "R/priorset.R", "R/sbc2.R", "R/guard.R", "R/recfit.R")) {
+            "R/priorset.R", "R/sbc2.R", "R/stacking.R", "R/guard.R", "R/recfit.R")) {
   source(f)
 }
 args <- commandArgs(trailingOnly = TRUE)
@@ -88,8 +89,12 @@ if (length(args)) {
     }))
     x[order(x$pos, x$k), ]
   }
+  # The stacking check reads the refits of its four scenarios, so they go first.
   keep <- !sc$superseded
-  w(lines("S", sc$scenario[keep], sc$n_datasets[keep]), "pipe.txt")
+  first <- sc$scenario %in% stacking_scenarios()$scenario
+  w(rbind(lines("S", sc$scenario[keep & first], sc$n_datasets[keep & first]),
+          lines("S", sc$scenario[keep & !first], sc$n_datasets[keep & !first])),
+    "pipe.txt")
   w(lines("S", sc$scenario[!keep], sc$n_datasets[!keep]), "pipe_superseded.txt")
   w(data.frame(route = "P", name = cells$cell, from = 0L, to = 0L), "prep.txt")
   w(lines("C", cells$cell, cells$n_draws), "sbc.txt")
