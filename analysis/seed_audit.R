@@ -18,7 +18,7 @@ args <- commandArgs(trailingOnly = TRUE)
 for (f in c("R/simulate.R", "R/rules.R", "R/part1_record.R", "R/part2_average.R",
             "R/part3_sim.R", "R/part3_run.R", "R/part2_run.R", "R/part4_sim.R",
             "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R", "R/dense.R",
-            "R/priorset.R", "R/sbc2.R", "R/stacking.R")) {
+            "R/priorset.R", "R/sbc2.R", "R/stacking.R", "R/guard.R")) {
   source(f)
 }
 design <- part2_read_design()
@@ -168,7 +168,6 @@ if (max(seeds$seed) > .Machine$integer.max) fail("a seed exceeds the largest int
 
 cat("\n3. Collated tables\n")
 files <- c(list.files("data", "_tables\\.rds$", recursive = TRUE, full.names = TRUE), args)
-route_i <- c(primary = 1L, refit = 2L)
 check <- function(what, got, want) {
   bad <- !is.na(got) & (is.na(want) | abs(got - want) > 0.5)
   if (any(bad)) fail(paste0(what, ": ", sum(bad), " of ", length(got), " differ from the code"))
@@ -191,12 +190,13 @@ for (f in files) {
     }
     idx <- if ("scenario" %in% names(t)) pipe$index[match(t$scenario, pipe$scenario)]
     if (all(c("scenario", "rep", "route", "rule", "seed") %in% names(t))) {
-      stk <- if ("method" %in% names(t)) t$method == "stacking" else rep(FALSE, nrow(t))
-      want <- vapply(seq_len(nrow(t)), function(j) {
-        fun <- if (stk[j]) stacking_seeds else part3_avg_seeds
-        fun(list(index = idx[j]), t$rep[j], route_i[[t$route[j]]], rules)[[t$rule[j]]]
-      }, numeric(1))
-      n <- n + check(paste(where, "seed"), t$seed, want)
+      # A refit row may copy the primary row where nothing was refitted.
+      off <- avg_seed_mismatch(t, pipe)
+      if (length(off)) {
+        fail(paste0(where, " seed: ", length(off), " of ", sum(!is.na(t$seed)),
+                    " differ from the code"))
+      }
+      n <- n + sum(!is.na(t$seed))
     } else if (all(c("scenario", "rep", "seed") %in% names(t))) {
       n <- n + check(paste(where, "seed"), t$seed, idx * 1000 + t$rep)
     }

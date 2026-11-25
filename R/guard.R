@@ -91,24 +91,42 @@ guard_outputs <- function(outputs, defs, simulate = NULL, truth = part2_truth_al
 #'
 #' Pseudo-BMA rows take `part3_avg_seeds()`, stacking rows `stacking_seeds()`
 #' (where a `method` column says so). Rows with no seed reuse stored weights.
+#' A refit row may carry the primary route's seed only as a copy of the
+#' primary row, which is what a dataset with nothing refitted stores.
 #' @noRd
 guard_avg_seeds <- function(avg, defs, label = "averages") {
   if (is.null(avg) || !nrow(avg)) return(invisible(0L))
+  off <- avg_seed_mismatch(avg, defs)
+  guard_stop(sprintf("%s dataset %d %s %s: seed %s", avg$scenario[off], avg$rep[off],
+                     avg$route[off], avg$rule[off], format(avg$seed[off], scientific = FALSE)),
+             label)
+  invisible(sum(!is.na(avg$seed)))
+}
+
+#' Rows of an `avg` table whose seed differs from the code's
+#' @noRd
+avg_seed_mismatch <- function(avg, defs) {
   rules <- part3_rules()
   idx <- defs$index[match(avg$scenario, defs$scenario)]
   route_i <- c(primary = 1L, refit = 2L)
   stk <- if ("method" %in% names(avg)) avg$method == "stacking" else rep(FALSE, nrow(avg))
+  meth <- if ("method" %in% names(avg)) avg$method else ""
+  key <- paste(avg$scenario, avg$rep, meth, avg$rule)
+  primary_seed <- stats::setNames(avg$seed, key)[avg$route == "primary"]
   has <- which(!is.na(avg$seed))
-  want <- vapply(has, function(j) {
+  expect <- function(j, r) {
     fun <- if (stk[j]) stacking_seeds else part3_avg_seeds
-    fun(list(index = idx[j]), avg$rep[j], route_i[[avg$route[j]]], rules)[[avg$rule[j]]]
-  }, numeric(1))
-  off <- has[is.na(want) | abs(avg$seed[has] - want) > 0.5]
-  guard_stop(sprintf("%s dataset %d %s %s: seed %s", avg$scenario[off], avg$rep[off],
-                     avg$route[off], avg$rule[off], format(avg$seed[off], scientific = FALSE)),
-             label)
-  invisible(length(has))
+    fun(list(index = idx[j]), avg$rep[j], r, rules)[[avg$rule[j]]]
+  }
+  ok <- vapply(has, function(j) {
+    want <- expect(j, route_i[[avg$route[j]]])
+    if (!is.na(want) && abs(avg$seed[j] - want) < 0.5) return(TRUE)
+    copy <- avg$route[j] == "refit" && isTRUE(primary_seed[key[j]] == avg$seed[j])
+    copy && abs(avg$seed[j] - expect(j, 1L)) < 0.5
+  }, logical(1))
+  has[!ok]
 }
+
 
 #' Guard SBC outputs
 #'
