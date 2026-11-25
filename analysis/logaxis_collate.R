@@ -73,9 +73,12 @@ fits <- dplyr::bind_rows(lapply(new, function(x) {
 
 # SBC
 cells <- logaxis_sbc_cells()
+# The refitted ecxll5 cells are collated in data/recfit/ once guard_ecxll5_refitted is set.
+cells <- cells[!cells$cell %in% guard_ecxll5_dropped(cells$cell), ]
 dds <- lapply(stats::setNames(seq_len(nrow(cells)), cells$cell),
               function(k) logaxis_sbc_design(design, cells[k, ]))
-pri <- read_all(file.path(src, "sbc", "priors"), "\\.rds$")
+pri <- guard_drop_ecxll5(read_all(file.path(src, "sbc", "priors"), "\\.rds$"),
+                         "log-axis SBC prior files")
 sbc_cells <- dplyr::bind_rows(lapply(pri, function(p) {
   ps <- p$prior_summary[p$prior_summary$source == "user", ]
   data.frame(cell = p$cell$cell, equation = p$cell$equation, design = p$cell$design,
@@ -92,7 +95,8 @@ if (nrow(sbc_cells)) {
   )
   sbc_cells$offset <- vapply(sbc_cells$cell, function(cl) dds[[cl]]$offset, numeric(1))
 }
-draws <- read_all(file.path(src, "sbc", "out"), "^draw_[0-9]+\\.rds$")
+draws <- guard_drop_ecxll5(read_all(file.path(src, "sbc", "out"), "^draw_[0-9]+\\.rds$"),
+                           "log-axis SBC outputs")
 guard_sbc(draws, merge(cells, sbc_cell_prior_types(design), by = "cell"), pri,
           function(row) logaxis_sbc_design(design, row), label = "log-axis SBC outputs")
 guard_commit(draws, guard_allowed_commits(stored = TRUE), "log-axis SBC outputs",

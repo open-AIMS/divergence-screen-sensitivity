@@ -32,9 +32,12 @@ read_all <- function(dir, pattern) {
 
 # SBC
 cells <- part4_sbc_cells()
+# The refitted ecxll5 cell is collated in data/recfit/ once guard_ecxll5_refitted is set.
+cells <- cells[!cells$cell %in% guard_ecxll5_dropped(cells$cell), ]
 conc <- lapply(stats::setNames(part4_sbc_designs, part4_sbc_designs),
                function(id) part4_sbc_design(design, id)$conc)
-pri <- read_all(file.path(src, "sbc", "priors"), "\\.rds$")
+pri <- guard_drop_ecxll5(read_all(file.path(src, "sbc", "priors"), "\\.rds$"),
+                         "Part 4 SBC prior files")
 sbc_cells <- dplyr::bind_rows(lapply(pri, function(p) {
   ps <- p$prior_summary[p$prior_summary$source == "user", ]
   data.frame(cell = p$cell$cell, equation = p$cell$equation, design = p$cell$design,
@@ -44,7 +47,8 @@ sbc_cells <- dplyr::bind_rows(lapply(pri, function(p) {
                              collapse = "; "),
              min_prior_ess = min(p$ess), stringsAsFactors = FALSE)
 }))
-draws <- read_all(file.path(src, "sbc", "out"), "^draw_[0-9]+\\.rds$")
+draws <- guard_drop_ecxll5(read_all(file.path(src, "sbc", "out"), "^draw_[0-9]+\\.rds$"),
+                           "Part 4 SBC outputs")
 cells$prior_type <- vapply(cells$design, function(d) part4_sbc_design(design, d)$prior_type, "")
 guard_sbc(draws, cells, pri, function(row) {
   part5_sbc_design(design, list(family = "gaussian", design = row$design))

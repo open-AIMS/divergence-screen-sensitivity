@@ -42,10 +42,51 @@ guard_stored_commit <- "bd160b834d6f3b9343c470ff1c4b3a76af917c40"
 #' Whether the stored `ecxll5` SBC cells have been replaced by the refits of
 #' plan section 11
 #'
-#' Set it to TRUE once those refits are collated: the stored cells' `ecxll5`
-#' draws at the stored commit are then refused.
+#' While TRUE, the draws and prior files of `guard_ecxll5_cells` made at the
+#' stored commit are refused by `guard_commit()` and left out of the Part 4
+#' and log-axis tables by `guard_drop_ecxll5()`; their refits are collated in
+#' data/recfit/.
 #' @noRd
 guard_ecxll5_refitted <- FALSE
+
+#' The stored `ecxll5` SBC cells that plan section 11 refits in full
+#'
+#' The concentration-axis cells of Part 4's geometric designs are superseded
+#' and not refitted, so they are not listed.
+#' @noRd
+guard_ecxll5_cells <- c("R15_r2_p70__ecxll5", "geo_r3_p70_log__ecxll5",
+                        "geo_r3_full_log__ecxll5")
+
+#' The cell of an SBC output or prior file
+#' @noRd
+guard_cell_of <- function(o) if (is.data.frame(o$cell)) o$cell$cell else o$cell
+
+#' Leave out the stored outputs of the refitted `ecxll5` cells
+#'
+#' While `guard_ecxll5_refitted` is TRUE, drops the outputs or prior files of
+#' `guard_ecxll5_cells` made at the stored commit, with a message.
+#' @noRd
+guard_drop_ecxll5 <- function(outputs, label = "outputs") {
+  if (!guard_ecxll5_refitted || !length(outputs)) return(outputs)
+  drop <- vapply(outputs, function(o) {
+    cl <- guard_cell_of(o)
+    sha <- o$session$bayesnec_sha
+    !is.null(cl) && cl %in% guard_ecxll5_cells && length(sha) == 1L &&
+      isTRUE(nchar(sha) >= 7L && startsWith(guard_stored_commit, sha))
+  }, logical(1))
+  if (any(drop)) {
+    message(label, ": ", sum(drop), " left out of ",
+            paste(unique(vapply(outputs[drop], guard_cell_of, "")), collapse = ", "),
+            ", whose refits are in data/recfit/")
+  }
+  outputs[!drop]
+}
+
+#' The cells `guard_drop_ecxll5()` leaves out, among `cells`
+#' @noRd
+guard_ecxll5_dropped <- function(cells) {
+  if (guard_ecxll5_refitted) intersect(cells, guard_ecxll5_cells) else character()
+}
 
 #' Commits an analysis accepts
 #'
@@ -63,8 +104,8 @@ guard_allowed_commits <- function(stored = FALSE) {
 #' Reads the commit each output's `session` records; SBC prior files and the
 #' fits a stacking task reads are checked the same way. A hash shorter than
 #' seven characters, or none, is refused. With `ecxll5_cells`, outputs of
-#' those cells may carry the stored commit only while `guard_ecxll5_refitted`
-#' is FALSE.
+#' those cells that are also in `guard_ecxll5_cells` may carry the stored
+#' commit only while `guard_ecxll5_refitted` is FALSE.
 #' @param outputs A list of outputs or prior files, each with
 #'   `session$bayesnec_sha`.
 #' @param allowed Full or abbreviated commit hashes, seven characters or more.
@@ -79,17 +120,16 @@ guard_commit <- function(outputs, allowed, label = "outputs", ecxll5_cells = cha
     v <- o$session$bayesnec_sha
     if (is.null(v) || !length(v) || is.na(v)) NA_character_ else as.character(v)
   }, "")
-  # A prior file stores its cell as a one-row data frame.
-  cell_of <- function(o) if (is.data.frame(o$cell)) o$cell$cell else o$cell
   name <- vapply(outputs, function(o) {
-    nm <- if (!is.null(o$scenario)) o$scenario else cell_of(o)
+    nm <- if (!is.null(o$scenario)) o$scenario else guard_cell_of(o)
     paste(c(nm, if (!is.null(o$rep)) o$rep else o$i), collapse = " ")
   }, "")
+  refused <- intersect(ecxll5_cells, guard_ecxll5_cells)
   ok <- vapply(seq_along(sha), function(j) {
     if (is.na(sha[j]) || nchar(sha[j]) < 7L) return(FALSE)
     allow <- allowed
-    cl <- cell_of(outputs[[j]])
-    if (guard_ecxll5_refitted && !is.null(cl) && cl %in% ecxll5_cells) {
+    cl <- guard_cell_of(outputs[[j]])
+    if (guard_ecxll5_refitted && !is.null(cl) && cl %in% refused) {
       allow <- setdiff(allow, guard_stored_commit)
     }
     any(startsWith(sha[j], allow) | startsWith(allow, sha[j]))

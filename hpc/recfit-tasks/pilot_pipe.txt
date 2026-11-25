@@ -1,0 +1,5 @@
+S B_T2 1 2
+S T1_R15_r3_p70 1 2
+S T1_gamlog_r3_p70 1 2
+S T1_geo_r3_p70_bin_log 1 2
+S T2_geo_r3_p70_log 1 2
