@@ -93,7 +93,10 @@ ranked draws given the data.
 - Primary summary: coverage of EC10, range EC50, NEC and NSEC, and of `beta`,
   of the first run's ranks binned by the second run's divergent share, bins
   `c(-Inf, 0, 0.00125, 0.01, 0.05, 0.10, 0.20, 0.40, Inf)`, with Clopper–Pearson
-  intervals. Report the own-run binning beside it.
+  intervals. Report the own-run binning beside it. Every summary is given
+  separately for each prior set, and pools cells only within a set.
+- The `ecxll5` cells take their first and second runs from the refits of
+  section 11; no second run is paired with a first run made at bd160b83.
 - Justification: given y, the second run's sampler randomness is independent
   of the first run's draws, so conditioning on its divergent share preserves
   exchangeability of the truth and the first run's draws. The existing check
@@ -192,8 +195,10 @@ can resolve removes the divergences or the miscalibration.
 
 ## 7. Stacking (`stacking`)
 
+- Run after the `ecxll5` refits of section 11, so that the stored sets read
+  here are those at the production commit.
 - First check whether the fitted model sets of the log-axis `geo_r3_p70` and
-  the Part 3 `R15_r2_p70` cells are on the HPC with their pointwise
+  the `R15_r2_p70` cells (Part 2 arm B) are on the HPC with their pointwise
   log-likelihoods (or `loo` objects). If not, refit those 2 × 2 × 50 datasets
   saving them.
 - For each dataset and route: pseudo-BMA-BB weights (as stored) and stacking
@@ -256,7 +261,15 @@ can resolve removes the divergences or the miscalibration.
 - Report the dense and fine designs against R15's design: divergent shares by
   equation, weight removed by `p0125`, errors under `none`, `p0125` and
   `p20000`, and the share of fits above 20%; for the dense design also coverage
-  by divergent share.
+  by divergent share. Every comparison is made within one prior set.
+  - Model average: the comparator is `R15_r3_p70` and `R15_r3_full` (R15's
+    levels with three observations, as in the dense and fine designs), with
+    `R15_r2_*` (the motivating record's design) beside it.
+  - Single equation: the dense cells against D1, which has two observations
+    per concentration, so the comparison is between whole designs (levels and
+    replication); the model-average comparison separates the replication.
+  - SBC: `dense_r3_p70` (default set) against `R15_r2_p70_uninf`, binned by
+    the second run's divergent share as section 3 sets out.
 
 ## 9. The manuscript
 
@@ -367,16 +380,22 @@ of `bnec()`'s prior sets (RF, 2026-11-25).
   `pow()` and changes no prior. Record its hash here when it lands and build
   the HPC library from it.
 - Stored results: the fix changes only `bf_ecxll5` and `pred_ecxll5()`.
-  Bring every stored model-average dataset of Parts 2–4, the log-axis refit
-  and the dense and fine designs to the new commit by refitting `ecxll5` alone
+  Bring every stored model-average dataset of Parts 2–4 and the log-axis refit
+  to the new commit by refitting `ecxll5` alone
   with the dataset's original fit seed and fixed priors, which gives it the
   initial values it receives in the set (#600 report), through both routes;
   then recompute the averages under all rules from the stored results of the
-  other equations. Refit the `ecxll5` SBC cells (`R15_r2_p70__ecxll5`,
-  `geo_r3_p70_log__ecxll5`, `geo_r3_full_log__ecxll5`,
-  `dense_r3_p70__ecxll5`) in full, all draws including those that failed,
-  with second runs. New cells, including the prior-set variants, run at the
-  new commit from the start.
+  other equations. Refit the stored `ecxll5` SBC cells (`R15_r2_p70__ecxll5`,
+  `geo_r3_p70_log__ecxll5`, `geo_r3_full_log__ecxll5`) in full, all draws
+  including those that failed, with second runs.
+- Everything else runs at the new commit from the start: the dense and fine
+  designs, the prior-set variants, `sbc2`, stacking and every later analysis.
+  Pilot outputs made at bd160b83 (prior-set variants, dense, fine, `sbc2`,
+  stacking) are set aside on the HPC and are not kept; every production task
+  file starts at dataset or draw 1.
+- Every collate script checks the `bayesnec` commit recorded with each output
+  against an allow-list: the production commit, and bd160b83 only for the
+  stored results of Parts 2–5 and the log-axis refit other than `ecxll5`.
 - Check first: on a sample (for example 3 datasets from each of 3 cells, both
   prior sets) refit the whole set at the new commit and confirm that the draws
   of every equation other than `ecxll5` are identical to the stored fits. If
@@ -452,16 +471,19 @@ while later batches are prepared.
    cells across all analyses share a seed index or a data seed, and that the
    seeds in every collated table match the code.
 6. Every collate script refuses an output whose stored truth, prior set,
-   index or offset differs from the current scenario definition, as
-   `analysis/dense_collate.R` does.
+   index, offset, seeds, data or `bayesnec` commit differs from the current
+   definition (section 11), and stops when the number of datasets or draws of
+   a cell differs from the number specified.
 7. An agent that wrote none of the code reviews this specification and the
    analysis's code against each other (seeds, cell lists, prior sets, numbers
    of datasets, collation, the check scripts), and its findings are resolved.
 8. The sample check of section 11 has confirmed that, at the new commit, the
    fits of every equation other than `ecxll5` are identical to the stored
    ones.
-9. The size and order of submission are set from the pilots, with memory
-   requests from the pilots' peaks.
+9. The size and order of submission are set from the pilots. Each task
+   file's memory and time requests, with the pilot peaks and means they come
+   from, are recorded in a committed table beside it; time limits allow at
+   least twice the pilot mean of a block.
 
 ## 13. Rejected alternatives
 
