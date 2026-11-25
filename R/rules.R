@@ -41,10 +41,11 @@ equation_fits <- function(x) {
 #'   `max_rhat` and `min_ess`, one row per equation.
 #' @noRd
 sampling_table <- function(x) {
-  # At bd160b83 the divergence cutoff of check_sampling() is a count, and 1e9
-  # switches it off; the rules below apply their own criterion.
+  # Inf switches the divergence criterion off at bd160b83 (a count) and at the
+  # production commit (a proportion, which refuses 1 or more); the rules below
+  # apply their own criterion.
   cs <- suppressMessages(
-    bayesnec::check_sampling(x, divergence_cutoff = 1e9)
+    bayesnec::check_sampling(x, divergence_cutoff = Inf)
   )
   fits <- equation_fits(x)
   ndraws <- vapply(cs$model, function(m) brms::ndraws(fits[[m]]), numeric(1))

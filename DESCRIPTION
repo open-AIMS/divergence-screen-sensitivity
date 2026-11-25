@@ -18,4 +18,5 @@ Imports:
     tidyr
 Suggests:
     quarto
-Config/bayesnec_sha: bd160b834d6f
+Config/bayesnec_sha: d7dc65e81876
+Config/bayesnec_stored_sha: bd160b834d6f

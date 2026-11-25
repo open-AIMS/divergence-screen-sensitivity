@@ -13,6 +13,8 @@ BASE=$(dirname "$CODE")
 module load singularity > /dev/null 2>&1 || true
 have_sha=$(sha256sum "$SIF" | cut -d' ' -f1)
 [ "$have_sha" = "$SIF_SHA" ] || { echo "image $have_sha is not $SIF_SHA" >&2; exit 1; }
+grep -qx "RemoteSha: $BAYESNEC_SHA" "$LIB/bayesnec/DESCRIPTION" ||
+  { echo "$LIB does not hold bayesnec $BAYESNEC_SHA" >&2; exit 1; }
 TAG="${SLURM_JOB_NAME:-job}-${SLURM_ARRAY_TASK_ID:-0}"
 WORK="$BASE/tmp/$TAG"
 rm -rf "$WORK"; mkdir -p "$WORK"

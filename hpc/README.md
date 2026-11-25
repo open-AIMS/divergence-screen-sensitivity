@@ -1,10 +1,26 @@
 # Running this compendium on the AIMS HPC
 
 The cluster runs the computing of both parts in the image of the Hg_DGVs reanalysis,
-which fixes R, cmdstan and every package except `bayesnec`. The pinned `bayesnec`
-(commit `bd160b83`, not on GitHub) is installed once into a library of its own under
-`$BASE/lib-bd160b83`, which every task loads read-only. `$BASE` is
+which fixes R, cmdstan and every package except `bayesnec`. Each `bayesnec` commit
+used (neither is on GitHub) is installed into a library of its own, which tasks load
+read-only. Parts 1 and 2 ran at `bd160b83`, from `$BASE/lib-bd160b83` and
+`$BASE/lib-bd160b83-part2`. Every task submitted through `hpc/part3-hpc.sh` loads the
+production commit `d7dc65e8` (plan section 11) from `$BASE/lib-d7dc65e8`. `$BASE` is
 `/export/scratch/<user>/divsens` unless `hpc/local.conf` sets it.
+
+## The production library
+
+```sh
+hpc/lib-build.sh d7dc65e81876b3bf5e8e6a8635cfcf30aa4e534d          # stage and install
+hpc/lib-build.sh d7dc65e81876b3bf5e8e6a8635cfcf30aa4e534d --check  # installed commit
+```
+
+`lib-build.sh` sends a `git archive` of the commit from `BAYESNEC_SRC`, with
+`RemoteSha` added to its `DESCRIPTION`, and installs it inside the image named in
+`hpc/part3-paths.sh`. That file names the commit the tasks load (`BAYESNEC_SHA`), and
+`hpc/part3-job.slurm` stops a task whose library has another commit installed. A code
+directory deployed before the change still names the old library, so deploy again
+before submitting to it, and never while one of its arrays is running.
 
 ## Set-up
 

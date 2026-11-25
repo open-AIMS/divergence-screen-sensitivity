@@ -15,16 +15,16 @@ part2_brmsfits <- function(fit) {
 
 #' Sampler diagnostics and settings of each equation
 #'
-#' `check_sampling()` with `divergence_cutoff = 1e9` reports the divergent
+#' `check_sampling()` with `divergence_cutoff = Inf` reports the divergent
 #' transitions without failing any equation on them, so the rules can be
-#' applied afterwards. `sample_s` is the longest chain's warm-up plus sampling
-#' time.
+#' applied afterwards; the production commit refuses a cutoff of 1 or more.
+#' `sample_s` is the longest chain's warm-up plus sampling time.
 #'
 #' @param fit A `bayesnecfit` or `bayesmanecfit`.
 #' @return A data frame, one row per equation.
 #' @noRd
 part2_diagnostics <- function(fit) {
-  tab <- bayesnec::check_sampling(fit, divergence_cutoff = 1e9)
+  tab <- bayesnec::check_sampling(fit, divergence_cutoff = Inf)
   fits <- part2_brmsfits(fit)[tab$model]
   arg <- function(f, name) {
     a <- f$fit@stan_args[[1]]

@@ -30,10 +30,10 @@ guard_stop <- function(bad, label) {
 
 #' The `bayesnec` commit of the production runs (plan section 11)
 #'
-#' The commit with the fix of #600. Fill it in when the fix lands: until then
-#' every output of an analysis that runs only at that commit is refused.
+#' The commit with the fix of #600, on the local `release-3.0.0` branch.
+#' `hpc/part3-paths.sh` names the same commit for the HPC library.
 #' @noRd
-guard_production_commit <- NA_character_
+guard_production_commit <- "d7dc65e81876b3bf5e8e6a8635cfcf30aa4e534d"
 
 #' The commit of the stored results of Parts 2-5 and the log-axis refit
 #' @noRd

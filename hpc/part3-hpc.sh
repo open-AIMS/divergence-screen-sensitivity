@@ -37,11 +37,13 @@ cmd="${1:-}"; shift || true
 case "$cmd" in
   deploy)
     dirty=$(git status --porcelain -- R hpc data/part2 data/part3 | wc -l)
+    # shellcheck source=hpc/part3-paths.sh
+    sha=$(. hpc/part3-paths.sh; echo "$BAYESNEC_SHA")
     remote "mkdir -p $CODE/data/part2 $CODE/data/part3 $BASE/logs"
     rsync -az --delete -e "$RSYNC_SSH" --exclude local.conf R hpc DESCRIPTION "$HOST:$CODE/"
     rsync -az -e "$RSYNC_SSH" data/part2/design.rds "$HOST:$CODE/data/part2/"
-    printf 'deploy: %s\ncompendium_commit: %s (%s changed or new file(s) under R/, hpc/ and data/)\nbayesnec_commit: bd160b834d6f\n' \
-      "$(date -Is)" "$(git rev-parse HEAD)" "$dirty" | ssh "${SSH_ARGS[@]}" "$HOST" "cat > $CODE/PROVENANCE"
+    printf 'deploy: %s\ncompendium_commit: %s (%s changed or new file(s) under R/, hpc/ and data/)\nbayesnec_commit: %s\n' \
+      "$(date -Is)" "$(git rev-parse HEAD)" "$dirty" "$sha" | ssh "${SSH_ARGS[@]}" "$HOST" "cat > $CODE/PROVENANCE"
     remote "cat $CODE/PROVENANCE"
     ;;
   job)
