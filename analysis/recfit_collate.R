@@ -13,14 +13,16 @@
 #   row per dataset and route where it fitted; `inputs`: the commit of the
 #   stored fits and of each `ecxll5` refit read;
 # - `sbc_cells`, `sbc_draws`, `sbc_diag`, `sbc_ranks` and `sbc_nsec`: the first
-#   runs of the refitted SBC cells, as in Part 5; `sbc2_draws`, `sbc2_diag`,
+#   runs of the refitted SBC cells, as in Part 5, with the data, fit and prior
+#   seeds of each draw in `sbc_draws`; `sbc2_draws`, `sbc2_diag`,
 #   `sbc2_ranks` and `sbc2_nsec`: their second runs, as in data/sbc2/;
 #   `prior_compare`: whether each rebuilt prior file repeats the stored one;
 # - `meta`.
 # Every table of fits has a `prior_type` column. Stops if an output differs
 # from the current definitions (scenario, truth, seeds, data), was not made at
 # the production bayesnec commit, read stored fits at another commit than the
-# stored one, or if a scenario or cell lacks datasets or draws (R/guard.R).
+# stored one, or if a scenario or cell lacks datasets or draws (R/guard.R); the
+# superseded concentration-axis scenarios are expected to have none.
 # `--partial` (pilots only) reports incomplete cells instead of stopping.
 args <- commandArgs(trailingOnly = TRUE)
 partial <- "--partial" %in% args
@@ -64,12 +66,14 @@ as_out <- function(d) {
 }
 # The stored fits were made at the stored commit; the ecxll5 refits at the
 # production commit.
-guard_commit(as_out(inputs[inputs$role == "stored", ]), guard_stored_commit,
+guard_commit(as_out(inputs[inputs$role == "stored", ]), guard_allowed_commits(stored = TRUE),
              "recfit: stored fits read")
 guard_commit(as_out(inputs[inputs$role != "stored", ]), guard_allowed_commits(),
              "recfit: refits of ecxll5 read")
+# The superseded concentration-axis cells are not refitted (plan section 11).
+todo <- sc[!sc$superseded, ]
 guard_complete(vapply(new, `[[`, "", "scenario"), vapply(new, `[[`, 1, "rep"),
-               stats::setNames(sc$n_datasets, sc$scenario), partial, "recfit datasets")
+               stats::setNames(todo$n_datasets, todo$scenario), partial, "recfit datasets")
 tag <- function(x, d) {
   if (is.null(d) || !NROW(d)) return(NULL)
   cbind(scenario = x$scenario, rep = x$rep, d, stringsAsFactors = FALSE)
@@ -133,8 +137,12 @@ stag <- function(o, d) {
 sbc_draws <- dplyr::bind_rows(lapply(first, function(o) {
   th <- as.list(o$theta)
   names(th) <- sub("^b_(.*)_Intercept$", "\\1", names(th))
+  ci <- cells$cell_index[cells$cell == o$cell]
   cbind(data.frame(cell = o$cell, equation = o$equation, design = o$design,
-                   source = o$source, i = o$i, flat = o$flags[["flat"]],
+                   source = o$source, i = o$i,
+                   seed_data = part4_sbc_seeds(ci, o$i)[["data"]],
+                   seed_fit = part4_sbc_seeds(ci, o$i)[["fit"]], seed_prior = 9e8 + ci,
+                   flat = o$flags[["flat"]],
                    rising = o$flags[["rising"]], fit_error = !is.null(o$error),
                    refit_error = !is.null(o$refit_error), seconds = o$seconds,
                    stored_data_match = o$stored_data_match,
