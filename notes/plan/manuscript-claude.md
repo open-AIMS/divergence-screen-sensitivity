@@ -95,8 +95,10 @@ ranked draws given the data.
   `c(-Inf, 0, 0.00125, 0.01, 0.05, 0.10, 0.20, 0.40, Inf)`, with Clopper–Pearson
   intervals. Report the own-run binning beside it. Every summary is given
   separately for each prior set, and pools cells only within a set.
-- The `ecxll5` cells take their first and second runs from the refits of
-  section 11; no second run is paired with a first run made at bd160b83.
+- The stored `ecxll5` cells of section 11 take their first and second runs
+  from its refits; no second run is paired with a first run made at
+  bd160b83. The dense and prior-set `ecxll5` cells run at the production
+  commit and take second runs here.
 - Justification: given y, the second run's sampler randomness is independent
   of the first run's draws, so conditioning on its divergent share preserves
   exchangeability of the truth and the first run's draws. The existing check
