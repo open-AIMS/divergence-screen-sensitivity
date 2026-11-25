@@ -59,18 +59,36 @@ same prior. Each existing design keeps its results and gains a second set of
 runs under the other prior set. A conclusion is stated as general only where
 it is true under both sets (specification section 10).
 
+The 51 records are refitted under both prior sets as well (RF, 2026-11-25),
+so that real data are reported in the same way as the simulations. Each
+record keeps the rest of the fit the reanalysis gave it: formula, response
+family, equation set and axis. The pooled records, whose sources reported one
+mean per concentration, also keep the prior on `top` that the reanalysis built
+from the reported control, because it is based on information from the source.
+The reanalysis's own fits remain as a check (specification section 11).
+
+Every production run uses the `bayesnec` commit that fixes the `ecxll5` defect
+of #600 (RF, 2026-11-25). The fix changes only `ecxll5`, so the stored
+simulation results are brought to that commit by refitting `ecxll5` alone in
+each dataset with its original seed and recomputing the averages. A sample of
+whole sets is refitted first to confirm that the other equations' fits do not
+change (specification section 11).
+
 The single-observation binomial design is described in general terms, as a case
 where the design and the priors, not the sampler, bias the estimate.
 
 ## The existing work retained
 
-Everything in Parts 1–5 is kept, with four changes:
+Everything in Parts 1–5 is kept, with these changes:
 - the results of the geometric designs are replaced by their log-axis refits;
 - the single-equation runs of Part 2 keep R15's design (D1) and drop the design
   with an added concentration (D2), whose comparison with D1 would now mix the
   added concentration with a change of axis;
 - the binomial calibration check keeps only its log-axis cells;
-- each simulated design gains runs under the second prior set.
+- each simulated design gains runs under the second prior set;
+- `ecxll5` is refitted in the stored results at the fixed commit;
+- the records are refitted under both prior sets, replacing the reanalysis's
+  fits in the manuscript.
 
 D1 is kept because it shows where divergent transitions come from: with no
 concentration between 0.125 and 0.25, any threshold in that gap fits the data
@@ -102,9 +120,9 @@ Calibration averaged over the prior can hide problems for particular datasets.
 Posterior calibration (Säilynoja et al. 2026) tests the fits conditional on
 observed data. It is run on about six records that keep divergent equations
 under the 20% rule, chosen to cover the response families and designs, for each
-of their divergent equations (section 4). It is done when each record and
-equation has about 100 posterior-calibration fits and its coverage is reported
-beside the prior-averaged result.
+of their divergent equations (section 4), under both prior sets. It is done
+when each record, equation and prior set has about 100 posterior-calibration
+fits and its coverage is reported beside the prior-averaged result.
 
 ### A tighter prior on the steepness
 
@@ -180,18 +198,16 @@ calibrated (section 8).
 
 No analysis is submitted to the HPC for production until the plan and its code
 have been checked against each other and the open questions below are closed
-(RF, 2026-11-25). The remaining runs total roughly 1,500 task-hours, and an
+(RF, 2026-11-25). The remaining runs total roughly 1,800 task-hours, and an
 error found after they finish would need a second run of the same size. The
-items, in full in specification section 11:
+items, in full in specification section 12:
 - The log-axis results are checked and the ruling note is updated. Any change
   in the evidence for the 20% limit comes to you first.
-- You read the `ecxll5` report and decide whether anything in the simulations
-  changes. Until then the simulations test the package as it is.
-- Every run uses the `bayesnec` commit that fitted Parts 2–5 and the log-axis
-  refit (bd160b83). The package has changed since then, but not in ways
-  expected to alter these fits. Before the manuscript is submitted, a sample
-  is refitted with the released version to confirm the results agree, and the
-  Methods report the version and the check.
+- #600 is fixed in `bayesnec`, and the HPC library is rebuilt at that commit.
+- The sample of whole sets refitted at that commit confirms that only
+  `ecxll5` changes. If the version later released to CRAN differs, a sample is
+  refitted with it before the manuscript is submitted, and the Methods report
+  the version and the check.
 - Each analysis, with its runs under the second prior set, is built and
   piloted.
 - A script confirms that no two analyses share a seed.
@@ -199,28 +215,24 @@ items, in full in specification section 11:
   definition of their design, as the dense design's already does.
 - An agent that wrote none of the code reviews the specification and the code
   of each analysis together, and its findings are fixed.
-- The records and their posterior calibration keep the reanalysis's own fits
-  and prior sets, because they show the rule applied to that analysis.
-
-Two of these need your confirmation: the fixed `bayesnec` commit, and keeping
-the records as the reanalysis fitted them.
 
 ## Order of work
 
 1. The log-axis refit finishes; its results are checked independently and the
    numbers in `notes/divergence-ruling.md` are updated.
-2. You rule on the `ecxll5` report and confirm the `bayesnec` commit.
+2. #600 is fixed in `bayesnec`. The stored results are brought to that commit
+   by refitting `ecxll5`, after the sample check.
 3. First batch: the dense and fine designs, the second calibration runs, the
    stacking check, and the runs under the second prior set. Each is built,
    piloted and reviewed before its production run is submitted.
 4. Second batch: the families and the full model set, then the `beta` prior
    sensitivity, through the same steps.
-5. Third batch: posterior calibration on the records, after a pilot on one
-   record confirms the method.
+5. Third batch: the records under both prior sets, then posterior calibration
+   on the records, after a pilot on one record confirms the method.
 6. While the HPC runs, the Methods and the Results that will not change are
    drafted. The Introduction and Discussion follow once all results are in.
 7. The prose check, then your review of the full draft.
 
 Each batch is checked independently before its numbers enter the draft, as
-Parts 1–5 were. At the rate the cluster has given so far, the runs take one to
+Parts 1–5 were. At the rate the cluster has given so far, the runs take about
 two weeks of cluster time.

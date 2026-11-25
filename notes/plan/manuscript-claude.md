@@ -41,14 +41,16 @@ draft the manuscript. Read `CLAUDE.md`, `hpc/README.md`,
   one uses (existing: pipeline 1–234, SBC `cell_index` 1–120 and 201–214).
   Reserve: dense 301–320, families 321–340, `all` set 341–360, `beta` prior
   361–380, fine design 381–390, posterior SBC 401–460, prior-set variants
-  501–600 (section 10). Second SBC runs use the first run's seed plus 7e8.
+  501–600 (section 10), record refits 601–720 (section 11). Second SBC runs use the first
+  run's seed plus 7e8.
   Record the realised seeds in each collated table.
 - HPC: `cpuq` only; array route `hpc/part3-hpc.sh array` with PART_DIR,
   PFX, TASKDIR, MAX_TASKS and PART3_ARRAY; `hpc/local.conf` overrides
   MAX_TASKS (throttle with `scontrol update JobId=<id> ArrayTaskThrottle=N`).
-  Short time limits and modest memory requests backfill best. Same container
-  image and `bayesnec` commit (bd160b83) as Parts 2–5 and the log-axis refit;
-  see section 11. Pilot each batch first;
+  Short time limits and modest memory requests backfill best. Production runs
+  use the `bayesnec` commit that contains the fix of #600, in the same
+  container image; Parts 2–5 and the log-axis refit ran at bd160b83 and are
+  brought to the new commit as section 11 states. Pilot each batch first;
   stop if more than 5% of fits fail or time per fit exceeds three times the
   nearest existing cell.
 - Outputs: each analysis has `R/<name>.R`, `hpc/<name>-run.R` and
@@ -114,12 +116,13 @@ procedure and follow it).
 - Records: about six that keep equations failing only on divergent transitions
   under the 20% rule, with those equations given at least 0.3 of the weight,
   covering the Gaussian, Gamma, binomial, negative binomial and beta-binomial
-  families and both axes. Select by a stated rule from the `eq` tables of
-  `data/part1/`, and record the rule.
+  families and both axes. Select by a stated rule from the `eq` tables of the
+  record refits of section 11, and record the rule.
 - Equations: each equation of the record between 0.125% and 20% divergent after
   the refit. About 100 posterior-SBC fits per record and equation.
-- Record fits are on the HPC (`fits/Rxx/{primary,refit,refit2}.rds` under the
-  compendium's scratch directory); data come from the fitted object.
+- Fits: the record refits of section 11, under each prior set; every selected
+  record and equation is run under both sets, with that set's priors. The
+  refits are on the HPC; data come from the fitted object.
 - Pilot on one record and one equation; report to the coordinator before the
   full run.
 - Done when coverage by record and equation is tabulated beside the
@@ -284,8 +287,11 @@ can resolve removes the divergences or the miscalibration.
   share; dense against sparse; the records under the rules.
 - Prose: `CLAUDE.md` section 12; load the `scientific-voice` skill before
   drafting and run the `prose-check` skill before calling a section finished.
+- The records are reported from their refits under both prior sets (section
+  11). The reanalysis's own fits of the records (Part 1) serve only as a check.
 - Not in the manuscript: the concentration-axis runs of the geometric designs,
-  D2, the binomial concentration-axis SBC cells, and any comparison of axes.
+  D2, the binomial concentration-axis SBC cells, any comparison of axes, and
+  results computed at bd160b83 for `ecxll5` before its refit.
 
 ## 10. Prior sets (`priorset`)
 
@@ -354,7 +360,62 @@ of `bnec()`'s prior sets (RF, 2026-11-25).
   average, 110 for the single-equation cells and 180 for the SBC cells with
   their second runs; section 6 doubles as well. Re-estimate from the pilot.
 
-## 11. Before the production runs
+## 11. The fixed commit and the records (`recfit`)
+
+- Commit (RF, 2026-11-25): every production run uses the `bayesnec` commit
+  that contains the fix of #600, which writes the `ecxll5` curve without
+  `pow()` and changes no prior. Record its hash here when it lands and build
+  the HPC library from it.
+- Stored results: the fix changes only `bf_ecxll5` and `pred_ecxll5()`.
+  Bring every stored model-average dataset of Parts 2–4, the log-axis refit
+  and the dense and fine designs to the new commit by refitting `ecxll5` alone
+  with the dataset's original fit seed and fixed priors, which gives it the
+  initial values it receives in the set (#600 report), through both routes;
+  then recompute the averages under all rules from the stored results of the
+  other equations. Refit the `ecxll5` SBC cells (`R15_r2_p70__ecxll5`,
+  `geo_r3_p70_log__ecxll5`, `geo_r3_full_log__ecxll5`,
+  `dense_r3_p70__ecxll5`) in full, all draws including those that failed,
+  with second runs. New cells, including the prior-set variants, run at the
+  new commit from the start.
+- Check first: on a sample (for example 3 datasets from each of 3 cells, both
+  prior sets) refit the whole set at the new commit and confirm that the draws
+  of every equation other than `ecxll5` are identical to the stored fits. If
+  they are not, stop and report.
+- Records (RF, 2026-11-25): refit all 51 records (R01–R51) at the new commit
+  under both prior sets, so that the records, like the simulations, are
+  reported by prior set at one package version. The reanalysis fitted them at
+  873277eb with its own prior rule, and under the default set `ecxll5` will
+  have been lost at random.
+  - Fit request: each record keeps the formula (including any transformation
+    of the predictor), family and link, equation set, trials and sampler
+    settings of its stored primary fit (`fits/Rxx/primary.rds` on the HPC);
+    only `prior_type` changes.
+  - A prior that the reanalysis supplied for a record, such as the prior on
+    `top` built from the reported control of the pooled records (one
+    observation per concentration), is kept under both sets, and the set
+    supplies every other entry (RF, 2026-11-25: "that was added for a
+    reason"). Identify supplied entries by comparing the stored fit's priors
+    with `get_priors()` for its `prior_type`, and list them per record.
+  - Routes and rules as in the simulations: the default fit, and the refit
+    (`adapt_delta = 0.99`, `max_treedepth = 12`, 8,000 retained draws) of each
+    equation failing `check_sampling()`; all 11 rules.
+  - Seeds: index 600 + record number for the default set and 660 + record
+    number for the regularising set (601–711). The data are the records', so
+    only fit seeds are set.
+  - Outputs: `analysis/records_collate.R`, `analysis/records_check.R` and
+    `data/records/records_tables.rds`, anonymised as `data/part1/` is (R01–R51,
+    normalised concentrations). Fits stay on the HPC. The check script sets
+    the reanalysis's fits (Part 1) beside the refit under the same set: they
+    should differ mainly through `ecxll5`.
+  - Pilot on three records (one pooled, one binomial, one Gaussian or Gamma
+    with three observations per concentration), both sets.
+  - After collation, recompute the record numbers in
+    `notes/divergence-ruling.md` for each set; any change in the evidence for
+    the 20% limit goes to RF.
+- Size: about 130 task-hours for the `ecxll5` refits (from the #600 timings)
+  and roughly 100–200 for the records, to be re-estimated from the pilots.
+
+## 12. Before the production runs
 
 No production array of an analysis in sections 3 and 5–10 is submitted until
 items 1–3 and 8 are closed, and items 4–7 and 9 are closed for that analysis.
@@ -371,19 +432,20 @@ while later batches are prepared.
    handled, or the prior on `f`. The simulations test the package as it is at
    the pinned commit unless RF rules otherwise. RF ruled on 2026-11-25 that
    the default prior on `f` is not changed (#600 covers the rewrite of the
-   curve without `pow()` only); whether production uses the fixed commit is
-   item 3.
-3. The `bayesnec` commit is fixed for every production run: bd160b83, which
-   fitted Parts 2–5 and the log-axis refit. Between bd160b83 and
-   `release-3.0.0` the package changed the divergence screen to a proportion
-   (#597), added grouped K-fold scoring (#598, #599) and edited weights for
-   grouped data, the summary and printing; none of these is expected to change
-   a fit or a pseudo-BMA weight of the ungrouped simulated designs, because the
-   compendium applies its own rules to stored diagnostics. Before submission
-   of the manuscript, refit a sample (for example 5 datasets from each of 4
-   cells, both sets) with the released version and confirm the estimates and
-   diagnostics agree within Monte Carlo error; report the version used and the
-   check in the Methods.
+   curve without `pow()` only), and that production uses the fixed commit
+   (item 3).
+3. Every production run uses the commit of section 11, which contains the
+   fix of #600 (RF, 2026-11-25), and the HPC library is rebuilt at it. Between
+   bd160b83 and `release-3.0.0` the package also changed the divergence screen
+   to a proportion (#597), added grouped K-fold scoring (#598, #599) and
+   edited weights for grouped data, the summary and printing; none of these is
+   expected to change a fit or a pseudo-BMA weight of the ungrouped simulated
+   designs, because the compendium applies its own rules to stored
+   diagnostics, and the sample check of section 11 tests this. If the version
+   released to CRAN differs from the production commit, refit a sample with
+   the released version before submission of the manuscript and confirm the
+   estimates and diagnostics agree within Monte Carlo error; report the
+   version and the check in the Methods.
 4. The analysis, with its prior-set variants (section 10), is implemented and
    piloted.
 5. A seed audit (`analysis/seed_audit.R`) confirms that no two scenarios or SBC
@@ -395,13 +457,23 @@ while later batches are prepared.
 7. An agent that wrote none of the code reviews this specification and the
    analysis's code against each other (seeds, cell lists, prior sets, numbers
    of datasets, collation, the check scripts), and its findings are resolved.
-8. The records (Part 1) and posterior SBC (section 4) keep the reanalysis's
-   fits and prior sets, because they show the rule applied to that analysis
-   (coordinator's recommendation; RF to confirm).
+8. The sample check of section 11 has confirmed that, at the new commit, the
+   fits of every equation other than `ecxll5` are identical to the stored
+   ones.
 9. The size and order of submission are set from the pilots, with memory
    requests from the pilots' peaks.
 
-## 12. Rejected alternatives
+## 13. Rejected alternatives
+
+- Keeping the reanalysis's fits of the records (RF, 2026-11-25): they were
+  made at an earlier commit, `ecxll5` was lost at random in those fitted under
+  the default set, and their prior set follows the replication.
+- Dropping the reported-control prior on `top` of the pooled records (RF,
+  2026-11-25): it is based on information from the source, not on a fitting
+  rule.
+- Keeping bd160b83 for production and reporting the `ecxll5` defect: the
+  results for `ecxll5` would describe a version that the next release
+  corrects.
 
 - Following the reanalysis's prior rule in the simulations (RF, 2026-11-25):
   it ties the prior set to the replication, so a comparison of designs with
