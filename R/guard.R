@@ -91,12 +91,13 @@ guard_ecxll5_dropped <- function(cells) {
 #' Commits an analysis accepts
 #'
 #' @param stored TRUE for the stored results of Parts 2-5 and the log-axis
-#'   refit, which also accept the stored commit.
+#'   refit, which accept the stored commit alone: a task of theirs run again
+#'   uses the bd160b83 library that `hpc/part3-paths.sh` gives their
+#'   directories.
 #' @noRd
 guard_allowed_commits <- function(stored = FALSE) {
-  out <- guard_production_commit[!is.na(guard_production_commit)]
-  if (stored) out <- c(out, guard_stored_commit)
-  out
+  if (stored) return(guard_stored_commit)
+  guard_production_commit[!is.na(guard_production_commit)]
 }
 
 #' Stop on outputs fitted at a `bayesnec` commit outside the allow-list

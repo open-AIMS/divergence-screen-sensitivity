@@ -4,7 +4,9 @@ The cluster runs the computing of both parts in the image of the Hg_DGVs reanaly
 which fixes R, cmdstan and every package except `bayesnec`. Each `bayesnec` commit
 used (neither is on GitHub) is installed into a library of its own, which tasks load
 read-only. Parts 1 and 2 ran at `bd160b83`, from `$BASE/lib-bd160b83` and
-`$BASE/lib-bd160b83-part2`. Every task submitted through `hpc/part3-hpc.sh` loads the
+`$BASE/lib-bd160b83-part2`. Tasks submitted through `hpc/part3-hpc.sh` to the stored
+analyses (`PART_DIR` part3, part4, part5 or logaxis) also load `lib-bd160b83-part2`,
+so that a task run again matches their stored outputs; every other analysis loads the
 production commit `d7dc65e8` (plan section 11) from `$BASE/lib-d7dc65e8`. `$BASE` is
 `/export/scratch/<user>/divsens` unless `hpc/local.conf` sets it.
 
@@ -17,7 +19,8 @@ hpc/lib-build.sh d7dc65e81876b3bf5e8e6a8635cfcf30aa4e534d --check  # installed c
 
 `lib-build.sh` sends a `git archive` of the commit from `BAYESNEC_SRC`, with
 `RemoteSha` added to its `DESCRIPTION`, and installs it inside the image named in
-`hpc/part3-paths.sh`. That file names the commit the tasks load (`BAYESNEC_SHA`), and
+`hpc/part3-paths.sh`. That file names the commit each analysis directory loads
+(`BAYESNEC_SHA`), and
 `hpc/part3-job.slurm` stops a task whose library has another commit installed. A code
 directory deployed before the change still names the old library, so deploy again
 before submitting to it, and never while one of its arrays is running.
