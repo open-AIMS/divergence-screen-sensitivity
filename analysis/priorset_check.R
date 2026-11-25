@@ -6,7 +6,8 @@
 # the median weight removed and median errors under rules none, p0125 and
 # p20000. Single equation: R15's D1 and the dense design under each set, by
 # stage. SBC: coverage of the 95% interval by the fit's own divergent share
-# for R15_r2_p70 and geo_r3_p70_log under each set. Also the regularising
+# for R15_r2_p70 and geo_r3_p70_log under each set, with a chi-square test on
+# 10 rank bins where a group has at least 50 ranks. Also the regularising
 # priors of the binomial variants. Stored results are read from data/part3,
 # data/part4, data/logaxis and data/dense, where collated. Errors are medians
 # of log(estimate / truth), printed as 100 * (exp - 1); a median with
@@ -101,10 +102,14 @@ r <- dplyr::bind_rows(sbc_of(stored$part4, "R15_r2_p70"),
                       sbc_of(x, unique(x$sbc_ranks$design))) |>
   dplyr::filter(quantity %in% c("ec10", "ec50r", "nec", "nsec", "beta")) |>
   dplyr::mutate(base = sub("_(reg|uninf)$", "", design), bin = cut(div_ratio, brk))
+chisq_p <- function(rank) {
+  if (length(rank) < 50) return(NA_real_)
+  stats::chisq.test(tabulate(rank %/% 10L + 1L, 10L), p = rep(0.1, 10))$p.value
+}
 r |>
   dplyr::group_by(base, prior_type, route, quantity, bin) |>
   dplyr::summarise(n = dplyr::n(), cov95 = round(mean(rank >= 3 & rank <= 96), 3),
-                   .groups = "drop") |>
+                   chisq_p = signif(chisq_p(rank), 2), .groups = "drop") |>
   as.data.frame() |> print(row.names = FALSE)
 
 cat("\nRegularising priors of the binomial variants (nec4param and ecxll4)\n")

@@ -208,6 +208,12 @@ for (f in files) {
     if (all(c("cell", "i", "seed_data") %in% names(t))) {
       n <- n + check(paste(where, "seed_data"), t$seed_data, 7e8 + 1e4 * ci + t$i)
     }
+    if (all(c("cell", "i", "seed_fit") %in% names(t))) {
+      n <- n + check(paste(where, "seed_fit"), t$seed_fit, 8e8 + 1e4 * ci + t$i)
+    }
+    if (all(c("cell", "seed_prior") %in% names(t))) {
+      n <- n + check(paste(where, "seed_prior"), t$seed_prior, 9e8 + ci)
+    }
     if (all(c("cell", "i", "seed_first") %in% names(t))) {
       n <- n + check(paste(where, "seed_first"), t$seed_first, 8e8 + 1e4 * ci + t$i)
     }

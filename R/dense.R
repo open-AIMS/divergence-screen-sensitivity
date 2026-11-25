@@ -159,17 +159,28 @@ dense_a_scenario <- function(design, id) {
 #'
 #' For each ratio from 1.5 to 1.7 in steps of 0.005, the number of positive
 #' levels strictly inside the 10-90% decline of each model-average truth,
-#' with the truths built at that ratio's offset.
+#' with the truths built at that ratio's offset. `dense_ratio` must be the
+#' middle of the run of ratios that put the most levels inside the declines;
+#' the function stops otherwise.
 #' @return A list of `scan` (one row per ratio and truth), `chosen` (the
-#'   ratio, lowest level, axis, offset and the CVs of `fit_axis()`), `levels`
-#'   and `declines` (the interval of each truth at the chosen ratio and the
-#'   levels inside it).
+#'   ratio, the run it is the middle of, lowest level, axis, offset and the
+#'   CVs of `fit_axis()`), `levels` and `declines` (the interval of each truth
+#'   at the chosen ratio and the levels inside it).
 #' @noRd
 dense_derivation <- function(design, ratios = seq(1.5, 1.7, by = 0.005)) {
   one <- function(r) design_declines(dense_scenarios(design, r), dense_levels(r), r)
   scan <- do.call(rbind, lapply(ratios, one))
+  total <- tapply(scan$n_inside, scan$ratio, sum)
+  r <- as.numeric(names(total))
+  best <- which(total == max(total))
+  middle <- (r[min(best)] + r[max(best)]) / 2
+  if (any(diff(best) != 1L) || !isTRUE(all.equal(middle, dense_ratio))) {
+    stop("dense_ratio ", dense_ratio, " is not the middle of one run of the ratios ",
+         "with the most levels inside the declines", call. = FALSE)
+  }
   ax <- fit_axis(c(0, dense_levels()))
-  chosen <- data.frame(ratio = dense_ratio, lowest = min(dense_levels()),
+  chosen <- data.frame(ratio = dense_ratio, feasible_lo = r[min(best)],
+                       feasible_hi = r[max(best)], lowest = min(dense_levels()),
                        n_conc = dense_n_conc, n_rep = dense_n_rep, axis = ax$axis,
                        offset = ax$offset, cv_conc = ax$cv_conc, cv_log = ax$cv_log)
   list(scan = scan, chosen = chosen, levels = c(0, dense_levels()),
