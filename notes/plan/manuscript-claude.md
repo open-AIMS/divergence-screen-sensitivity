@@ -369,7 +369,10 @@ while later batches are prepared.
    `bayesnec` checkout, `ignore/ecxll5/check_report.txt`) has been read by RF, who rules whether anything
    in the simulations changes: for example how a failed `ecxll5` fit is
    handled, or the prior on `f`. The simulations test the package as it is at
-   the pinned commit unless RF rules otherwise.
+   the pinned commit unless RF rules otherwise. RF ruled on 2026-11-25 that
+   the default prior on `f` is not changed (#600 covers the rewrite of the
+   curve without `pow()` only); whether production uses the fixed commit is
+   item 3.
 3. The `bayesnec` commit is fixed for every production run: bd160b83, which
    fitted Parts 2–5 and the log-axis refit. Between bd160b83 and
    `release-3.0.0` the package changed the divergence screen to a proportion
