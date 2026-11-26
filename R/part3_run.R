@@ -44,16 +44,20 @@ part3_seed_cache <- function(seed_dir, cache_dir) {
 }
 
 #' Fit, refit and average one dataset of a Part 3 scenario
+#'
+#' @param extra `NULL`, or a function of the fitted sets of both routes and
+#'   their averages that returns further fields for the output; the averages
+#'   then also hold each equation's pointwise LOO elpd (`lpd`).
 #' @noRd
 part3_run_rep <- function(spec, design, rep, root, prior, cores = 4,
-                          rules = part3_rules()) {
+                          rules = part3_rules(), extra = NULL) {
   p <- part3_paths(root, spec$scenario, rep)
   if (file.exists(p$out)) return(invisible("skipped"))
   seed <- part2_seed(spec, rep)
   data <- part3_simulate(spec, design, rep)
   fit_design <- list(fit_request = list(prior_type = spec$prior_type))
   fit1 <- part2_timed(function() {
-    if (spec$family %in% c("gamma", "binomial") || identical(spec$x_fit, "log1p")) {
+    if (part3_by_family(spec)) {
       part3_bnec_family(data, prior, seed, spec, cores)
     } else {
       part2_bnec(data, "decline", prior, seed, fit_design, cores)
@@ -65,13 +69,14 @@ part3_run_rep <- function(spec, design, rep, root, prior, cores = 4,
   ref <- part2_timed(function() part2_refit_set(fit1$value, failed, seed, cores))
   if (length(ref$value$refitted)) part2_save(ref$value$set, p$fit_refit)
   t0 <- proc.time()[["elapsed"]]
+  keep_lpd <- !is.null(extra)
   routes <- list(primary = part2_average_fit(
-    fit1$value, part3_avg_seeds(spec, rep, 1, rules), cores, rules
+    fit1$value, part3_avg_seeds(spec, rep, 1, rules), cores, rules, keep_lpd
   ))
   routes$primary$eq$stage <- "primary"
   if (length(ref$value$refitted)) {
     routes$refit <- part2_average_fit(
-      ref$value$set, part3_avg_seeds(spec, rep, 2, rules), cores, rules
+      ref$value$set, part3_avg_seeds(spec, rep, 2, rules), cores, rules, keep_lpd
     )
     routes$refit$eq$stage <- ifelse(routes$refit$eq$model %in% ref$value$refitted,
                                     "refit", "primary")
@@ -97,6 +102,11 @@ part3_run_rep <- function(spec, design, rep, root, prior, cores = 4,
                         new_programs = fit1$new_programs + ref$new_programs),
     session = part2_session()
   )
+  if (!is.null(extra)) {
+    sets <- list(primary = fit1$value,
+                 refit = if (length(ref$value$refitted)) ref$value$set else fit1$value)
+    out <- c(out, extra(sets, routes))
+  }
   part2_save(out, p$out)
   invisible("done")
 }

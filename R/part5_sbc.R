@@ -80,27 +80,41 @@ part5_sbc_design <- function(design, cell) {
 part5_formula <- function(eq, dd) {
   if (identical(dd$family, "gaussian") && !isTRUE(dd$log1p)) return(part2_formula(eq))
   x <- if (dd$log1p) "log_conc" else "conc"
-  y <- if (identical(dd$family, "binomial")) "response | trials(trials)" else "response"
+  y <- if (isTRUE(dd$family %in% c("binomial", "beta_binomial"))) {
+    "response | trials(trials)"
+  } else {
+    "response"
+  }
   stats::as.formula(paste0(y, " ~ crf(", x, ", model = ", deparse(eq), ")"))
 }
 
 #' Family of a Part 5 design
 #' @noRd
 part5_family <- function(dd) {
-  if (identical(dd$family, "binomial")) stats::binomial(link = "identity") else
+  switch(if (is.null(dd$family)) "gaussian" else dd$family,
+    binomial = stats::binomial(link = "identity"),
+    negbinomial = brms::negbinomial(link = "identity"),
+    beta_binomial = brms::beta_binomial(link = "identity"),
     stats::gaussian()
+  )
 }
 
 #' Fixed prior of a Part 5 cell
 #'
 #' The Gaussian cells add the explicit `sigma` prior of Part 4. The binomial
-#' priors from `get_priors()` already name every parameter.
+#' priors from `get_priors()` already name every parameter. A design with
+#' `dispersion_prior` (R/families.R) adds it on its `dispersion` parameter,
+#' which `get_priors()` leaves to brms.
 #' @noRd
 part5_sbc_prior <- function(eq, dd) {
   if (identical(dd$family, "gaussian")) return(part4_sbc_prior(eq, dd, part5_formula(eq, dd)))
-  suppressMessages(bayesnec::get_priors(part5_formula(eq, dd), data = dd$d0,
-                                        family = part5_family(dd),
-                                        prior_type = dd$prior_type))
+  p <- suppressMessages(bayesnec::get_priors(part5_formula(eq, dd), data = dd$d0,
+                                             family = part5_family(dd),
+                                             prior_type = dd$prior_type))
+  if (!is.null(dd$dispersion_prior)) {
+    p <- p + brms::prior_string(dd$dispersion_prior, class = dd$dispersion)
+  }
+  p
 }
 
 #' Fit one equation to one dataset with a cell's fixed prior
@@ -114,8 +128,8 @@ part5_sbc_bnec <- function(eq, data, prior, dd, seed, cores = 4, ...) {
 
 #' Prior draws of a cell, as `part4_sbc_prior_draws()` makes them
 #'
-#' Used for the binomial cells and the log-axis Gaussian cells; `sigma` is
-#' drawn where the family has it.
+#' Used for the binomial cells and the log-axis Gaussian cells; `sigma`,
+#' `shape` or `phi` is drawn where the family has it.
 #' @noRd
 part5_sbc_prior_draws <- function(eq, dd, seed, cores = 4) {
   prior <- part5_sbc_prior(eq, dd)
@@ -127,7 +141,7 @@ part5_sbc_prior_draws <- function(eq, dd, seed, cores = 4) {
                       init = "random", cores = cores, refresh = 0, silent = 2)
   dr <- as.data.frame(posterior::as_draws_df(pf))
   pars <- c(grep("^b_.*_Intercept$", names(dr), value = TRUE),
-            intersect("sigma", names(dr)))
+            intersect(c("sigma", "shape", "phi"), names(dr)))
   keep <- seq(8L, nrow(dr), by = 8L)
   ess <- vapply(pars, function(p) posterior::ess_bulk(
     posterior::extract_variable_matrix(posterior::as_draws_df(pf), p)), numeric(1))
@@ -138,7 +152,8 @@ part5_sbc_prior_draws <- function(eq, dd, seed, cores = 4) {
 #' Simulated data of one SBC draw
 #'
 #' The Gaussian data repeat Part 4's exactly: the same seed, then one rnorm()
-#' call. The binomial data draw one count per concentration.
+#' call. The binomial data draw one count per concentration; the
+#' beta-binomial data draw the probability first, as `part3_simulate()` does.
 #' @noRd
 part5_sbc_data <- function(eq, theta, dd, seed) {
   set.seed(seed, kind = "Mersenne-Twister", normal.kind = "Inversion",
@@ -147,6 +162,14 @@ part5_sbc_data <- function(eq, theta, dd, seed) {
   if (identical(dd$family, "gaussian")) {
     out <- data.frame(conc = dd$conc,
                       response = stats::rnorm(length(dd$conc), mu, theta$sigma))
+  } else if (identical(dd$family, "negbinomial")) {
+    out <- data.frame(conc = dd$conc, response = stats::rnbinom(length(dd$conc),
+                                                                size = theta$shape, mu = mu))
+  } else if (identical(dd$family, "beta_binomial")) {
+    trials <- rep(dd$trials, length(dd$conc))
+    p <- stats::rbeta(length(dd$conc), mu * theta$phi, (1 - mu) * theta$phi)
+    out <- data.frame(conc = dd$conc, response = stats::rbinom(length(dd$conc), trials, p),
+                      trials = trials)
   } else {
     trials <- rep(dd$trials, length(dd$conc))
     out <- data.frame(conc = dd$conc,

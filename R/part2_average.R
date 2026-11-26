@@ -128,9 +128,12 @@ part2_rule_averages <- function(x, est, tab, seeds,
 }
 
 #' Per-equation table and rule averages of one fitted set or single fit
+#'
+#' @param keep_lpd Also return `lpd`: each equation's pointwise LOO elpd and
+#'   number of draws, from which the weights of a rule can be rebuilt.
 #' @noRd
 part2_average_fit <- function(x, seeds, cores = 1,
-                              rules = divergence_rules()) {
+                              rules = divergence_rules(), keep_lpd = FALSE) {
   scale <- reporting_scale(x)
   if (!isTRUE(all.equal(scale$conc_scale, 1))) {
     stop("the fit is not on the normalised concentration scale", call. = FALSE)
@@ -150,8 +153,10 @@ part2_average_fit <- function(x, seeds, cores = 1,
     eq[[paste0("pass_", r)]] <- passes_rule(tab, rules$div_max[rules$rule == r])
   }
   rownames(eq) <- NULL
-  list(eq = eq, avg = part2_rule_averages(x, est, tab, seeds, rules),
-       notes = unique(unlist(lapply(est, `[[`, "notes"))))
+  out <- list(eq = eq, avg = part2_rule_averages(x, est, tab, seeds, rules),
+              notes = unique(unlist(lapply(est, `[[`, "notes"))))
+  if (keep_lpd) out$lpd <- lapply(est, `[`, c("lpd", "ndraws"))
+  out
 }
 
 #' Arm B: averages of one replicate for both routes

@@ -119,19 +119,43 @@ part3_family <- function(spec) {
   switch(if (is.null(spec$family)) "gaussian" else spec$family,
     gamma = stats::Gamma(link = "identity"),
     binomial = stats::binomial(link = "identity"),
+    negbinomial = brms::negbinomial(link = "identity"),
+    beta_binomial = brms::beta_binomial(link = "identity"),
     stats::gaussian()
   )
 }
 
-#' Model formula of a scenario's decline set
+#' Equation set of a scenario: its `model_set`, or the decline set
+#' @noRd
+part3_model_set <- function(spec) {
+  ms <- spec$model_set
+  if (is.null(ms) || is.na(ms)) "decline" else ms
+}
+
+#' Whether a scenario is fitted by `part3_bnec_family()`
 #'
-#' A binomial response carries its trials; a design fitted on the log1p scale
-#' (Part 4) uses the column `log_conc`, as the reanalysis records did.
+#' Part 2's route, `part2_bnec()`, fits only the Gaussian decline set on
+#' concentration.
+#' @noRd
+part3_by_family <- function(spec) {
+  spec$family %in% c("gamma", "binomial", "negbinomial", "beta_binomial") ||
+    identical(spec$x_fit, "log1p") || !identical(part3_model_set(spec), "decline")
+}
+
+#' Model formula of a scenario's equation set
+#'
+#' A binomial or beta-binomial response carries its trials; a design fitted on
+#' the log1p scale (Part 4) uses the column `log_conc`, as the reanalysis
+#' records did.
 #' @noRd
 part3_formula <- function(spec) {
   x <- if (identical(spec$x_fit, "log1p")) "log_conc" else "conc"
-  y <- if (identical(spec$family, "binomial")) "response | trials(trials)" else "response"
-  stats::as.formula(paste0(y, ' ~ crf(', x, ', model = "decline")'))
+  y <- if (isTRUE(spec$family %in% c("binomial", "beta_binomial"))) {
+    "response | trials(trials)"
+  } else {
+    "response"
+  }
+  stats::as.formula(paste0(y, ' ~ crf(', x, ', model = "', part3_model_set(spec), '")'))
 }
 
 #' One scenario as a list
@@ -166,6 +190,15 @@ part3_simulate <- function(spec, design, rep) {
     trials <- rep(as.integer(spec$trials), length(conc))
     out <- data.frame(conc = conc, response = stats::rbinom(length(conc), trials, mu),
                       trials = trials)
+  } else if (identical(spec$family, "beta_binomial")) {
+    # brms's parameterisation: a beta of mean mu and precision phi.
+    trials <- rep(as.integer(spec$trials), length(conc))
+    p <- stats::rbeta(length(conc), mu * spec$phi, (1 - mu) * spec$phi)
+    out <- data.frame(conc = conc, response = stats::rbinom(length(conc), trials, p),
+                      trials = trials)
+  } else if (identical(spec$family, "negbinomial")) {
+    out <- data.frame(conc = conc, response = stats::rnbinom(length(conc),
+                                                             size = spec$shape, mu = mu))
   } else {
     y <- if (identical(spec$family, "gamma")) {
       stats::rgamma(length(conc), shape = spec$shape, rate = spec$shape / mu)
@@ -182,7 +215,7 @@ part3_simulate <- function(spec, design, rep) {
 #' @noRd
 part3_priors <- function(spec, design) {
   d0 <- part3_simulate(spec, design, 0)
-  if (spec$family %in% c("gamma", "binomial") || identical(spec$x_fit, "log1p")) {
+  if (part3_by_family(spec)) {
     fam <- part3_family(spec)
     return(bayesnec::get_priors(part3_formula(spec), data = d0,
                                 family = fam, prior_type = spec$prior_type))
