@@ -1,3 +1,4 @@
 "file","tasks","units","seconds_per_unit","mean_block_min","max_block_min","task_hours","time_limit","memory_gb","pilot_peak_gib","pilot_jobs"
 "sbc2_part4-part5.txt",120,6000,14.4,12,19.7,24.1,"1:00:00",6,2.63,"953506"
 "sbc2_priorset.txt",140,7000,17.9,14.9,18.3,34.8,"1:00:00",6,2.63,"953506"
+"sbc2_logaxis.txt",120,6000,25,20.8,52.1,41.6,"2:00:00",6,2.63,"953506"
