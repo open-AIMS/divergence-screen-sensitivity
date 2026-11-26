@@ -701,8 +701,11 @@ families collation only after the outputs of the `all` set's comparators
 `logaxis`) are fetched.
 
 Item 7 for `families`: an independent review (2026-11-26) found no fault of
-high severity, and its findings were resolved as follows, for the
-coordinator to confirm.
+high severity, and its findings were resolved as follows. The coordinator
+confirmed the resolution (2026-11-26) by rerunning the review's altered
+copies on the revised outputs, the seed audit and the request tables, and by
+comparing the 15 shared equations of dataset 1 of `T1_R15_r2_p70_all_reg`
+with B_T1's on both routes (38 columns, every difference zero).
 - The collate accepted weight tables that did not belong to their averages,
   and outputs missing a rule's averages or an equation. It now checks each
   output's averages, the equations each rule drops, `weight_removed` and the
