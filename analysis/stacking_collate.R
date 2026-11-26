@@ -17,13 +17,13 @@
 # - `inputs`: the bayesnec commit of the stored fits and of each refit of
 #   `ecxll5` (plan section 11) that every dataset read;
 # - `repro`: the pseudo-BMA rows against the averages recomputed in plan
-#   section 11 with the refitted `ecxll5` (data/recfit/recfit_tables.rds),
-#   once those are collated;
+#   section 11 with the refitted `ecxll5` (data/recfit/recfit_tables.rds);
 # - `meta`.
 # Every table has a `prior_type` column. Stops if an output differs from the
 # current definitions or was not made at the production bayesnec commit, or
-# if a scenario lacks datasets (R/guard.R). `--partial` (pilots only) reports
-# incomplete scenarios instead of stopping.
+# if a scenario lacks datasets here or in data/recfit (R/guard.R). `--partial`
+# (pilots only) reports incomplete scenarios, or an absent data/recfit, instead
+# of stopping.
 args <- commandArgs(trailingOnly = TRUE)
 partial <- "--partial" %in% args
 args <- args[args != "--partial"]
@@ -31,7 +31,7 @@ src <- if (length(args) >= 1) args[1] else "ignore/stacking"
 dest <- if (length(args) >= 2) args[2] else "data/stacking/stacking_tables.rds"
 for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
             "R/part4_sim.R", "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R",
-            "R/dense.R", "R/priorset.R", "R/stacking.R", "R/guard.R")) {
+            "R/dense.R", "R/priorset.R", "R/stacking.R", "R/guard.R", "R/recfit.R")) {
   source(f)
 }
 design <- part2_read_design("data/part2/design.rds")
@@ -81,15 +81,9 @@ guard_rules(eq, label = "stacking verdicts")
 # the refitted ecxll5, with the same seeds.
 keys <- c("scenario", "rep", "route", "rule")
 cols <- c("weight_removed", "ne_q50", "ec10_q50", "ec50_q50", "ec50r_q50", "draw_seed")
-recfit_path <- "data/recfit/recfit_tables.rds"
-pipe <- if (file.exists(recfit_path)) {
-  a <- read_collated(recfit_path, design)$avg
-  a[a$scenario %in% sc$scenario, c(keys, cols)]
-} else {
-  message("no section 11 averages collated; the pseudo-BMA rows are not compared")
-  data.frame()
-}
-repro <- if (nrow(pipe)) {
+pipe <- read_stored_cells(design, sc$scenario, partial)$avg
+repro <- if (NROW(pipe)) {
+  pipe <- pipe[, c(keys, cols)]
   mine <- avg[avg$method == "pseudobma", c(keys, cols)]
   m <- dplyr::inner_join(mine, pipe, by = keys, suffix = c("", "_pipe"))
   data.frame(scenario = m$scenario, rep = m$rep, route = m$route, rule = m$rule,
