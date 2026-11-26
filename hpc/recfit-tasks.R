@@ -46,7 +46,8 @@ w(data.frame(route = "P", name = cells$cell, from = 0L, to = 0L), "pilot_prep.tx
 w(data.frame(route = "C", name = cells$cell, from = 1L, to = 5L), "pilot_sbc.txt")
 # The one stored dataset whose refit route refitted nothing (ecxll5 failed and
 # every other equation passed), so its refit route is the primary set.
-w(data.frame(route = "S", name = "T2_geo_r2_p70_log", from = 14L, to = 14L), "pilot_edge.txt")
+edge <- data.frame(route = "S", name = "T2_geo_r2_p70_log", from = 14L, to = 14L)
+w(edge, "pilot_edge.txt")
 
 if (length(args)) {
   files <- list.files(file.path(args[1], "out"), "^rep_[0-9]+\\.rds$", recursive = TRUE,
@@ -56,6 +57,9 @@ if (length(args)) {
     data.frame(name = o$scenario, rep = o$rep,
                seconds = o$timing$fit_s + o$timing$average_s)
   }))
+  # Leave out the edge dataset: it assembles one route, not two, so it runs
+  # about twice as fast as any other dataset.
+  pipe <- pipe[!(pipe$name %in% edge$name & pipe$rep >= edge$from & pipe$rep <= edge$to), ]
   sfiles <- list.files(file.path(args[1], "sbc"), "^draw_[0-9]+\\.rds$", recursive = TRUE,
                        full.names = TRUE)
   sbc <- do.call(rbind, lapply(sfiles, function(f) {
