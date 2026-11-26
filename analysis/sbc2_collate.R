@@ -27,7 +27,8 @@
 # draws (R/guard.R). `--partial` (pilots only) reports incomplete cells
 # instead of stopping. The `ecxll5` cells whose first runs were made at
 # bd160b83 take both runs from the refits of plan section 11 (see `recfit`
-# below).
+# below); the script stops if data/recfit lacks any of their draws, unless
+# `--partial`.
 args <- commandArgs(trailingOnly = TRUE)
 partial <- "--partial" %in% args
 args <- args[args != "--partial"]
@@ -35,7 +36,7 @@ src <- if (length(args) >= 1) args[1] else "ignore/sbc2"
 dest <- if (length(args) >= 2) args[2] else "data/sbc2/sbc2_tables.rds"
 for (f in c("R/simulate.R", "R/rules.R", "R/part3_sim.R", "R/part4_sim.R",
             "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R", "R/dense.R", "R/priorset.R",
-            "R/sbc2.R", "R/guard.R")) {
+            "R/sbc2.R", "R/guard.R", "R/recfit.R")) {
   source(f)
 }
 design <- part2_read_design()
@@ -104,10 +105,16 @@ first <- lapply(unique(cells$source), function(s) {
 # runs from the refits of plan section 11. Once collated, those are expected in
 # data/recfit/recfit_tables.rds as `sbc_ranks` and `sbc_diag` (first runs) and
 # `sbc2_ranks` and `sbc2_diag` (second runs), in the formats of these tables.
-recfit_cells <- all_cells$cell[!all_cells$in_sbc2]
+recfit_cells <- recfit_sbc_cells(design)$cell
 recfit_path <- "data/recfit/recfit_tables.rds"
 if (file.exists(recfit_path)) {
   rf <- read_collated(recfit_path, design)
+  # Count draws, not ranks: a draw whose fit failed has no ranks or diagnostics.
+  want <- stats::setNames(recfit_sbc_cells(design)$n_draws, recfit_cells)
+  for (run in c("sbc_draws", "sbc2_draws")) {
+    d <- rf[[run]][rf[[run]]$cell %in% recfit_cells, ]
+    guard_complete(d$cell, d$i, want, partial, paste(run, "of the refits in data/recfit"))
+  }
   first <- c(first, list(list(
     ranks = rf$sbc_ranks[rf$sbc_ranks$cell %in% recfit_cells,
                          c("cell", "i", "route", "quantity", "rank", "L")],
@@ -117,9 +124,11 @@ if (file.exists(recfit_path)) {
   ranks <- dplyr::bind_rows(ranks, rf$sbc2_ranks[rf$sbc2_ranks$cell %in% recfit_cells, ])
   diag <- dplyr::bind_rows(diag, rf$sbc2_diag[rf$sbc2_diag$cell %in% recfit_cells, ])
   cells <- all_cells[all_cells$cell %in% c(cells$cell, unique(rf$sbc2_diag$cell)), ]
+} else if (partial) {
+  message(recfit_path, " is not collated yet; left out: ", paste(recfit_cells, collapse = ", "))
 } else {
-  message("no refits of plan section 11 collated; left out: ",
-          paste(recfit_cells, collapse = ", "))
+  stop(recfit_path, " is not collated yet; the cells ", paste(recfit_cells, collapse = ", "),
+       " are read from it", call. = FALSE)
 }
 first_ranks <- dplyr::bind_rows(lapply(first, `[[`, "ranks"))
 first_diag <- dplyr::bind_rows(lapply(first, `[[`, "diag"))
