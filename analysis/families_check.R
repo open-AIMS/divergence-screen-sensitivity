@@ -13,12 +13,16 @@
 # - pipeline, the `all` set: the same summaries beside the decline set fitted
 #   to the same datasets, the paired differences between the two sets, and
 #   the weight the hormesis equations receive under each rule;
-# - SBC: coverage of the 95% interval by the second run's divergent share and
-#   by the fit's own, with the share of first runs above 20% divergent.
+# - SBC, for each family and prior set: coverage of the 95% interval of the
+#   first run's default-route ranks by the second run's divergent share (the
+#   primary summary of plan section 3) and by their own, and of the second
+#   run's ranks by the first run's default-route share and by their own, with
+#   Clopper-Pearson 95% intervals as analysis/sbc2_check.R gives them; and the
+#   share of fits above 20% divergent.
 # Stored comparators come from data/recfit (`read_stored_cells()`) and their
-# prior-set variants from data/priorset; tables not yet collated are skipped
-# with a message, except data/recfit, without which the script stops unless
-# `--partial` (pilots only) is given. Errors are medians of
+# prior-set variants from data/priorset, whose cells must be complete. Without
+# either table, or with a table collated with `--partial`, the script stops
+# unless `--partial` (pilots only) is given. Errors are medians of
 # log(estimate / truth), printed as 100 * (exp - 1); a median with
 # p_cens >= 0.5 is beyond the tested range. SBC coverage is of the 95%
 # interval (rank 3 to 96 of 0 to 99, 0.94 expected), with a chi-square test on
@@ -34,19 +38,36 @@ for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
 }
 design <- part2_read_design("data/part2/design.rds")
 x <- readRDS(if (length(args)) args[1] else "data/families/families_tables.rds")
+if (!isFALSE(x$meta$partial) && !partial) {
+  stop("the tables were collated with --partial; run with --partial to read them",
+       call. = FALSE)
+}
 pct <- function(m) round(100 * (exp(m) - 1))
 options(width = 180)
+sc <- x$scenarios
+others <- c("T1_geo_r3_p70_gam_log", "T2_geo_r3_p70_gam_log", "T1_geo_r3_p70_bin_log",
+            "T2_geo_r3_p70_bin_log")
+stored_ids <- intersect(c(sc$comparator, others), recfit_scenarios(design)$scenario)
+st <- read_stored_cells(design, stored_ids, partial)
+pv <- priorset_scenarios(design)
+variant_ids <- intersect(c(sc$comparator, paste0(others, "_reg")), pv$scenario)
 ps <- if (file.exists("data/priorset/priorset_tables.rds")) {
   read_collated("data/priorset/priorset_tables.rds", design)
-} else {
-  message("not collated yet: data/priorset/priorset_tables.rds")
+} else if (partial) {
+  message("not collated yet: data/priorset/priorset_tables.rds; its variants are left out")
   NULL
+} else {
+  stop("data/priorset/priorset_tables.rds is not collated yet; the comparators ",
+       paste(variant_ids, collapse = ", "), " are read from it", call. = FALSE)
 }
-sc <- x$scenarios
-stored_ids <- intersect(c(sc$comparator, "T1_geo_r3_p70_gam_log", "T2_geo_r3_p70_gam_log",
-                          "T1_geo_r3_p70_bin_log", "T2_geo_r3_p70_bin_log"),
-                        recfit_scenarios(design)$scenario)
-st <- read_stored_cells(design, stored_ids, partial)
+if (!is.null(ps)) {
+  have <- unique(ps$avg[ps$avg$scenario %in% variant_ids, c("scenario", "rep")])
+  want <- pv[pv$scenario %in% variant_ids, ]
+  guard_complete(have$scenario, have$rep, stats::setNames(want$n_datasets, want$scenario),
+                 partial, "prior-set comparators in data/priorset")
+  ps$avg <- ps$avg[ps$avg$scenario %in% variant_ids, ]
+  ps$eq <- ps$eq[ps$eq$scenario %in% variant_ids, ]
+}
 
 cat("Dispersion of the records (highest-weight equation; negative binomial shape",
     "at the record's median denominator)\n")
@@ -196,30 +217,43 @@ if (NROW(w)) {
   print(as.data.frame(he), row.names = FALSE)
 }
 
-cat("\nSBC, coverage of the 95% interval of the first runs, by the second run's",
-    "divergent share and by the fit's own\n")
+cat("\nSBC, coverage of the 95% interval, by family and prior set\n")
 brk <- c(-Inf, 0, 0.00125, 0.01, 0.05, 0.10, 0.20, 0.40, Inf)
+qty <- c("ec10", "ec50r", "nec", "nsec", "beta", "shape", "phi")
 chisq_p <- function(rank) {
   if (length(rank) < 50) return(NA_real_)
   stats::chisq.test(tabulate(rank %/% 10L + 1L, 10L), p = rep(0.1, 10))$p.value
 }
-cover <- function(dat, bin_by) {
+score <- function(dat, bin_by) {
   dat |>
-    dplyr::filter(quantity %in% c("ec10", "ec50r", "nec", "nsec", "beta", "shape", "phi")) |>
-    dplyr::mutate(bin = cut(.data[[bin_by]], brk)) |>
-    dplyr::group_by(family, prior_type, quantity, bin) |>
-    dplyr::summarise(n = dplyr::n(), cov95 = round(mean(rank >= 3 & rank <= 96), 3),
+    dplyr::filter(quantity %in% qty) |>
+    dplyr::mutate(bin = cut(.data[[bin_by]], brk), quantity = factor(quantity, qty)) |>
+    dplyr::group_by(quantity, bin) |>
+    dplyr::summarise(n = dplyr::n(), k = sum(rank >= 3 & rank <= 96),
                      chisq_p = signif(chisq_p(rank), 2), .groups = "drop") |>
+    dplyr::mutate(cov95 = round(k / n, 3),
+                  lo = round(mapply(function(k, n) stats::binom.test(k, n)$conf.int[1], k, n), 3),
+                  hi = round(mapply(function(k, n) stats::binom.test(k, n)$conf.int[2], k, n), 3)) |>
+    dplyr::select(quantity, bin, n, cov95, lo, hi, chisq_p) |>
     as.data.frame()
 }
+show <- function(title, dat, bin_by) {
+  cat("\n", title, "\n", sep = "")
+  for (pt in sort(unique(dat$prior_type))) {
+    for (fm in sort(unique(dat$family[dat$prior_type == pt]))) {
+      cat("prior set", pt, "- family", fm, "\n")
+      print(score(dat[dat$prior_type == pt & dat$family == fm, ], bin_by), row.names = FALSE)
+    }
+  }
+}
 if (NROW(x$paired)) {
-  pr <- x$paired[x$paired$route == "primary", ]
-  cat("By the second run's divergent share\n")
-  print(cover(pr, "div_second"), row.names = FALSE)
-  cat("By the fit's own divergent share\n")
-  print(cover(pr, "div_own"), row.names = FALSE)
-  cat("Second runs ranked, by their own divergent share\n")
-  print(cover(x$paired[x$paired$route == "second", ], "div_own"), row.names = FALSE)
+  pr <- x$paired
+  show("First run, default route, by the second run's share (primary summary)",
+       pr[pr$route == "primary", ], "div_second")
+  show("First run, default route, by its own share", pr[pr$route == "primary", ], "div_own")
+  show("Second run, by the first run's default-route share", pr[pr$route == "second", ],
+       "div_first")
+  show("Second run, by its own share", pr[pr$route == "second", ], "div_own")
 }
 cat("Share of SBC fits above 20% divergent, by equation and route\n")
 if (NROW(x$sbc_diag)) {
