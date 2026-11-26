@@ -8,8 +8,9 @@
 #    cell_index;
 # 2. no seed value serves two datasets, draws or purposes, apart from the
 #    sharing the design intends: a stored dataset's data and fit seeds are
-#    equal, Part 5 repeats Part 4's NSEC cells, and a prior-set variant fits
-#    its stored cell's datasets;
+#    equal, Part 5 repeats Part 4's NSEC cells, a prior-set variant fits its
+#    stored cell's datasets, and a families cell under the regularising set or
+#    of the `all` set fits those of the cell its `data_index` names;
 # 3. the indices and seeds recorded in every collated table in data/, and in
 #    any tables file named on the command line, equal those the code gives.
 # Pipeline indices and SBC cell indices are separate spaces: the same number
@@ -18,7 +19,7 @@ args <- commandArgs(trailingOnly = TRUE)
 for (f in c("R/simulate.R", "R/rules.R", "R/part1_record.R", "R/part2_average.R",
             "R/part3_sim.R", "R/part3_run.R", "R/part2_run.R", "R/part4_sim.R",
             "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R", "R/dense.R",
-            "R/priorset.R", "R/sbc2.R", "R/stacking.R", "R/guard.R")) {
+            "R/priorset.R", "R/sbc2.R", "R/stacking.R", "R/guard.R", "R/families.R")) {
   source(f)
 }
 design <- part2_read_design()
@@ -31,6 +32,7 @@ fail <- function(msg) failures <<- c(failures, msg)
 p2 <- part2_scenarios(design)
 pa <- priorset_scenarios(design)
 psa <- priorset_a_scenarios(design)
+fm <- families_scenarios(design)
 pipe <- rbind(
   data.frame(analysis = "part2", scenario = p2$scenario, index = p2$index,
              data_index = p2$index, n = 100L, averaged = p2$arm == "B"),
@@ -51,7 +53,9 @@ pipe <- rbind(
   data.frame(analysis = "priorset", scenario = pa$scenario, index = pa$index,
              data_index = pa$data_index, n = pa$n_datasets, averaged = TRUE),
   data.frame(analysis = "priorset", scenario = psa$scenario, index = psa$index,
-             data_index = psa$data_index, n = psa$n_datasets, averaged = FALSE)
+             data_index = psa$data_index, n = psa$n_datasets, averaged = FALSE),
+  data.frame(analysis = "families", scenario = fm$scenario, index = fm$index,
+             data_index = fm$data_index, n = fm$n_datasets, averaged = TRUE)
 )
 
 # SBC cells. Part 5's Gaussian cells are Part 4's, rerun under the same names.
@@ -64,7 +68,9 @@ sbc <- rbind(
              n = 500L),
   data.frame(analysis = "dense", dense_sbc_cells()[, c("cell", "cell_index")], n = 500L),
   data.frame(analysis = "priorset", priorset_sbc_cells(design)[, c("cell", "cell_index")],
-             n = 500L)
+             n = 500L),
+  data.frame(analysis = "families", families_sbc_cells()[, c("cell", "cell_index")],
+             n = families_n_draws)
 )
 stopifnot(all(p5$cell[p5$family == "gaussian"] %in% sbc$cell))
 
