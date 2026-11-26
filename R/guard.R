@@ -239,7 +239,7 @@ guard_outputs <- function(outputs, defs, simulate = NULL, truth = part2_truth_al
     if (!is.null(o$index) && !guard_same(as.numeric(o$index), as.numeric(def$index))) {
       why <- c(why, "index")
     }
-    if (!is.null(o$seed) && !guard_same(as.numeric(o$seed), def$index * 1000 + o$rep)) {
+    if (!is.null(o$seed) && !guard_same_seed(o$seed, part2_seed(def, o$rep))) {
       why <- c(why, "seed")
     }
     if (!is.null(o$data_seed) &&

@@ -105,10 +105,14 @@ part2_mean <- function(x, spec) {
 
 #' Seed of one replicate
 #'
-#' Replicate 0 only sets the priors of a scenario; it is never fitted.
+#' Replicate 0 only sets the priors of a scenario; it is never fitted. A
+#' scenario with `fit_index` (R/families.R) is fitted with the seeds of the
+#' scenario of that index.
 #' @noRd
 part2_seed <- function(spec, rep) {
-  as.integer(spec$index * 1000L + rep)
+  idx <- if (is.null(spec$fit_index) || is.na(spec$fit_index)) spec$index else
+    spec$fit_index
+  as.integer(idx * 1000L + rep)
 }
 
 #' Simulate one replicate dataset
