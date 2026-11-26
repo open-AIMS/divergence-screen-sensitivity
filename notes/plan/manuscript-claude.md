@@ -515,7 +515,9 @@ while later batches are prepared.
 
 1. The log-axis refit is collated and checked independently, and
    `notes/divergence-ruling.md` is updated; any change in the evidence for the
-   20% limit goes to RF first (section 2).
+   20% limit goes to RF first (section 2). Closed 2026-11-26 (1456e93): RF
+   saw the change, the note gives provisional numbers by prior set, and it is
+   updated once more from `data/recfit` and `sbc2`.
 2. The `ecxll5` investigation (`bayesnec` #600; full report in the main
    `bayesnec` checkout, `ignore/ecxll5/check_report.txt`) has been read by RF, who rules whether anything
    in the simulations changes: for example how a failed `ecxll5` fit is
