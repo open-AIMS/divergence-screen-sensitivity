@@ -515,3 +515,107 @@ recfit_check_rep <- function(spec, design, rep, divsens, out_root, cores = 4,
   part2_save(out, out_path)
   invisible("done")
 }
+
+#' Stored model-average scenarios as every report reads them
+#'
+#' Their averages, weights removed and equation rows, `ecxll5` included, come
+#' from the section 11 refits in data/recfit, never from the bd160b83 tables
+#' of Parts 2-4 and the log-axis refit (plan section 11). Stops for a
+#' superseded scenario, which is not refitted, and where data/recfit does not
+#' hold every dataset of a scenario.
+#' @param scenarios Names of stored scenarios, as `recfit_scenarios()` lists them.
+#' @param partial TRUE for pilots only: report what is missing instead of stopping.
+#' @return A list of `scenarios` (with truths), `avg` and `eq`, each with
+#'   `prior_type`.
+#' @noRd
+read_stored_cells <- function(design, scenarios, partial = FALSE,
+                              path = "data/recfit/recfit_tables.rds") {
+  sc <- recfit_scenarios(design)
+  unknown <- setdiff(scenarios, sc$scenario)
+  if (length(unknown)) {
+    stop("not stored model-average scenarios: ", paste(unknown, collapse = ", "),
+         call. = FALSE)
+  }
+  old <- intersect(scenarios, sc$scenario[sc$superseded])
+  if (length(old)) {
+    stop("superseded by the log-axis refit and not refitted, so not reported: ",
+         paste(old, collapse = ", "), call. = FALSE)
+  }
+  if (!file.exists(path)) {
+    if (!partial) {
+      stop(path, " is not collated yet; the stored cells are read from it",
+           call. = FALSE)
+    }
+    message(path, " is not collated yet; no stored cells read")
+    return(list(scenarios = NULL, avg = NULL, eq = NULL))
+  }
+  x <- read_collated(path, design)
+  want <- sc[sc$scenario %in% scenarios, ]
+  have <- unique(x$avg[x$avg$scenario %in% scenarios, c("scenario", "rep")])
+  guard_complete(have$scenario, have$rep, stats::setNames(want$n_datasets, want$scenario),
+                 partial, "stored cells in data/recfit")
+  keep <- function(d) d[d$scenario %in% scenarios, , drop = FALSE]
+  list(scenarios = keep(x$scenarios), avg = keep(x$avg), eq = keep(x$eq))
+}
+
+#' Stored SBC draws as every report reads them
+#'
+#' Takes the SBC tables of stored collated tables (Parts 4 and 5, the log-axis
+#' refit) for `designs`, leaves out every stored `ecxll5` cell and adds the
+#' first runs of its section 11 refit from data/recfit, for each design the
+#' tables hold. Stops for a stored `ecxll5` cell that is not refitted (the
+#' superseded concentration-axis cells) and where data/recfit does not hold
+#' every draw of a refitted cell.
+#' @param tables Collated tables, as read with `read_collated()`; NULL entries
+#'   are skipped. The refitted `ecxll5` cell of every design these hold is
+#'   added, so pass only Part 4's and the log-axis tables: Part 5's hold
+#'   `R15_r2_p70` but never had an `ecxll5` cell.
+#' @param partial TRUE for pilots only: report what is missing instead of stopping.
+#' @return A list of `cells`, `draws`, `diag` and `ranks`.
+#' @noRd
+read_stored_sbc <- function(design, tables, designs, partial = FALSE,
+                            path = "data/recfit/recfit_tables.rds") {
+  tables <- Filter(Negate(is.null), tables)
+  pick <- function(t, part) {
+    d <- t[[part]]
+    if (!NROW(d)) return(NULL)
+    d <- d[d$design %in% designs, , drop = FALSE]
+    d[!grepl("__ecxll5$", d$cell), , drop = FALSE]
+  }
+  out <- lapply(c(cells = "sbc_cells", draws = "sbc_draws", diag = "sbc_diag",
+                  ranks = "sbc_ranks"), function(part) {
+    dplyr::bind_rows(lapply(tables, pick, part = part))
+  })
+  stored_ll5 <- unique(unlist(lapply(tables, function(t) {
+    cl <- c(t$sbc_ranks$cell, t$sbc_cells$cell)
+    cl[grepl("__ecxll5$", cl) & sub("__ecxll5$", "", cl) %in% designs]
+  })))
+  norefit <- setdiff(stored_ll5, guard_ecxll5_cells)
+  if (length(norefit)) {
+    stop("stored ecxll5 SBC cells with no refit, so not reported: ",
+         paste(norefit, collapse = ", "), call. = FALSE)
+  }
+  held <- unique(out$ranks$design)
+  want <- intersect(guard_ecxll5_cells, paste0(held, "__ecxll5"))
+  if (!length(want)) return(out)
+  if (!file.exists(path)) {
+    if (!partial) {
+      stop(path, " is not collated yet; the ecxll5 cells ", paste(want, collapse = ", "),
+           " are read from it", call. = FALSE)
+    }
+    message(path, " is not collated yet; ", paste(want, collapse = ", "), " left out")
+    return(out)
+  }
+  rf <- read_collated(path, design)
+  cl <- recfit_sbc_cells(design)
+  cl <- cl[cl$cell %in% want, ]
+  guard_complete(rf$sbc_draws$cell[rf$sbc_draws$cell %in% want],
+                 rf$sbc_draws$i[rf$sbc_draws$cell %in% want],
+                 stats::setNames(cl$n_draws, cl$cell), partial, "ecxll5 SBC cells in data/recfit")
+  add <- function(d) d[d$cell %in% want, , drop = FALSE]
+  out$cells <- dplyr::bind_rows(out$cells, add(rf$sbc_cells))
+  out$draws <- dplyr::bind_rows(out$draws, add(rf$sbc_draws))
+  out$diag <- dplyr::bind_rows(out$diag, add(rf$sbc_diag))
+  out$ranks <- dplyr::bind_rows(out$ranks, add(rf$sbc_ranks))
+  out
+}

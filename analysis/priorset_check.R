@@ -1,6 +1,6 @@
 # Each design under both prior sets, from the collated tables.
 #
-#   Rscript analysis/priorset_check.R [<tables file>]
+#   Rscript analysis/priorset_check.R [<tables file>] [--partial]
 #
 # Model average: for each stored cell and its variant, by truth and route,
 # the median weight removed and median errors under rules none, p0125 and
@@ -8,14 +8,21 @@
 # stage. SBC: coverage of the 95% interval by the fit's own divergent share
 # for R15_r2_p70 and geo_r3_p70_log under each set, with a chi-square test on
 # 10 rank bins where a group has at least 50 ranks. Also the regularising
-# priors of the binomial variants. Stored results are read from data/part3,
-# data/part4, data/logaxis and data/dense, where collated. Errors are medians
-# of log(estimate / truth), printed as 100 * (exp - 1); a median with
+# priors of the binomial variants. The stored model-average cells other than
+# the dense and fine designs are read from data/recfit (`read_stored_cells()`)
+# and those from data/dense; the stored SBC cells from data/part4 and
+# data/logaxis with their ecxll5 cells from data/recfit (`read_stored_sbc()`).
+# Without data/recfit the script stops unless `--partial` (pilots only) is
+# given, which skips what it does not cover. Errors are medians of
+# log(estimate / truth), printed as 100 * (exp - 1); a median with
 # p_cens >= 0.5 is beyond the tested range.
 args <- commandArgs(trailingOnly = TRUE)
+partial <- "--partial" %in% args
+args <- args[args != "--partial"]
 for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
             "R/part3_run.R", "R/part2_run.R", "R/part4_sim.R", "R/part4_sbc.R",
-            "R/part5_sbc.R", "R/logaxis.R", "R/dense.R", "R/priorset.R")) {
+            "R/part5_sbc.R", "R/logaxis.R", "R/dense.R", "R/priorset.R", "R/sbc2.R",
+            "R/guard.R", "R/recfit.R")) {
   source(f)
 }
 design <- part2_read_design()
@@ -23,20 +30,25 @@ x <- read_collated(if (length(args)) args[1] else "data/priorset/priorset_tables
                    design)
 pct <- function(m) round(100 * (exp(m) - 1))
 options(width = 160)
-tables <- c(part3 = "data/part3/part3_tables.rds", part4 = "data/part4/part4_tables.rds",
-            logaxis = "data/logaxis/logaxis_tables.rds", dense = "data/dense/dense_tables.rds")
+tables <- c(part4 = "data/part4/part4_tables.rds", logaxis = "data/logaxis/logaxis_tables.rds",
+            dense = "data/dense/dense_tables.rds")
 stored <- lapply(tables[file.exists(tables)], read_collated, design = design)
 cat("Stored tables read:", paste(names(stored), collapse = ", "), "\n")
+rs <- recfit_scenarios(design)
+stored$recfit <- read_stored_cells(design, intersect(x$scenarios$stored_scenario, rs$scenario),
+                                   partial)
 
 cat("\nModel average\n")
 truth_cols <- c("scenario", "truth_ne", "truth_ec10", "truth_ec50r")
 pairs <- x$scenarios[, c("scenario", "stored_scenario", "cell")]
 cell_of <- c(stats::setNames(sub("_(reg|uninf)$", "", pairs$cell), pairs$scenario),
              stats::setNames(sub("_(reg|uninf)$", "", pairs$cell), pairs$stored_scenario))
-all_avg <- dplyr::bind_rows(c(lapply(stored, function(t) {
-  if (is.null(t$avg)) return(NULL)
+avg_of <- function(t) {
+  if (!NROW(t$avg)) return(NULL)
   dplyr::inner_join(t$avg, dplyr::distinct(t$scenarios[, truth_cols]), by = "scenario")
-}), list(dplyr::inner_join(x$avg, x$scenarios[, truth_cols], by = "scenario")))) |>
+}
+all_avg <- dplyr::bind_rows(avg_of(stored$recfit), avg_of(stored$dense),
+                            dplyr::inner_join(x$avg, x$scenarios[, truth_cols], by = "scenario")) |>
   dplyr::filter(scenario %in% names(cell_of), rule %in% c("none", "p0125", "p20000")) |>
   dplyr::mutate(
     cell = unname(cell_of[scenario]), truth = ifelse(is.na(truth_ne), "T2", "T1"),
@@ -92,14 +104,16 @@ a |>
 cat("\nSBC, coverage of the 95% interval by the fit's own divergent share\n")
 brk <- c(-Inf, 0, 0.00125, 0.01, 0.05, 0.10, 0.20, 0.40, Inf)
 sbc_of <- function(t, designs) {
-  if (is.null(t$sbc_ranks)) return(NULL)
+  if (!NROW(t$sbc_ranks)) return(NULL)
   t$sbc_ranks |>
     dplyr::filter(design %in% designs) |>
     dplyr::inner_join(dplyr::select(t$sbc_diag, cell, i, route, div_ratio),
                       by = c("cell", "i", "route"))
 }
-r <- dplyr::bind_rows(sbc_of(stored$part4, "R15_r2_p70"),
-                      sbc_of(stored$logaxis, "geo_r3_p70_log"),
+ss <- read_stored_sbc(design, stored[c("part4", "logaxis")], c("R15_r2_p70", "geo_r3_p70_log"),
+                      partial)
+r <- dplyr::bind_rows(sbc_of(list(sbc_ranks = ss$ranks, sbc_diag = ss$diag),
+                             c("R15_r2_p70", "geo_r3_p70_log")),
                       sbc_of(x, unique(x$sbc_ranks$design))) |>
   dplyr::filter(quantity %in% c("ec10", "ec50r", "nec", "nsec", "beta")) |>
   dplyr::mutate(base = sub("_(reg|uninf)$", "", design), bin = cut(div_ratio, brk))
