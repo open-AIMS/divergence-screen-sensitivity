@@ -9,8 +9,9 @@
 # 2. no seed value serves two datasets, draws or purposes, apart from the
 #    sharing the design intends: a stored dataset's data and fit seeds are
 #    equal, Part 5 repeats Part 4's NSEC cells, a prior-set variant fits its
-#    stored cell's datasets, and a families cell under the regularising set or
-#    of the `all` set fits those of the cell its `data_index` names;
+#    stored cell's datasets, a families cell under the regularising set or
+#    of the `all` set fits those of the cell its `data_index` names, and an
+#    `all` cell is fitted with the seeds of its comparator (`fit_index`);
 # 3. the indices and seeds recorded in every collated table in data/, and in
 #    any tables file named on the command line, equal those the code gives.
 # Pipeline indices and SBC cell indices are separate spaces: the same number
@@ -57,6 +58,10 @@ pipe <- rbind(
   data.frame(analysis = "families", scenario = fm$scenario, index = fm$index,
              data_index = fm$data_index, n = fm$n_datasets, averaged = TRUE)
 )
+# The index whose fit seeds a scenario uses: its own, except an `all` cell's.
+pipe$fit_index <- pipe$index
+k <- match(fm$scenario, pipe$scenario)
+pipe$fit_index[k] <- fm$fit_index
 
 # SBC cells. Part 5's Gaussian cells are Part 4's, rerun under the same names.
 p5 <- part5_cells()
@@ -90,6 +95,17 @@ if (anyDuplicated(sbc$cell_index)) {
 if (!all(pipe$data_index %in% pipe$index[pipe$index == pipe$data_index])) {
   fail("a variant's data_index is not the index of a stored scenario")
 }
+# Fit seeds are shared only by an `all` cell and its comparator, on the same data.
+shares <- pipe$fit_index != pipe$index
+fo <- match(pipe$fit_index, pipe$index)
+allowed <- pipe$scenario %in% fm$scenario[fm$model_set == "all"] &
+  pipe$scenario[fo] == fm$comparator[match(pipe$scenario, fm$scenario)] &
+  pipe$data_index[fo] == pipe$data_index
+if (anyNA(fo) || any(shares & !allowed %in% TRUE)) {
+  fail("a scenario takes fit seeds other than its own or its comparator's on its data")
+}
+cat("scenarios fitted with another scenario's seeds:", sum(shares),
+    "(the all cells, each with its comparator's)\n")
 runs <- function(v) {
   v <- sort(unique(v))
   if (!length(v)) return("none")
@@ -114,10 +130,15 @@ for (k in seq_len(nrow(pipe))) {
     seed = s$data_index * 1000 + rep0, use = "data",
     key = paste("dataset", owner[k], rep0))
   rep1 <- seq_len(s$n)
-  # A stored dataset's fit seed is its data seed; a variant's is its own.
-  fit_key <- if (s$index == s$data_index) paste("dataset", owner[k], rep1) else
-    paste("fit", s$scenario, rep1)
-  rows[[length(rows) + 1L]] <- data.frame(seed = s$index * 1000 + rep1, use = "fit",
+  # A stored dataset's fit seed is its data seed; a variant's is its own. An
+  # `all` cell's are its comparator's, under the comparator's key.
+  f <- pipe[match(s$fit_index, pipe$index), ]
+  fit_key <- if (f$index == f$data_index) {
+    paste("dataset", pipe$scenario[match(f$data_index, pipe$index)], rep1)
+  } else {
+    paste("fit", f$scenario, rep1)
+  }
+  rows[[length(rows) + 1L]] <- data.frame(seed = s$fit_index * 1000 + rep1, use = "fit",
                                           key = fit_key)
   if (s$averaged) {
     g <- expand.grid(rep = rep1, route = 1:2)
@@ -206,7 +227,8 @@ for (f in files) {
       }
       n <- n + sum(!is.na(t$seed))
     } else if (all(c("scenario", "rep", "seed") %in% names(t))) {
-      n <- n + check(paste(where, "seed"), t$seed, idx * 1000 + t$rep)
+      fidx <- pipe$fit_index[match(t$scenario, pipe$scenario)]
+      n <- n + check(paste(where, "seed"), t$seed, fidx * 1000 + t$rep)
     }
     if (all(c("scenario", "rep", "data_seed") %in% names(t))) {
       di <- pipe$data_index[match(t$scenario, pipe$scenario)]
