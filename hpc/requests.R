@@ -12,7 +12,8 @@
 # which keeps room where a production block is longer than the pilot's. The
 # time limit is at least twice the longest block's expected run time, rounded
 # up to half an hour, and at least an hour (half an hour for prep).
-# `hpc/part3-hpc.sh submit` reads both from the table.
+# `hpc/part3-hpc.sh submit` reads both from the table. recfit's
+# pipe_superseded.txt has no row, so that `submit` refuses it.
 peaks <- utils::read.csv(text = "
 dir,file,floor_gb,peak_gib,peak_jobs
 dense,prep.txt,6,2.53,953474
@@ -33,7 +34,6 @@ sbc2,sbc2_priorset.txt,6,2.63,953506
 stacking,stacking.txt,10,7.07,953513
 recfit,prep.txt,4,2.80,957580
 recfit,pipe.txt,16,9.56,957579
-recfit,pipe_superseded.txt,16,9.56,957579
 recfit,sbc.txt,6,2.61,957587
 ", stringsAsFactors = FALSE)
 blocks <- c(dense = "blocks.csv", priorset = "blocks.csv", stacking = "blocks.csv",
