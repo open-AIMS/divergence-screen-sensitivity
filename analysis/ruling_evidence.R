@@ -1,140 +1,175 @@
-# Numbers behind notes/divergence-ruling.md, from the collated tables of Parts
-# 3 and 4 and the record designs of Part 3.
+# Numbers behind notes/divergence-ruling.md: the stored model-average cells of
+# Parts 2-4 and the log-axis refit, the SBC cells of Parts 4 and 5 and the
+# log-axis refit, and the record designs of Part 3.
 #
-#   Rscript analysis/ruling_evidence.R
+#   Rscript analysis/ruling_evidence.R [--partial]
 #
-# Errors are medians of log(estimate / truth), printed as 100 * (exp - 1). A
-# median is taken as beyond the tested range when p_cens >= 0.5.
-
-x3 <- readRDS("data/part3/part3_tables.rds")
-x4 <- readRDS("data/part4/part4_tables.rds")
+# The log-axis cells replace the concentration-axis cells they superseded, and
+# Part 5's concentration-axis cells other than R15's design are left out. The
+# model-average cells, and the ecxll5 SBC cells, come from the refits in
+# data/recfit (`read_stored_cells()`, `read_stored_sbc()`); without them the
+# script stops unless `--partial` (pilots only) is given, which skips what
+# data/recfit does not cover and leaves the figure unchanged. Errors are
+# medians of log(estimate / truth), printed as 100 * (exp - 1). A median is
+# taken as beyond the tested range when p_cens >= 0.5.
+partial <- "--partial" %in% commandArgs(trailingOnly = TRUE)
+for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
+            "R/part4_sim.R", "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R",
+            "R/dense.R", "R/priorset.R", "R/sbc2.R", "R/guard.R", "R/recfit.R")) {
+  source(f)
+}
+design <- part2_read_design("data/part2/design.rds")
+rs <- recfit_scenarios(design)
+st <- read_stored_cells(design, rs$scenario[!rs$superseded], partial)
+have_pipe <- NROW(st$avg) > 0
 designs <- readRDS("data/part3/designs.rds")$designs
 lower_asymptote <- c("nec4param", "ecx4param", "ecxll4", "ecxll5", "ecxwb1", "ecxwb2")
 pct <- function(m) round(100 * (exp(m) - 1))
 
-scen <- dplyr::bind_rows(x3$scenarios, x4$scenarios) |>
-  dplyr::select(scenario, cell, truth_model, truth_ne, truth_ec10, truth_ec50r) |>
-  dplyr::mutate(truth = ifelse(truth_model == "nec4param", "T1", "T2"),
-                plateau = !grepl("full", cell))
-eq <- dplyr::bind_rows(x3$eq, x4$eq) |>
-  dplyr::inner_join(scen, by = "scenario")
-avg <- dplyr::bind_rows(x3$avg, x4$avg) |>
-  dplyr::filter(route == "refit") |>
-  dplyr::inner_join(scen, by = "scenario") |>
-  dplyr::mutate(
-    e_ne = log(ifelse(ne_p_cens >= 0.5, Inf, ne_q50) / truth_ne),
-    e_ec10 = log(ifelse(ec10_p_cens >= 0.5, Inf, ec10_q50) / truth_ec10),
-    e_ec50r = log(ifelse(ec50r_p_cens >= 0.5, Inf, ec50r_q50) / truth_ec50r),
-    cov_ec50r = ec50r_q025 <= truth_ec50r & truth_ec50r <= ec50r_q975
-  )
+if (have_pipe) {
+  scen <- st$scenarios |>
+    dplyr::select(scenario, cell, truth_model, truth_ne, truth_ec10, truth_ec50r) |>
+    dplyr::mutate(truth = ifelse(truth_model == "nec4param", "T1", "T2"),
+                  plateau = !grepl("full", cell))
+  eq <- st$eq |>
+    dplyr::inner_join(scen, by = "scenario")
+  avg <- st$avg |>
+    dplyr::filter(route == "refit") |>
+    dplyr::inner_join(scen, by = "scenario") |>
+    dplyr::mutate(
+      e_ne = log(ifelse(ne_p_cens >= 0.5, Inf, ne_q50) / truth_ne),
+      e_ec10 = log(ifelse(ec10_p_cens >= 0.5, Inf, ec10_q50) / truth_ec10),
+      e_ec50r = log(ifelse(ec50r_p_cens >= 0.5, Inf, ec50r_q50) / truth_ec50r),
+      cov_ec50r = ec50r_q025 <= truth_ec50r & truth_ec50r <= ec50r_q975
+    )
 
-cat("1. No divergence screen against the 0.125% rule, after the refit\n")
-avg |>
-  dplyr::filter(rule %in% c("none", "p0125")) |>
-  dplyr::group_by(cell, truth, rule) |>
-  dplyr::summarise(weight_removed = round(stats::median(weight_removed), 2),
-                   ne = pct(stats::median(e_ne)), ec10 = pct(stats::median(e_ec10)),
-                   ec50r = pct(stats::median(e_ec50r)),
-                   cov_ec50r = round(mean(cov_ec50r), 2), .groups = "drop") |>
-  as.data.frame() |>
-  print(row.names = FALSE)
+  cat("1. No divergence screen against the 0.125% rule, after the refit\n")
+  avg |>
+    dplyr::filter(rule %in% c("none", "p0125")) |>
+    dplyr::group_by(cell, truth, rule) |>
+    dplyr::summarise(weight_removed = round(stats::median(weight_removed), 2),
+                     ne = pct(stats::median(e_ne)), ec10 = pct(stats::median(e_ec10)),
+                     ec50r = pct(stats::median(e_ec50r)),
+                     cov_ec50r = round(mean(cov_ec50r), 2), .groups = "drop") |>
+    as.data.frame() |>
+    print(row.names = FALSE)
 
-cat("\n2. Divergent transitions after the refit, designs levelling off\n")
-eq |>
-  dplyr::filter(route == "refit", plateau, model %in% lower_asymptote) |>
-  dplyr::group_by(model) |>
-  dplyr::summarise(n = dplyr::n(), median_n_div = stats::median(n_div),
-                   share_below_100 = round(mean(n_div < 100), 2), .groups = "drop") |>
-  as.data.frame() |>
-  print(row.names = FALSE)
+  cat("\n2. Divergent transitions after the refit, designs levelling off\n")
+  eq |>
+    dplyr::filter(route == "refit", plateau, model %in% lower_asymptote) |>
+    dplyr::group_by(model) |>
+    dplyr::summarise(n = dplyr::n(), median_n_div = stats::median(n_div),
+                     share_below_100 = round(mean(n_div < 100), 2), .groups = "drop") |>
+    as.data.frame() |>
+    print(row.names = FALSE)
 
-cat("\n3. Change in the estimates against the weight removed, all rules, after the refit,\n")
-cat("   without the binomial one-observation design\n")
-base <- avg |>
-  dplyr::filter(rule == "none") |>
-  dplyr::select(scenario, rep, e10_none = e_ec10, e50_none = e_ec50r)
-avg |>
-  dplyr::filter(rule != "none", !grepl("binfull", cell)) |>
-  dplyr::inner_join(base, by = c("scenario", "rep")) |>
-  dplyr::mutate(weight_bin = cut(weight_removed, c(-0.01, 0.5, 0.75, 0.9, 1.01)),
-                d10 = abs(e_ec10 - e10_none), d50 = abs(e_ec50r - e50_none)) |>
-  dplyr::group_by(weight_bin) |>
-  dplyr::summarise(
-    n = dplyr::n(),
-    median_change_ec10_pct = round(100 * stats::median(d10, na.rm = TRUE), 1),
-    median_change_ec50r_pct = round(100 * stats::median(d50, na.rm = TRUE), 1),
-    share_change_over_25pct = round(mean(pmax(d10, d50) > log(1.25), na.rm = TRUE), 3),
-    ec10_worse_by_10pct = round(mean(abs(e_ec10) > abs(e10_none) + log(1.1)), 2),
-    ec50r_worse_by_10pct = round(mean(abs(e_ec50r) > abs(e50_none) + log(1.1)), 2),
-    .groups = "drop"
-  ) |>
-  as.data.frame() |>
-  print(row.names = FALSE)
+  cat("\n3. Change in the estimates against the weight removed, all rules, after the refit,\n")
+  cat("   without the binomial one-observation design\n")
+  base <- avg |>
+    dplyr::filter(rule == "none") |>
+    dplyr::select(scenario, rep, e10_none = e_ec10, e50_none = e_ec50r)
+  avg |>
+    dplyr::filter(rule != "none", !grepl("binfull", cell)) |>
+    dplyr::inner_join(base, by = c("scenario", "rep")) |>
+    dplyr::mutate(weight_bin = cut(weight_removed, c(-0.01, 0.5, 0.75, 0.9, 1.01)),
+                  d10 = abs(e_ec10 - e10_none), d50 = abs(e_ec50r - e50_none)) |>
+    dplyr::group_by(weight_bin) |>
+    dplyr::summarise(
+      n = dplyr::n(),
+      median_change_ec10_pct = round(100 * stats::median(d10, na.rm = TRUE), 1),
+      median_change_ec50r_pct = round(100 * stats::median(d50, na.rm = TRUE), 1),
+      share_change_over_25pct = round(mean(pmax(d10, d50) > log(1.25), na.rm = TRUE), 3),
+      ec10_worse_by_10pct = round(mean(abs(e_ec10) > abs(e10_none) + log(1.1)), 2),
+      ec50r_worse_by_10pct = round(mean(abs(e_ec50r) > abs(e50_none) + log(1.1)), 2),
+      .groups = "drop"
+    ) |>
+    as.data.frame() |>
+    print(row.names = FALSE)
 
-cat("\n4. The 5% limit after the refit against no divergence screen\n")
-avg |>
-  dplyr::filter(rule %in% c("none", "p5000")) |>
-  dplyr::group_by(cell, truth, rule) |>
-  dplyr::summarise(weight_removed = round(stats::median(weight_removed), 2),
-                   ec10 = pct(stats::median(e_ec10)), ec50r = pct(stats::median(e_ec50r)),
-                   cov_ec50r = round(mean(cov_ec50r), 2), .groups = "drop") |>
-  tidyr::pivot_wider(names_from = rule, values_from = c(weight_removed, ec10, ec50r, cov_ec50r)) |>
-  as.data.frame() |>
-  print(row.names = FALSE)
-cat("Share of datasets with nec4param above 5% divergent after the refit:\n")
-eq |>
-  dplyr::filter(route == "refit", model == "nec4param") |>
-  dplyr::group_by(cell) |>
-  dplyr::summarise(above_5pct = round(mean(div_ratio > 0.05), 2), .groups = "drop") |>
-  as.data.frame() |>
-  print(row.names = FALSE)
+  cat("\n4. The 5% limit after the refit against no divergence screen\n")
+  avg |>
+    dplyr::filter(rule %in% c("none", "p5000")) |>
+    dplyr::group_by(cell, truth, rule) |>
+    dplyr::summarise(weight_removed = round(stats::median(weight_removed), 2),
+                     ec10 = pct(stats::median(e_ec10)), ec50r = pct(stats::median(e_ec50r)),
+                     cov_ec50r = round(mean(cov_ec50r), 2), .groups = "drop") |>
+    tidyr::pivot_wider(names_from = rule, values_from = c(weight_removed, ec10, ec50r, cov_ec50r)) |>
+    as.data.frame() |>
+    print(row.names = FALSE)
+  cat("Share of datasets with nec4param above 5% divergent after the refit:\n")
+  eq |>
+    dplyr::filter(route == "refit", model == "nec4param") |>
+    dplyr::group_by(cell) |>
+    dplyr::summarise(above_5pct = round(mean(div_ratio > 0.05), 2), .groups = "drop") |>
+    as.data.frame() |>
+    print(row.names = FALSE)
 
-cat("\n5. Keeping an equation with fewer than 100 divergent transitions if its weight exceeds 0.5\n")
-eq |>
-  dplyr::filter(route == "refit") |>
-  dplyr::mutate(rescued = !pass_p0125 & pass_none & n_div < 100 & wi_full > 0.5) |>
-  dplyr::group_by(cell, truth, rep) |>
-  dplyr::summarise(rescued = any(rescued), max_weight = max(wi_full), .groups = "drop") |>
-  dplyr::group_by(cell, truth) |>
-  dplyr::summarise(share_rescued = mean(rescued), share_max_weight_over_half = mean(max_weight > 0.5),
-                   .groups = "drop") |>
-  as.data.frame() |>
-  print(row.names = FALSE)
-cat("Records with an equation above 0.5:", sum(designs$best_weight > 0.5), "of", nrow(designs),
-    "; of those, records with at most 0.5 of the weight failing 0.125%:",
-    sum(designs$best_weight > 0.5 & designs$weight_failing_p0125 <= 0.5), "\n")
+  cat("\n5. Keeping an equation with fewer than 100 divergent transitions if its weight exceeds 0.5\n")
+  eq |>
+    dplyr::filter(route == "refit") |>
+    dplyr::mutate(rescued = !pass_p0125 & pass_none & n_div < 100 & wi_full > 0.5) |>
+    dplyr::group_by(cell, truth, rep) |>
+    dplyr::summarise(rescued = any(rescued), max_weight = max(wi_full), .groups = "drop") |>
+    dplyr::group_by(cell, truth) |>
+    dplyr::summarise(share_rescued = mean(rescued), share_max_weight_over_half = mean(max_weight > 0.5),
+                     .groups = "drop") |>
+    as.data.frame() |>
+    print(row.names = FALSE)
+  cat("Records with an equation above 0.5:", sum(designs$best_weight > 0.5), "of", nrow(designs),
+      "; of those, records with at most 0.5 of the weight failing 0.125%:",
+      sum(designs$best_weight > 0.5 & designs$weight_failing_p0125 <= 0.5), "\n")
 
-cat("\n6. Weights from the default fit against weights after the refit\n")
-w <- eq |>
-  dplyr::select(scenario, rep, model, route, wi_full) |>
-  tidyr::pivot_wider(names_from = route, values_from = wi_full) |>
-  dplyr::filter(!is.na(primary), !is.na(refit))
-d <- abs(w$primary - w$refit)
-cat("pairs", nrow(w), "; correlation", round(stats::cor(w$primary, w$refit), 3),
-    "; median absolute difference", round(stats::median(d), 4),
-    "; 90th percentile", round(stats::quantile(d, 0.9), 3), "\n")
-top <- eq |>
-  dplyr::group_by(scenario, rep, route) |>
-  dplyr::slice_max(wi_full, n = 1, with_ties = FALSE) |>
-  dplyr::ungroup() |>
-  dplyr::select(scenario, rep, route, model) |>
-  tidyr::pivot_wider(names_from = route, values_from = model)
-cat("Same top-weighted equation:", round(mean(top$primary == top$refit, na.rm = TRUE), 2), "\n")
+  cat("\n6. Weights from the default fit against weights after the refit\n")
+  w <- eq |>
+    dplyr::select(scenario, rep, model, route, wi_full) |>
+    tidyr::pivot_wider(names_from = route, values_from = wi_full) |>
+    dplyr::filter(!is.na(primary), !is.na(refit))
+  d <- abs(w$primary - w$refit)
+  cat("pairs", nrow(w), "; correlation", round(stats::cor(w$primary, w$refit), 3),
+      "; median absolute difference", round(stats::median(d), 4),
+      "; 90th percentile", round(stats::quantile(d, 0.9), 3), "\n")
+  top <- eq |>
+    dplyr::group_by(scenario, rep, route) |>
+    dplyr::slice_max(wi_full, n = 1, with_ties = FALSE) |>
+    dplyr::ungroup() |>
+    dplyr::select(scenario, rep, route, model) |>
+    tidyr::pivot_wider(names_from = route, values_from = model)
+  cat("Same top-weighted equation:", round(mean(top$primary == top$refit, na.rm = TRUE), 2), "\n")
+} else {
+  message("No stored cells read from data/recfit: sections 1 to 6 skipped")
+}
 
 cat("\n7. Part 5: SBC of the NSEC and of the binomial one-observation design\n")
 # Coverage is read from the ranks: with L = 99, a 95% interval contains the
 # truth when the rank is 3 to 96, which has probability 0.94 under uniformity,
 # and misses it below (rank 0 to 2) or above (97 to 99) with probability 0.03.
 x5 <- readRDS("data/part5/part5_tables.rds")
-r5 <- x5$sbc_ranks |>
-  dplyr::inner_join(dplyr::select(x5$sbc_cells, cell, family, scale, trials), by = "cell") |>
-  dplyr::inner_join(
-    x5$sbc_diag |>
-      dplyr::mutate(above5 = div_ratio > 0.05,
-                    bin = cut(div_ratio, c(-Inf, 0, 0.00125, 0.01, 0.05, Inf))) |>
-      dplyr::select(cell, i, route, above5, bin),
-    by = c("cell", "i", "route")) |>
-  dplyr::left_join(dplyr::select(x5$sbc_draws, cell, i, step_share), by = c("cell", "i"))
+x4 <- read_collated("data/part4/part4_tables.rds", design)
+la <- read_collated("data/logaxis/logaxis_tables.rds", design)
+sbc <- read_stored_sbc(design, list(x4, la), c("R15_r2_p70", "geo_r3_p70_log", "geo_r3_full_log"),
+                       partial)
+# Ranks with the fit's divergent share and the cell's family, scale and trials;
+# Part 4's cells record no family and are Gaussian.
+sbc_join <- function(ranks, diag, cells, draws) {
+  cells <- dplyr::bind_rows(data.frame(family = character(), scale = character(),
+                                       trials = numeric()), cells) |>
+    dplyr::mutate(family = dplyr::coalesce(family, "gaussian"))
+  ranks |>
+    dplyr::inner_join(dplyr::select(cells, cell, family, scale, trials), by = "cell") |>
+    dplyr::inner_join(dplyr::select(diag, cell, i, route, div_ratio),
+                      by = c("cell", "i", "route")) |>
+    dplyr::left_join(dplyr::select(draws, cell, i, step_share), by = c("cell", "i"))
+}
+keep5 <- x5$sbc_cells$cell[x5$sbc_cells$scale != "conc" | x5$sbc_cells$design == "R15_r2_p70"]
+eq5 <- unique(x5$sbc_cells$equation[x5$sbc_cells$family == "gaussian"])
+s5 <- sbc_join(x5$sbc_ranks, x5$sbc_diag, x5$sbc_cells, x5$sbc_draws) |>
+  dplyr::filter(cell %in% keep5)
+s_la <- sbc_join(sbc$ranks, sbc$diag, sbc$cells, sbc$draws)
+# The log-axis geometric cells stand in for Part 5's, with Part 5's five equations.
+r5 <- dplyr::bind_rows(s5, dplyr::filter(s_la, design %in% c("geo_r3_p70_log", "geo_r3_full_log"),
+                                        equation %in% eq5)) |>
+  dplyr::mutate(above5 = div_ratio > 0.05,
+                bin = cut(div_ratio, c(-Inf, 0, 0.00125, 0.01, 0.05, Inf)))
 chisq_rank <- function(rank) {
   if (length(rank) < 50) return(NA_real_)
   round(stats::chisq.test(tabulate(rank %/% 10 + 1, 10))$p.value, 3)
@@ -171,14 +206,11 @@ b15 |> dplyr::group_by(scale, quantity, route, bin) |> score() |>
 cat("Binomial, 15 trials, above 5% divergent\n")
 b15 |> dplyr::filter(above5) |> dplyr::group_by(scale, quantity, route) |> score() |>
   as.data.frame() |> print(row.names = FALSE)
-cat("Binomial, 15 trials, concentration scale, step share above 0.95, all bins\n")
-b15 |> dplyr::filter(scale == "conc", step_share > 0.95) |>
-  dplyr::group_by(quantity, route) |> score() |> as.data.frame() |> print(row.names = FALSE)
 cat("Binomial, 15 trials, log1p scale, ecxll3 above 5%\n")
 b15 |> dplyr::filter(scale == "log1p", equation == "ecxll3", above5, quantity != "nec") |>
   dplyr::group_by(quantity, route) |> score() |> as.data.frame() |> print(row.names = FALSE)
 cat("Share of datasets above 5% divergent, default fits, 15 trials\n")
-x5$sbc_diag |> dplyr::filter(route == "primary", grepl("t15", cell)) |>
+x5$sbc_diag |> dplyr::filter(route == "primary", grepl("t15", cell), cell %in% keep5) |>
   dplyr::group_by(cell) |> dplyr::summarise(above5 = round(mean(div_ratio > 0.05), 2)) |>
   as.data.frame() |> print(row.names = FALSE)
 cat("Binomial, 60 trials, above 5% divergent\n")
@@ -189,18 +221,11 @@ cat("\n8. The upper limit of 20% divergent, adopted 2026-11-24\n")
 # Bins above 5% are split further here. Part 5 refitted some of Part 4's
 # datasets with the same seeds, so each fit is kept once.
 brk <- c(-Inf, 0, 0.00125, 0.01, 0.05, 0.10, 0.20, 0.40, Inf)
-sbc_tab <- function(f) {
-  x <- readRDS(f)
-  cells <- x$sbc_cells
-  if (!"family" %in% names(cells)) cells$family <- "gaussian"
-  x$sbc_ranks |>
-    dplyr::inner_join(dplyr::select(x$sbc_diag, cell, i, route, div_ratio), by = c("cell", "i", "route")) |>
-    dplyr::inner_join(dplyr::select(cells, cell, family), by = "cell")
-}
-r8 <- dplyr::bind_rows(sbc_tab("data/part4/part4_tables.rds"), sbc_tab("data/part5/part5_tables.rds")) |>
+r8 <- dplyr::bind_rows(s_la, s5) |>
   dplyr::distinct(cell, i, route, quantity, .keep_all = TRUE) |>
   dplyr::mutate(bin = cut(div_ratio, brk))
-cat("SBC, Parts 4 and 5, both routes: EC10, range EC50, NEC and NSEC by divergent share\n")
+cat("SBC, Parts 4 and 5 and the log-axis refit, both routes: EC10, range EC50, NEC and NSEC",
+    "by divergent share\n")
 r8 |> dplyr::filter(quantity %in% c("ec10", "ec50r", "nec", "nsec")) |>
   dplyr::group_by(bin, quantity) |> score() |>
   dplyr::group_by(bin) |>
@@ -259,32 +284,38 @@ fig <- ggplot2::ggplot(cov, ggplot2::aes(bin, cov95, colour = estimate, group = 
                  legend.position = "top", legend.justification = "left",
                  plot.margin = ggplot2::margin(8, 60, 8, 8),
                  plot.background = ggplot2::element_rect(fill = "#fcfcfb", colour = NA))
-dir.create("notes/figures", showWarnings = FALSE)
-ggplot2::ggsave("notes/figures/coverage_by_share.png", fig, width = 8, height = 4.8, dpi = 200)
+if (!partial) {
+  dir.create("notes/figures", showWarnings = FALSE)
+  ggplot2::ggsave("notes/figures/coverage_by_share.png", fig, width = 8, height = 4.8, dpi = 200)
+}
 
-cat("Simulated pipelines after the refit: the ruling with and without the 20% limit\n")
-# Where the divergence-only weight exceeds 0.5 the amended ruling drops Rhat or
-# ESS failures and equations above 20%, which is rule p20000; otherwise it is
-# rule p0125. The ruling without the limit is rule none or p0125.
-w_div <- eq |>
-  dplyr::filter(route == "refit") |>
-  dplyr::group_by(scenario, rep) |>
-  dplyr::summarise(w_div_only = sum(wi_full[pass_none & !pass_p0125]), .groups = "drop")
-ruled <- avg |>
-  dplyr::inner_join(w_div, by = c("scenario", "rep")) |>
-  dplyr::mutate(keep = w_div_only > 0.5)
-both <- dplyr::bind_rows(
-  ruled |> dplyr::filter(rule == "none"), 
-  ruled |> dplyr::filter((keep & rule == "none") | (!keep & rule == "p0125")) |> dplyr::mutate(rule = "ruling"),
-  ruled |> dplyr::filter((keep & rule == "p20000") | (!keep & rule == "p0125")) |> dplyr::mutate(rule = "ruling_20pct")
-)
-both |>
-  dplyr::group_by(cell, truth, rule) |>
-  dplyr::summarise(n = dplyr::n(), weight_removed = round(stats::median(weight_removed), 2),
-                   ne = pct(stats::median(e_ne)), ec10 = pct(stats::median(e_ec10)),
-                   ec50r = pct(stats::median(e_ec50r)), .groups = "drop") |>
-  tidyr::pivot_wider(names_from = rule, values_from = c(n, weight_removed, ne, ec10, ec50r)) |>
-  as.data.frame() |> print(row.names = FALSE)
+if (have_pipe) {
+  cat("Simulated pipelines after the refit: the ruling with and without the 20% limit\n")
+  # Where the divergence-only weight exceeds 0.5 the amended ruling drops Rhat or
+  # ESS failures and equations above 20%, which is rule p20000; otherwise it is
+  # rule p0125. The ruling without the limit is rule none or p0125.
+  w_div <- eq |>
+    dplyr::filter(route == "refit") |>
+    dplyr::group_by(scenario, rep) |>
+    dplyr::summarise(w_div_only = sum(wi_full[pass_none & !pass_p0125]), .groups = "drop")
+  ruled <- avg |>
+    dplyr::inner_join(w_div, by = c("scenario", "rep")) |>
+    dplyr::mutate(keep = w_div_only > 0.5)
+  both <- dplyr::bind_rows(
+    ruled |> dplyr::filter(rule == "none"), 
+    ruled |> dplyr::filter((keep & rule == "none") | (!keep & rule == "p0125")) |> dplyr::mutate(rule = "ruling"),
+    ruled |> dplyr::filter((keep & rule == "p20000") | (!keep & rule == "p0125")) |> dplyr::mutate(rule = "ruling_20pct")
+  )
+  both |>
+    dplyr::group_by(cell, truth, rule) |>
+    dplyr::summarise(n = dplyr::n(), weight_removed = round(stats::median(weight_removed), 2),
+                     ne = pct(stats::median(e_ne)), ec10 = pct(stats::median(e_ec10)),
+                     ec50r = pct(stats::median(e_ec50r)), .groups = "drop") |>
+    tidyr::pivot_wider(names_from = rule, values_from = c(n, weight_removed, ne, ec10, ec50r)) |>
+    as.data.frame() |> print(row.names = FALSE)
+} else {
+  message("No stored cells read from data/recfit: simulated pipelines skipped")
+}
 
 cat("The 51 records after refitting\n")
 rec <- dplyr::bind_rows(lapply(sprintf("data/part1/R%02d.rds", 1:51), function(f) readRDS(f)$eq)) |>
@@ -304,37 +335,41 @@ rec |>
   as.data.frame() |> print(row.names = FALSE)
 
 cat("\n9. The 20% limit without the weight test, adopted 2026-11-24\n")
-# The ruling is rule p20000: Rhat or ESS failures and equations above 20%
-# divergent are dropped, whatever the weights.
-avg_all <- dplyr::bind_rows(x3$avg, x4$avg) |>
-  dplyr::inner_join(scen, by = "scenario") |>
-  dplyr::mutate(
-    e_ne = log(ifelse(ne_p_cens >= 0.5, Inf, ne_q50) / truth_ne),
-    e_ec10 = log(ifelse(ec10_p_cens >= 0.5, Inf, ec10_q50) / truth_ec10),
-    e_ec50r = log(ifelse(ec50r_p_cens >= 0.5, Inf, ec50r_q50) / truth_ec50r)
-  )
-for (rt in c("refit", "primary")) {
-  cat("Route", rt, ": the ruling (p20000) against no divergence screen and the 0.125% rule\n")
-  avg_all |>
-    dplyr::filter(route == rt, rule %in% c("none", "p0125", "p20000")) |>
-    dplyr::group_by(cell, truth, rule) |>
-    dplyr::summarise(wr = round(stats::median(weight_removed), 2), ne = pct(stats::median(e_ne)),
-                     ec10 = pct(stats::median(e_ec10)), ec50r = pct(stats::median(e_ec50r)),
-                     .groups = "drop") |>
-    tidyr::pivot_wider(names_from = rule, values_from = c(wr, ne, ec10, ec50r)) |>
-    dplyr::select(cell, truth, wr_p20000, ec10_none, ec10_p20000, ec50r_none, ec50r_p20000,
-                  ne_none, ne_p20000, ne_p0125) |>
+if (have_pipe) {
+  # The ruling is rule p20000: Rhat or ESS failures and equations above 20%
+  # divergent are dropped, whatever the weights.
+  avg_all <- st$avg |>
+    dplyr::inner_join(scen, by = "scenario") |>
+    dplyr::mutate(
+      e_ne = log(ifelse(ne_p_cens >= 0.5, Inf, ne_q50) / truth_ne),
+      e_ec10 = log(ifelse(ec10_p_cens >= 0.5, Inf, ec10_q50) / truth_ec10),
+      e_ec50r = log(ifelse(ec50r_p_cens >= 0.5, Inf, ec50r_q50) / truth_ec50r)
+    )
+  for (rt in c("refit", "primary")) {
+    cat("Route", rt, ": the ruling (p20000) against no divergence screen and the 0.125% rule\n")
+    avg_all |>
+      dplyr::filter(route == rt, rule %in% c("none", "p0125", "p20000")) |>
+      dplyr::group_by(cell, truth, rule) |>
+      dplyr::summarise(wr = round(stats::median(weight_removed), 2), ne = pct(stats::median(e_ne)),
+                       ec10 = pct(stats::median(e_ec10)), ec50r = pct(stats::median(e_ec50r)),
+                       .groups = "drop") |>
+      tidyr::pivot_wider(names_from = rule, values_from = c(wr, ne, ec10, ec50r)) |>
+      dplyr::select(cell, truth, wr_p20000, ec10_none, ec10_p20000, ec50r_none, ec50r_p20000,
+                    ne_none, ne_p20000, ne_p0125) |>
+      as.data.frame() |> print(row.names = FALSE)
+  }
+  cat("Datasets where the weight test of 2026-11-23 changes the result of the 20% limit, refit route\n")
+  diff_w <- ruled |>
+    dplyr::filter(!keep, w_div_only > 0, rule %in% c("p0125", "p20000")) |>
+    dplyr::select(scenario, rep, rule, e_ne, e_ec10, e_ec50r) |>
+    tidyr::pivot_wider(names_from = rule, values_from = c(e_ne, e_ec10, e_ec50r))
+  cat("n =", nrow(diff_w), "of", sum(ruled$rule == "none"), "\n")
+  diff_w |>
+    dplyr::summarise(dplyr::across(-c(scenario, rep), \(v) pct(stats::median(abs(v), na.rm = TRUE)))) |>
     as.data.frame() |> print(row.names = FALSE)
+} else {
+  message("No stored cells read from data/recfit: section 9 pipelines skipped")
 }
-cat("Datasets where the weight test of 2026-11-23 changes the result of the 20% limit, refit route\n")
-diff_w <- ruled |>
-  dplyr::filter(!keep, w_div_only > 0, rule %in% c("p0125", "p20000")) |>
-  dplyr::select(scenario, rep, rule, e_ne, e_ec10, e_ec50r) |>
-  tidyr::pivot_wider(names_from = rule, values_from = c(e_ne, e_ec10, e_ec50r))
-cat("n =", nrow(diff_w), "of", sum(ruled$rule == "none"), "\n")
-diff_w |>
-  dplyr::summarise(dplyr::across(-c(scenario, rep), \(v) pct(stats::median(abs(v), na.rm = TRUE)))) |>
-  as.data.frame() |> print(row.names = FALSE)
 cat("Records: equations failing only on divergences kept by the ruling, and the weight test's effect\n")
 rec_w <- rec |>
   dplyr::group_by(anon_id) |>
