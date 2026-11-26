@@ -244,15 +244,23 @@ made in implementing it, each with its reason:
 - Names and seeds: pipeline cells `geo_r3_p70_nb_log`, `geo_r3_p70_bb_log`,
   `R15_r2_p70_all` and `geo_r3_p70_all_log`, each with `_uninf` and `_reg`;
   indices 321–324 and 325–328 for the families under the default and
-  regularising sets, 341–344 and 345–348 for the `all` set. SBC cells
+  regularising sets, 341–344 and 345–348 for the `all` set. Each `all` cell
+  is fitted with its comparator's fit seeds (`fit_index`: 101–102 for
+  `R15_r2_p70_all_reg`, 501–502 for `R15_r2_p70_all_uninf`, 223–224 for
+  `geo_r3_p70_all_log_uninf`, 511–512 for `geo_r3_p70_all_log_reg`), and
+  takes its averaging seeds from its own index, because its 24 equations are
+  weighted differently from the comparator's 15 whatever the seeds (the
+  review of section 12 item 7; coordinator, 2026-11-26). SBC cells
   `geo_r3_p70_{nb,bb}_log_{uninf,reg}__<equation>`, `cell_index` 741–768.
 - Datasets: the regularising family cells fit the default cells' datasets
   (`data_index`), as the variants of section 10 do. Both `all` cells fit the
   stored decline cell's datasets (datasets 1–50 of `B_T1` and `B_T2`, and of
   `T1_geo_r3_p70_log` and `T2_geo_r3_p70_log`), so that each is compared with
   the decline set under the same prior set on the same datasets
-  (`comparator`: the stored cell or its section 10 variant), and the
-  comparison differs only in the equation set.
+  (`comparator`: the stored cell or its section 10 variant). With the
+  comparator's fit seeds, priors and data, `bnec()` fits each decline
+  equation of the `all` set exactly as the comparator fitted it, so the
+  comparison differs only in the equation set (evidence in section 12).
 - Priors: fixed per scenario from dataset 0, as Parts 3–4 fix them; the
   regularising cells share the default cells' dataset 0. The pipeline leaves
   `shape` and `phi` to brms's defaults (inv_gamma(0.4, 0.3) and
@@ -267,21 +275,41 @@ made in implementing it, each with its reason:
   rebuilt from the same seeds and pointwise elpd by
   `part3_run_rep(extra = families_rule_weights)` and checked against each
   average's draw seed, so that the weight of the eight hormesis equations can
-  be reported under every rule.
+  be reported under every rule. Each output also keeps, by route, every
+  equation's pointwise LOO elpd (`lpd`) and the weighting method
+  (`weight_controls`), from which the collate rebuilds the weights and draw
+  seed of every reweighted average.
 - Second runs (section 3): made and collated within `families` (route D,
   `sbc/second/`, `sbc2_one()`), not by adding the cells to `sbc2_cells()`,
   so that the code and tables of batch 1's `sbc2` do not change.
   They are collated into `families_tables.rds` in the form of sbc2's tables
   (`sbc2_draws`, `sbc2_diag`, `sbc2_ranks`, `sbc2_nsec`, `paired`).
 - Guards (`analysis/families_collate.R`): every pipeline output's stored
-  scenario (including `phi` and `model_set`), truth, index, fit and data seeds,
-  data and averaging seeds against the definition; every pipeline and SBC
-  prior file against a prior rebuilt now; every SBC draw's truth, data, seeds
-  and prior set, and every second run's seeds, truth, data and prior set; the
-  weights of every average; the production commit of every output and prior
-  file; and the number of datasets (50) and draws (200) of every cell, with
-  `--partial` for the pilot. An `all` dataset is also compared with the stored
-  decline cell's output where that has been fetched.
+  scenario (including `phi`, `model_set` and `fit_index`), truth, index, fit
+  and data seeds, data and averaging seeds against the definition; every
+  pipeline and SBC prior file against a prior rebuilt now; within each
+  output (`families_output_problems()`), every rule once on each route, every
+  fitted equation on each route, `div_ratio` equal to `n_div / ndraws`, the
+  equations each rule drops equal to those it fails, `n_pass`, `status` and
+  `weight_removed` following from them, the weights of a rule that drops
+  nothing equal to the stored ones, and those of a reweighted rule and its
+  draw seed rebuilt; every SBC draw's truth, data, seeds, prior set, cell
+  fields, ranks (between the thinned draws below the truth and those plus
+  ties) and divergent shares, and the same for every second run, whose data
+  must also equal its first run's; the production commit of every output and
+  prior file; and the number of datasets (50) and draws (200) of every cell.
+  Each `all` dataset's data are compared with the stored decline cell's
+  (`ignore/part2/armB/`, `ignore/logaxis/`), and its decline equations'
+  diagnostics and stages on both routes with the comparator's output
+  (`ignore/recfit/out/`, `ignore/priorset/out/`). `--partial`, for the pilot
+  only, lets incomplete cells, comparators not fetched and second runs made
+  before their first pass with a message, records `partial` in the tables'
+  `meta`, and without an output file writes beside the fetched outputs, not
+  to `data/`; `analysis/families_check.R` refuses a partial table unless run
+  with `--partial`, and requires complete prior-set comparators in
+  `data/priorset`. The collate also confirms that `data/families/dispersion.csv`
+  gives the values in `R/families.R`. A pipeline estimate that a rule's
+  average gives cannot be rebuilt without the fits, which stay on the HPC.
 - Task files (`hpc/families-tasks/`): `prep.txt`; pilots `pilot_pipe1.txt` and
   `pilot_all1.txt` (dataset 1 of each scenario, compiling into the seed
   cache), `pilot_pipe2.txt` and `pilot_all2.txt` (datasets 2–3),
@@ -290,8 +318,11 @@ made in implementing it, each with its reason:
   files of its own because it fits 24 equations and needs the most memory.
   Until the pilot, blocks and requests are estimates from the nearest
   existing cells (`blocks.csv` and `requests.csv` name them): about 28
-  task-hours for the pilot (`pilot.csv`) and 383 for production (pipeline
-  105, `all` set 156, first SBC runs 94, second runs 27), four CPUs a task.
+  task-hours for the pilot (`pilot.csv`, with the memory of the production
+  file each pilot file samples) and 383 for production (pipeline 105, `all`
+  set 156, first SBC runs 94, second runs 27), four CPUs a task. When the
+  blocks are set from the pilot, each leaves a minute of its hour for
+  compiling.
 
 ## 7. Stacking (`stacking`)
 
@@ -656,19 +687,59 @@ while later batches are prepared.
    log-axis outputs it is compared with are complete and fetched.
 
 For `families` (section 6), 2026-11-26: item 4 is implemented and awaits its
-pilot; for item 5, `analysis/seed_audit.R` includes its 16 scenarios and 28
-SBC cells and passes; item 6 is implemented in
-`analysis/families_collate.R`; for item 9 the pilot and production files are
+pilot. For item 5, `analysis/seed_audit.R` includes its 16 scenarios and 28
+SBC cells and passes; it accepts the shared fit seeds of an `all` cell only
+with its comparator on the same datasets, and refuses an `all` cell given
+another scenario's fit seeds. Item 6 is implemented in
+`analysis/families_collate.R`. For item 9 the pilot and production files are
 written, with requests estimated from the nearest existing cells until the
 pilot's peaks and means replace them. Order: `prep.txt` before any SBC file,
 `pilot_pipe1.txt` and `pilot_all1.txt` before their second files,
-`pilot_sbc.txt` before `pilot_sbc2.txt`, and `sbc.txt` before `sbc2.txt`.
-None of items 4–7 and 9 is closed for `families`. The code was run locally at
-the production commit on dataset 1 of `T1_geo_r3_p70_nb_log_uninf`,
-`T2_geo_r3_p70_bb_log_reg` and `T1_R15_r2_p70_all_reg`, and on draw 1, with
-its second run, of `geo_r3_p70_nb_log_uninf__nec4param` and
-`geo_r3_p70_bb_log_reg__ecxll4`, then collated with `--partial` and checked;
-each of 13 altered copies of those outputs was refused by the collate.
+`pilot_sbc.txt` before `pilot_sbc2.txt`, `sbc.txt` before `sbc2.txt`, and the
+families collation only after the outputs of the `all` set's comparators
+(`recfit`, `priorset`) and of the stored decline cells (`part2/armB`,
+`logaxis`) are fetched.
+
+Item 7 for `families`: an independent review (2026-11-26) found no fault of
+high severity, and its findings were resolved as follows, for the
+coordinator to confirm.
+- The collate accepted weight tables that did not belong to their averages,
+  and outputs missing a rule's averages or an equation. It now checks each
+  output's averages, the equations each rule drops, `weight_removed` and the
+  weights against its equations, and rebuilds the weights and draw seed of
+  every reweighted average from the stored pointwise elpd. Draw seeds and SBC
+  seeds are compared exactly; `all.equal()` let a seed near 1e9 differ by
+  about ten.
+- The `all` cells had their own fit seeds, so their decline equations were
+  fitted with other sampler seeds than the comparator's (coordinator's
+  ruling: share them if the fits are then identical). With B_T1's fit seed,
+  dataset 1 of `T1_R15_r2_p70_all_reg`, fitted locally, gave the 15 decline
+  equations the diagnostics (n_div, ndraws, max_rhat, min_ess) and stages of
+  B_T1's dataset 1 in `recfit`'s output on both routes. The same 8 equations
+  were refitted, and all 300 estimate summaries of each route were
+  identical. Their Stan code equals Part 2's for 14 equations, all but
+  `ecxll5`, which #600 rewrote, and the priors of the 15 shared equations
+  equal the comparator's in all eight `all` cells. The seeds are therefore
+  shared (`fit_index`), and the collate compares each `all` dataset's shared
+  fits with its comparator's output.
+- `analysis/families_check.R` now requires complete prior-set comparators,
+  refuses a table collated with `--partial` unless itself run so, and gives
+  Clopper–Pearson intervals in both directions of section 3. A partial
+  collation without an output file is written beside the fetched outputs.
+  `pilot.csv` gives each pilot file's memory. The low-severity findings
+  (missing fields, unfetched stored outputs, the `source` of `paired`,
+  `family` and `design` taken from the cells, the dispersion check, a block's
+  compile minute) are fixed as section 6 describes.
+- Local evidence at the production commit: dataset 1 of
+  `T1_geo_r3_p70_nb_log_uninf`, `T2_geo_r3_p70_bb_log_reg` and
+  `T1_R15_r2_p70_all_reg`, refitted with the revised code (the negative
+  binomial output reproduced the first run's averages, equations and weights
+  exactly), and draw 1, with its second run, of
+  `geo_r3_p70_nb_log_uninf__nec4param` and `geo_r3_p70_bb_log_reg__ecxll4`.
+  Of 38 altered copies of these outputs (the review's 25 and 13 earlier),
+  the collate with `--partial` refused 36. It accepted an altered model
+  average, which cannot be rebuilt without the fits that stay on the HPC, and
+  a second run made before its first, which only `--partial` lets pass.
 
 ## 13. Rejected alternatives
 
