@@ -109,8 +109,11 @@ families_family <- function(geo, family) {
 #' fixes the datasets: the regularising family cells fit the default cells'
 #' datasets, and both `all` cells fit the stored decline cell's, so that only
 #' the prior set or the equation set differs. `comparator` is the Gaussian
-#' decline-set scenario of the same design and prior set; for the `all` set
-#' it fits the same datasets. Do not reorder.
+#' decline-set scenario of the same design and prior set. An `all` cell takes
+#' its comparator's fit seeds (`fit_index`), so that its decline equations
+#' are the comparator's fits; its averaging seeds come from its own `index`.
+#' `comparator_source` is the directory holding the comparator's outputs at
+#' the production commit. Do not reorder.
 #' @noRd
 families_scenarios <- function(design) {
   la <- logaxis_scenarios(design)
@@ -156,6 +159,13 @@ families_scenarios <- function(design) {
   out$comparator <- ifelse(same, out$base_scenario,
                            paste0(ifelse(out$truth_model == "nec4param", "T1_", "T2_"),
                                   out$base_cell, priorset_suffix(out$prior_type)))
+  # The stored cells are at the production commit in recfit's outputs.
+  out$comparator_source <- ifelse(same, "recfit", "priorset")
+  ix <- rbind(priorset_armb(design)[, c("scenario", "index")], la[, c("scenario", "index")],
+              priorset_scenarios(design)[, c("scenario", "index")])
+  out$fit_index <- ifelse(out$model_set == "all", ix$index[match(out$comparator, ix$scenario)],
+                          out$index)
+  if (anyNA(out$fit_index)) stop("an all cell has no comparator index", call. = FALSE)
   # Where the stored decline cell's outputs are, to confirm the `all` set
   # fitted its datasets.
   out$source <- ifelse(out$model_set != "all", NA_character_,
@@ -192,15 +202,21 @@ families_stored_path <- function(divsens, spec, rep) {
 #'
 #' @param sets The fitted sets of both routes; `routes` their averages, made
 #'   with `keep_lpd = TRUE`.
-#' @return A list of `weights`: one row per route, rule and equation averaged,
-#'   with the weight the average gave it.
+#' @return A list of `weights` (one row per route, rule and equation
+#'   averaged, with the weight the average gave it), and by route the
+#'   pointwise LOO elpd of each equation (`lpd`) and the weighting method
+#'   (`weight_controls`), from which the collate rebuilds the weights.
 #' @noRd
 families_rule_weights <- function(sets, routes) {
   w <- lapply(names(routes), function(r) {
     d <- families_route_weights(sets[[r]], routes[[r]]$avg, routes[[r]]$lpd)
     if (NROW(d)) cbind(route = r, d, stringsAsFactors = FALSE)
   })
-  list(weights = dplyr::bind_rows(w))
+  list(weights = dplyr::bind_rows(w),
+       lpd = lapply(routes, `[[`, "lpd"),
+       weight_controls = lapply(sets, function(x) {
+         if (inherits(x, "bayesmanecfit")) weight_controls(x)
+       }))
 }
 
 #' Weights of each rule's average for one route
@@ -230,7 +246,7 @@ families_route_weights <- function(x, avg, lpd) {
       stats::setNames(1, pass)
     } else {
       rw <- reweighted_index(lpd, pass, ctl, a$seed)
-      if (!isTRUE(all.equal(rw$draw_seed, a$draw_seed))) {
+      if (!isTRUE(abs(rw$draw_seed - a$draw_seed) < 0.5)) {
         stop("the rebuilt weights of rule ", a$rule, " differ from its average's",
              call. = FALSE)
       }
@@ -294,4 +310,151 @@ families_sbc_design <- function(design, cell) {
        dispersion = if (spec$family == "negbinomial") "shape" else "phi",
        dispersion_prior = families_dispersion_prior(spec$family),
        d0 = part3_simulate(spec, design, 0))
+}
+
+#' Problems with one families pipeline output, other than its definition
+#'
+#' Checks what `guard_outputs()` does not: that the output holds every field
+#' the collate reads; that `avg` has each rule of `rules` once on each route
+#' and `eq` every equation of `diag_primary` on each route; that each
+#' equation's `div_ratio` is `n_div / ndraws`; and, for each route and rule,
+#' that the equations dropped are those failing the rule in `eq`, that
+#' `n_pass`, `status` and `weight_removed` follow from them, and that the
+#' stored weights are the average's. Weights of a rule that drops nothing
+#' must be `eq$wi_full`; those of a reweighted rule are rebuilt from `lpd`,
+#' `weight_controls` and the rule's seed, whose draw seed must also match.
+#' Needs bayesnec. Run `guard_rules()` on `eq` as well.
+#' @return A character vector, empty when the output is consistent.
+#' @noRd
+families_output_problems <- function(o, rules = part3_rules()) {
+  need <- c("spec", "truth", "seed", "data_seed", "data", "diag_primary", "eq", "avg",
+            "weights", "lpd", "weight_controls")
+  lack <- need[vapply(need, function(k) is.null(o[[k]]), logical(1))]
+  if (length(lack)) return(paste("lacks", paste(lack, collapse = ", ")))
+  why <- character()
+  routes <- c("primary", "refit")
+  key <- paste(o$avg$route, o$avg$rule)
+  want <- paste(rep(routes, each = nrow(rules)), rules$rule)
+  if (anyDuplicated(key) || !setequal(key, want)) {
+    why <- c(why, "averages are not each rule once on each route")
+  }
+  models <- o$diag_primary$model
+  for (r in routes) {
+    on_route <- o$eq$model[o$eq$route == r]
+    if (!setequal(on_route, models) || anyDuplicated(on_route)) {
+      why <- c(why, paste("the", r, "equations are not those fitted"))
+    }
+    if (!identical(sort(names(o$lpd[[r]])), sort(models))) {
+      why <- c(why, paste("the", r, "lpd does not name the equations fitted"))
+    }
+  }
+  if (length(why)) return(why)
+  if (any(abs(o$eq$div_ratio - o$eq$n_div / o$eq$ndraws) > 1e-12)) {
+    why <- c(why, "div_ratio is not n_div / ndraws")
+  }
+  for (k in seq_len(nrow(o$avg))) {
+    a <- o$avg[k, ]
+    e <- o$eq[o$eq$route == a$route, ]
+    w <- o$weights[o$weights$route == a$route & o$weights$rule == a$rule, ]
+    where <- paste(a$route, a$rule)
+    fail <- e$model[!e[[paste0("pass_", a$rule)]]]
+    dropped <- if (nzchar(a$models_dropped)) {
+      strsplit(a$models_dropped, ",", fixed = TRUE)[[1]]
+    } else {
+      character()
+    }
+    pass <- setdiff(names(o$lpd[[a$route]]), dropped)
+    status <- if (!length(pass)) "all_failed" else if (length(pass) == 1L && length(dropped)) {
+      "single"
+    } else {
+      "ok"
+    }
+    if (!setequal(dropped, fail) || a$n_pass != length(pass) || a$status != status) {
+      why <- c(why, paste(where, "drops other equations than the rule fails"))
+      next
+    }
+    removed <- sum(e$wi_full[e$model %in% dropped])
+    if (abs(a$weight_removed - removed) > 1e-10) {
+      why <- c(why, paste(where, "weight_removed is not that of the equations dropped"))
+    }
+    if (status == "all_failed") {
+      if (nrow(w)) why <- c(why, paste(where, "weights an average that drops every equation"))
+      next
+    }
+    target <- if (!length(dropped)) {
+      stats::setNames(e$wi_full, e$model)
+    } else if (status == "single") {
+      stats::setNames(1, pass)
+    } else {
+      rw <- reweighted_index(o$lpd[[a$route]], pass, o$weight_controls[[a$route]], a$seed)
+      if (!guard_same_seed(rw$draw_seed, a$draw_seed)) {
+        why <- c(why, paste(where, "draw seed differs from the weights rebuilt"))
+      }
+      rw$wi
+    }
+    if (!setequal(w$model, names(target)) || anyDuplicated(w$model) ||
+          any(abs(w$wi - target[w$model]) > 1e-10)) {
+      why <- c(why, paste(where, "weights differ from the average's"))
+    }
+  }
+  why
+}
+
+#' Whether an `all` output's decline equations are its comparator's fits
+#'
+#' Compares the diagnostics and stage of each equation the two fit, on both
+#' routes, with the comparator's output of the same dataset in
+#' `<divsens>/<comparator_source>/out/`.
+#' @return A list of `status` ("match", "differ" or "missing") and `why`.
+#' @noRd
+families_comparator_match <- function(o, def, divsens) {
+  path <- file.path(divsens, def$comparator_source, "out", def$comparator,
+                    sprintf("rep_%03d.rds", o$rep))
+  if (!file.exists(path)) return(list(status = "missing", why = path))
+  cmp <- readRDS(path)$eq
+  cols <- c("n_div", "ndraws", "max_rhat", "min_ess")
+  why <- character()
+  for (r in c("primary", "refit")) {
+    a <- o$eq[o$eq$route == r, ]
+    b <- cmp[cmp$route == r, ]
+    shared <- intersect(a$model, b$model)
+    if (!setequal(shared, b$model)) {
+      why <- c(why, paste(r, "lacks some of the comparator's equations"))
+    }
+    x <- a[match(shared, a$model), ]
+    y <- b[match(shared, b$model), ]
+    off <- shared[x$stage != y$stage |
+                    apply(abs(as.matrix(x[, cols]) - as.matrix(y[, cols])) >
+                            1e-10 * pmax(1, abs(as.matrix(y[, cols]))), 1, any)]
+    if (length(off)) why <- c(why, paste(r, paste(off, collapse = ",")))
+  }
+  list(status = if (length(why)) "differ" else "match", why = why)
+}
+
+#' Problems with the ranks and diagnostics of one SBC run
+#'
+#' Each rank must lie between the number of thinned draws below the truth and
+#' that number plus the ties, as `part4_rank()` draws it, and each
+#' `div_ratio` must be `n_div / ndraws`.
+#' @return A character vector, empty when the run is consistent.
+#' @noRd
+families_sbc_problems <- function(o) {
+  why <- character()
+  if (!is.null(o$diag) && any(abs(o$diag$div_ratio - o$diag$n_div / o$diag$ndraws) > 1e-12)) {
+    why <- c(why, "div_ratio is not n_div / ndraws")
+  }
+  if (is.null(o$ranks)) return(why)
+  for (k in seq_len(nrow(o$ranks))) {
+    rk <- o$ranks[k, ]
+    th <- o$thin[[rk$route]][[rk$quantity]]
+    if (is.null(th)) {
+      why <- c(why, paste(rk$route, rk$quantity, "has no thinned draws"))
+      next
+    }
+    below <- sum(th < rk$truth, na.rm = TRUE)
+    if (rk$rank < below || rk$rank > below + sum(th == rk$truth, na.rm = TRUE)) {
+      why <- c(why, paste(rk$route, rk$quantity, "rank differs from its draws"))
+    }
+  }
+  why
 }

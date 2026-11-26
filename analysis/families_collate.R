@@ -5,8 +5,11 @@
 # Reads the files fetched by `PART_DIR=families hpc/part3-hpc.sh fetch` (by
 # default into ignore/families/): out/<scenario>/rep_NNN.rds,
 # priors/<scenario>.rds, sbc/priors/<cell>.rds, sbc/out/<cell>/draw_NNN.rds
-# (first runs) and sbc/second/<cell>/draw_NNN.rds (second runs). Writes (by
-# default) data/families/families_tables.rds, a list of
+# (first runs) and sbc/second/<cell>/draw_NNN.rds (second runs). The outputs
+# of the comparators of the `all` set are read from ignore/recfit/out/ and
+# ignore/priorset/out/, and those of the stored decline cells whose datasets
+# it fits from ignore/part2/armB/ and ignore/logaxis/. Writes (by default)
+# data/families/families_tables.rds, a list of
 # - `dispersion`: data/families/dispersion.csv, and `dispersion_used`, the
 #   values of R/families.R with the records they come from;
 # - `scenarios` (with truths), `avg`, `eq` and `fits`: the pipeline, as in
@@ -28,17 +31,30 @@
 # `nec` and `ec50` ranks are on the concentration scale. The thinned SBC draws
 # go to the git-ignored <fetched directory>/families_thin.rds. Stops if an
 # output's truth, prior set, index, offset, dispersion, equation set, seeds,
-# data or fixed prior differs from the current definitions, if it was not
-# fitted at the production bayesnec commit, if a stored weight table does not
-# match its averages, or if a scenario or cell lacks datasets or draws
-# (R/guard.R); rebuilding the priors needs bayesnec. `--partial` (pilots
-# only) reports incomplete cells instead of stopping.
+# data or fixed prior differs from the current definitions; if it was not
+# fitted at the production bayesnec commit; if its averages, the equations
+# they drop or their weights are not consistent with its equations
+# (`families_output_problems()`, which rebuilds the weights); if an SBC rank
+# or divergent share is not consistent with its run; if an `all` dataset's
+# decline equations are not its comparator's fits or its data are not the
+# stored decline cell's; or if a scenario or cell lacks datasets or draws
+# (R/guard.R). Rebuilding priors and weights needs bayesnec. `--partial`
+# (pilots only) reports incomplete cells, comparators not fetched and second
+# runs made before their first, instead of stopping, records `partial` in
+# `meta`, and without an output file writes to
+# <fetched directory>/families_tables_partial.rds rather than data/.
 args <- commandArgs(trailingOnly = TRUE)
 partial <- "--partial" %in% args
 args <- args[args != "--partial"]
 src <- if (length(args) >= 1) args[1] else "ignore/families"
-dest <- if (length(args) >= 2) args[2] else "data/families/families_tables.rds"
-for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
+dest <- if (length(args) >= 2) {
+  args[2]
+} else if (partial) {
+  file.path(src, "families_tables_partial.rds")
+} else {
+  "data/families/families_tables.rds"
+}
+for (f in c("R/simulate.R", "R/rules.R", "R/average.R", "R/part2_average.R", "R/part3_sim.R",
             "R/part3_run.R", "R/part2_run.R", "R/part4_sim.R", "R/part4_sbc.R",
             "R/part4_score.R", "R/part5_sbc.R", "R/logaxis.R", "R/dense.R",
             "R/priorset.R", "R/sbc2.R", "R/guard.R", "R/families.R")) {
@@ -74,7 +90,7 @@ with_prior <- function(t, key, lookup) {
   t$prior_type <- lookup$prior_type[match(t[[key]], lookup[[key]])]
   t
 }
-fields <- c(guard_fields, "phi", "model_set")
+fields <- c(guard_fields, "phi", "model_set", "fit_index")
 
 # Pipeline
 sc <- families_scenarios(design)
@@ -83,6 +99,14 @@ tr <- t(vapply(sc$scenario, function(s) part2_truth_all(families_scenario(design
 colnames(tr) <- paste0("truth_", colnames(tr))
 scenarios <- cbind(sc, as.data.frame(tr), row.names = NULL)
 out <- read_all(file.path(src, "out"), "^rep_[0-9]+\\.rds$")
+# Fields first, so that an output lacking one is named rather than failing below.
+bad <- unlist(lapply(out, function(o) {
+  need <- c("spec", "truth", "seed", "data_seed", "data")
+  lack <- need[vapply(need, function(k) is.null(o[[k]]), logical(1))]
+  if (length(lack)) sprintf("%s dataset %s: lacks %s", o$scenario, o$rep,
+                            paste(lack, collapse = ", "))
+}))
+guard_stop(bad, "families outputs")
 guard_outputs(out, scenarios, function(s, rep) part3_simulate(s, design, rep),
               label = "families outputs", fields = fields)
 avg <- dplyr::bind_rows(lapply(out, function(o) tag2(o, o$avg)))
@@ -93,32 +117,30 @@ guard_complete(vapply(out, `[[`, "", "scenario"), vapply(out, `[[`, 1, "rep"),
                stats::setNames(scenarios$n_datasets, scenarios$scenario), partial,
                "families datasets")
 guard_rules(eq, label = "families verdicts")
-
+bad <- unlist(lapply(out, function(o) {
+  why <- families_output_problems(o)
+  if (length(why)) sprintf("%s dataset %d: %s", o$scenario, o$rep, why)
+}))
+guard_stop(bad, "families averages and weights")
 weights <- dplyr::bind_rows(lapply(out, function(o) tag2(o, o$weights)))
-# Each average must have its weights, summing to 1 over equations of the set.
-want <- avg[avg$status != "all_failed", c("scenario", "rep", "route", "rule")]
-have <- if (NROW(weights)) {
-  stats::aggregate(wi ~ scenario + rep + route + rule, weights, sum)
-} else {
-  data.frame(scenario = character(), rep = integer(), route = character(),
-             rule = character(), wi = numeric())
-}
-chk <- merge(want, have, all.x = TRUE)
-bad <- is.na(chk$wi) | abs(chk$wi - 1) > 1e-8
-guard_stop(sprintf("%s dataset %d %s %s: weights %s", chk$scenario[bad], chk$rep[bad],
-                   chk$route[bad], chk$rule[bad],
-                   ifelse(is.na(chk$wi[bad]), "missing", "do not sum to 1")),
-           "families weights")
-foreign <- if (NROW(weights)) {
-  k <- paste(weights$scenario, weights$rep, weights$route, weights$model)
-  !k %in% paste(eq$scenario, eq$rep, eq$route, eq$model)
-} else {
-  logical()
-}
-guard_stop(unique(sprintf("%s dataset %d: %s weighted but not fitted",
-                          weights$scenario[foreign], weights$rep[foreign],
-                          weights$model[foreign])), "families weights")
 if (NROW(weights)) weights$hormesis <- weights$model %in% families_hormesis
+
+# The decline equations of an `all` dataset are its comparator's fits.
+is_all <- vapply(out, function(o) identical(part3_model_set(o$spec), "all"), logical(1))
+cmp <- lapply(out[is_all], function(o) {
+  families_comparator_match(o, as.list(scenarios[scenarios$scenario == o$scenario, ]),
+                            "ignore")
+})
+cmp_status <- vapply(cmp, `[[`, "", "status")
+guard_stop(unlist(lapply(which(cmp_status == "differ"), function(k) {
+  sprintf("%s dataset %d: %s", out[is_all][[k]]$scenario, out[is_all][[k]]$rep, cmp[[k]]$why)
+})), "families all set against its comparators")
+if (any(cmp_status == "missing")) {
+  msg <- paste(sum(cmp_status == "missing"), "all-set datasets have no comparator output",
+               "fetched, so their shared fits are not compared")
+  if (!partial) stop(msg, call. = FALSE)
+  message(msg)
+}
 
 sets <- bayesnec::models()
 fits <- dplyr::bind_rows(lapply(out, function(o) {
@@ -144,6 +166,13 @@ if (any(datasets$stored_match %in% FALSE)) {
   stop("datasets of the all set differ from their stored decline cell's: ",
        paste(unique(datasets$scenario[datasets$stored_match %in% FALSE]), collapse = ", "),
        call. = FALSE)
+}
+unmatched <- !is.na(datasets$stored_scenario) & is.na(datasets$stored_match)
+if (any(unmatched)) {
+  msg <- paste(sum(unmatched), "all-set datasets not compared with the stored decline",
+               "cell's, whose outputs were not fetched into ignore/")
+  if (!partial) stop(msg, call. = FALSE)
+  message(msg)
 }
 
 # Fixed priors of every scenario, which must be the current definition's
@@ -190,13 +219,24 @@ for (p in pri) {
     bad <- c(bad, paste(row$cell, "prior"))
   }
 }
+# The fields a run stores of its cell, and its ranks and divergent shares.
+sbc_run_problems <- function(o) {
+  row <- cells[cells$cell == o$cell, ]
+  if (nrow(row) != 1L) return(paste(o$cell, "has no current definition"))
+  why <- families_sbc_problems(o)
+  for (k in c("equation", "design", "family")) {
+    if (!guard_same(o[[k]], row[[k]])) why <- c(why, k)
+  }
+  if (length(why)) sprintf("%s draw %d: %s", o$cell, o$i, why)
+}
 for (o in draws) {
   ci <- cells$cell_index[cells$cell == o$cell]
   if (!guard_same_seed(o$seeds[c("data", "fit")], part4_sbc_seeds(ci, o$i))) {
     bad <- c(bad, sprintf("%s draw %d: seeds", o$cell, o$i))
   }
+  bad <- c(bad, sbc_run_problems(o))
 }
-guard_stop(bad, "families SBC priors and seeds")
+guard_stop(bad, "families SBC priors, seeds and ranks")
 guard_commit(draws, guard_allowed_commits(), "families SBC outputs")
 guard_commit(pri, guard_allowed_commits(), "families SBC prior files")
 guard_complete(vapply(draws, `[[`, "", "cell"), vapply(draws, `[[`, 1, "i"),
@@ -227,9 +267,10 @@ if (nrow(sbc_cells)) {
 sbc_draws <- dplyr::bind_rows(lapply(draws, function(o) {
   th <- as.list(o$theta)
   names(th) <- sub("^b_(.*)_Intercept$", "\\1", names(th))
-  ci <- cells$cell_index[cells$cell == o$cell]
-  cbind(data.frame(cell = o$cell, equation = o$equation, design = o$design,
-                   family = o$family, scale = o$scale, trials = o$trials, i = o$i,
+  row <- cells[cells$cell == o$cell, ]
+  ci <- row$cell_index
+  cbind(data.frame(cell = o$cell, equation = row$equation, design = row$design,
+                   family = row$family, scale = row$scale, trials = row$trials, i = o$i,
                    seed_data = part4_sbc_seeds(ci, o$i)[["data"]],
                    seed_fit = part4_sbc_seeds(ci, o$i)[["fit"]], seed_prior = 9e8 + ci,
                    flat = o$flags[["flat"]], rising = o$flags[["rising"]],
@@ -252,11 +293,18 @@ runs <- read_all(file.path(src, "sbc", "second"), "^draw_[0-9]+\\.rds$")
 guard_sbc2(runs, cells,
            prior_file = function(row) file.path(src, "sbc", "priors", paste0(row$cell, ".rds")),
            design_of = function(row) dds[[row$cell]], label = "families second runs")
-bad <- vapply(runs, function(o) {
-  !guard_same(o$prior_type, cells$prior_type[cells$cell == o$cell])
-}, logical(1))
-guard_stop(sprintf("%s draw %d: prior set", vapply(runs[bad], `[[`, "", "cell"),
-                   vapply(runs[bad], `[[`, 1, "i")), "families second runs")
+first_data <- stats::setNames(lapply(draws, `[[`, "data"),
+                              vapply(draws, function(o) paste(o$cell, o$i), ""))
+bad <- unlist(lapply(runs, function(o) {
+  why <- character()
+  if (!guard_same(o$prior_type, cells$prior_type[cells$cell == o$cell])) why <- "prior set"
+  f <- first_data[[paste(o$cell, o$i)]]
+  if (!is.null(f) && !identical(as.numeric(f), as.numeric(o$data))) {
+    why <- c(why, "data differ from the first run's")
+  }
+  c(if (length(why)) sprintf("%s draw %d: %s", o$cell, o$i, why), sbc_run_problems(o))
+}))
+guard_stop(bad, "families second runs")
 guard_commit(runs, guard_allowed_commits(), "families second runs")
 guard_complete(vapply(runs, `[[`, "", "cell"), vapply(runs, `[[`, 1, "i"),
                stats::setNames(cells$n_draws, cells$cell), partial, "families second runs")
@@ -276,6 +324,13 @@ sbc2_nsec <- dplyr::bind_rows(lapply(runs, function(o) {
 }))
 if (any(sbc2_draws$data_match %in% FALSE | sbc2_draws$theta_match %in% FALSE)) {
   stop("second runs whose data or truths differ from their first run's", call. = FALSE)
+}
+# sbc2.txt runs after sbc.txt, so each second run compared itself with its first.
+unpaired <- is.na(sbc2_draws$data_match) | is.na(sbc2_draws$theta_match)
+if (any(unpaired)) {
+  msg <- paste(sum(unpaired), "second runs were made before their first run's output existed")
+  if (!partial) stop(msg, call. = FALSE)
+  message(msg)
 }
 # One row per draw, quantity and route (primary, refit, second), with the
 # run's own divergent share and those of the first run's default route and of
@@ -298,8 +353,9 @@ if (NROW(sbc2_diag) && NROW(sbc_diag)) {
   ) |>
     dplyr::inner_join(second_div, by = c("cell", "i")) |>
     dplyr::inner_join(first_div, by = c("cell", "i")) |>
-    dplyr::left_join(dplyr::select(cells, cell, equation, design, family), by = "cell") |>
-    dplyr::relocate(cell, equation, design, family, i, route, quantity)
+    dplyr::left_join(dplyr::select(cells, cell, equation, design, family, source),
+                     by = "cell") |>
+    dplyr::relocate(cell, equation, design, source, family, i, route, quantity)
 }
 thin <- dplyr::bind_rows(lapply(c(draws, runs), function(o) {
   if (is.null(o$thin)) return(NULL)
@@ -309,6 +365,16 @@ thin <- dplyr::bind_rows(lapply(c(draws, runs), function(o) {
 }))
 
 disp <- utils::read.csv("data/families/dispersion.csv", stringsAsFactors = FALSE)
+med <- c(shape = stats::median(disp$dispersion[disp$family == "negbinomial"]),
+         phi = stats::median(disp$dispersion[disp$family == "beta_binomial"]),
+         trials = stats::median(disp$trials_median[disp$family == "beta_binomial"]))
+used <- c(shape = families_nb$shape, phi = families_bb$phi, trials = families_bb$trials)
+if (!isTRUE(all.equal(signif(med, 2), used)) ||
+      !identical(lapply(families_records, sort),
+                 lapply(split(disp$anon_id, disp$family)[names(families_records)], sort))) {
+  stop("data/families/dispersion.csv does not give families_nb, families_bb and ",
+       "families_records in R/families.R", call. = FALSE)
+}
 dispersion_used <- data.frame(
   family = c("negbinomial", "negbinomial", "beta_binomial", "beta_binomial", "beta_binomial"),
   quantity = c("shape", "top", "phi", "trials", "top"),
@@ -331,7 +397,8 @@ meta <- list(
   }))),
   hosts = table(vapply(sessions, function(s) if (is.null(s$host)) NA_character_ else s$host,
                        "")),
-  sigma_prior = part4_sigma_prior, L = part4_sbc_L, rules = part3_rules(),
+  partial = partial, L = part4_sbc_L, rules = part3_rules(),
+  dispersion_prior = vapply(c("negbinomial", "beta_binomial"), families_dispersion_prior, ""),
   seed_offset = sbc2_seed_offset, hormesis = families_hormesis
 )
 sp <- scenarios[, c("scenario", "prior_type")]
