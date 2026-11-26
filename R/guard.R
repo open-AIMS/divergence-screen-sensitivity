@@ -20,6 +20,17 @@ guard_same <- function(a, b) {
   identical(as.character(a), as.character(b))
 }
 
+#' Whether two vectors of seeds are equal
+#'
+#' Exact, unlike `guard_same()`, whose relative tolerance lets seeds near 1e9
+#' differ by about ten.
+#' @noRd
+guard_same_seed <- function(a, b) {
+  a <- as.numeric(a)
+  b <- as.numeric(b)
+  length(a) == length(b) && !anyNA(a) && !anyNA(b) && all(abs(a - b) < 0.5)
+}
+
 #' Stop with the list of outputs that differ from the current definitions
 #' @noRd
 guard_stop <- function(bad, label) {
@@ -199,10 +210,11 @@ guard_rules <- function(eq, rules = part3_rules(), label = "rule verdicts") {
 #' @param simulate Function of a definition (as a list) and a dataset number
 #'   that rebuilds the dataset, or `NULL`.
 #' @param truth Function of a definition giving the true values, or `NULL`.
+#' @param fields The fields of the stored `spec` compared with the definition.
 #' @return The number of outputs checked, invisibly; stops on any difference.
 #' @noRd
 guard_outputs <- function(outputs, defs, simulate = NULL, truth = part2_truth_all,
-                          label = "outputs") {
+                          label = "outputs", fields = guard_fields) {
   bad <- character()
   truths <- list()
   for (o in outputs) {
@@ -214,7 +226,7 @@ guard_outputs <- function(outputs, defs, simulate = NULL, truth = part2_truth_al
     def <- as.list(row)
     why <- character()
     if (!is.null(o$spec)) {
-      for (k in intersect(intersect(names(o$spec), names(def)), guard_fields)) {
+      for (k in intersect(intersect(names(o$spec), names(def)), fields)) {
         if (!guard_same(o$spec[[k]], def[[k]])) why <- c(why, k)
       }
     }
@@ -399,7 +411,7 @@ guard_sbc2 <- function(runs, cells, prior_file, design_of, label = "second runs"
     }
     why <- character()
     want <- sbc2_seeds(row$cell_index, o$i)
-    if (!guard_same(unname(o$seeds[names(want)]), unname(want))) why <- c(why, "seeds")
+    if (!guard_same_seed(o$seeds[names(want)], want)) why <- c(why, "seeds")
     if (is.null(pds[[o$cell]])) {
       f <- prior_file(row)
       pds[[o$cell]] <- if (file.exists(f)) readRDS(f) else FALSE
