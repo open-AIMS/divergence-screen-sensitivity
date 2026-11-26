@@ -41,7 +41,10 @@ draft the manuscript. Read `CLAUDE.md`, `hpc/README.md`,
   one uses (existing: pipeline 1–234, SBC `cell_index` 1–120 and 201–214).
   Reserve: dense 301–320, families 321–340, `all` set 341–360, `beta` prior
   361–380, fine design 381–390, posterior SBC 401–460, prior-set variants
-  501–600 (section 10), record refits 601–720 (section 11), `D1_r3` 721–740 (section 8). Second SBC runs use the first
+  501–600 (section 10), record refits 601–720 (section 11), `D1_r3` 721–740 (section 8). The families pipeline cells take
+  321–328 and the `all` set 341–348; the 28 families SBC cells take
+  `cell_index` 741–768, because within 321–360 the numbers not used by the
+  pipeline cells are too few (section 6). Second SBC runs use the first
   run's seed plus 7e8.
   Record the realised seeds in each collated table.
 - HPC: `cpuq` only; array route `hpc/part3-hpc.sh array` with PART_DIR,
@@ -201,6 +204,92 @@ can resolve removes the divergences or the miscalibration.
 - Beta and Poisson families are not simulated: no record uses them.
 - Both prior sets (section 10) for every cell of this section, pipeline and
   SBC alike.
+
+The implementation is `R/families.R`, `hpc/families-run.R`,
+`hpc/families-tasks.R`, `analysis/families_dispersion.R`,
+`analysis/families_collate.R` and `analysis/families_check.R`. The choices
+made in implementing it, each with its reason:
+
+- Dispersion (`analysis/families_dispersion.R`, `data/families/dispersion.csv`).
+  For each record of the family, the posterior median of `shape` or `phi` of
+  the highest-weight equation of its primary fit, as Part 3 read the Gamma
+  shape (`part3_record_shape()`). The four negative binomial records were
+  fitted with `rate()`, under which brms gives a count of mean
+  `mu * denom` the shape `shape * denom`. The simulated design has no exposure
+  term, so its shape is the count-level shape at each record's median
+  denominator: 3.1, 482, 7.9 and 24.1 for R01, R20, R21 and R33, median 16
+  (the fitted shapes alone have median 6.8). The control mean count is the
+  median of the records' observed control means, 736, taken as 740. The
+  beta-binomial records (R07, R10, R14, R22, R23) give `phi` 9.7, 31.1, 110.1,
+  28.0 and 8.5, median 28, and median trials 100. The beta-binomial control
+  mean is `part4_binomial_top` (0.95), as in the binomial designs. Values are
+  rounded to two significant figures, as the Gamma offset was; the script
+  stops if `families_nb` or `families_bb` differs from the records. None of
+  these depends on the concentration scale. All nine records use the
+  identity link, as the designs do.
+- Truths: T1 and T2 of `geo_r3_p70_log` with `top` and `bot` multiplied by
+  one factor to give the family's control mean, which leaves every absolute
+  ECx and the log-axis `beta` unchanged (`families_scenarios()` stops
+  otherwise). The beta-binomial truths equal those of `geo_r3_p70_bin_log`.
+  Data are drawn in brms's parameterisations: `rnbinom(size = shape, mu)`, and
+  a beta of mean `mu` and precision `phi` followed by `rbinom(trials, p)`.
+- Equations: `bnec()` fits neither `neclin` nor `ecxlin` to a negative
+  binomial or beta-binomial response with the identity link, so each decline
+  set has 13 equations, as Gamma's has (`get_priors()` at the production
+  commit; the collated `fits` table records `not_fitted` for every dataset).
+  All seven SBC equations are fitted to both families. The `all` set is fitted
+  to Gaussian data only, where all 24 equations are fitted.
+- Names and seeds: pipeline cells `geo_r3_p70_nb_log`, `geo_r3_p70_bb_log`,
+  `R15_r2_p70_all` and `geo_r3_p70_all_log`, each with `_uninf` and `_reg`;
+  indices 321–324 and 325–328 for the families under the default and
+  regularising sets, 341–344 and 345–348 for the `all` set. SBC cells
+  `geo_r3_p70_{nb,bb}_log_{uninf,reg}__<equation>`, `cell_index` 741–768.
+- Datasets: the regularising family cells fit the default cells' datasets
+  (`data_index`), as the variants of section 10 do. Both `all` cells fit the
+  stored decline cell's datasets (datasets 1–50 of `B_T1` and `B_T2`, and of
+  `T1_geo_r3_p70_log` and `T2_geo_r3_p70_log`), so that each is compared with
+  the decline set under the same prior set on the same datasets
+  (`comparator`: the stored cell or its section 10 variant), and the
+  comparison differs only in the equation set.
+- Priors: fixed per scenario from dataset 0, as Parts 3–4 fix them; the
+  regularising cells share the default cells' dataset 0. The pipeline leaves
+  `shape` and `phi` to brms's defaults (inv_gamma(0.4, 0.3) and
+  gamma(0.01, 0.01)), as `bnec()` leaves them for a user. The SBC cells add
+  lognormal(log 16, 0.5) on `shape` and lognormal(log 28, 0.5) on `phi`,
+  because truths drawn from brms's defaults would give data far noisier than
+  any record, the reason Part 4 set its `sigma` prior. `shape` and `phi` are
+  drawn as truths and ranked.
+- Weights: a rule's average reweights the retained equations, and the
+  pipeline outputs kept only the unscreened weights. The families pipeline
+  also stores the weight each rule's average gave each equation (`weights`),
+  rebuilt from the same seeds and pointwise elpd by
+  `part3_run_rep(extra = families_rule_weights)` and checked against each
+  average's draw seed, so that the weight of the eight hormesis equations can
+  be reported under every rule.
+- Second runs (section 3): made and collated within `families` (route D,
+  `sbc/second/`, `sbc2_one()`), not by adding the cells to `sbc2_cells()`,
+  so that the code and tables of batch 1's `sbc2` do not change.
+  They are collated into `families_tables.rds` in the form of sbc2's tables
+  (`sbc2_draws`, `sbc2_diag`, `sbc2_ranks`, `sbc2_nsec`, `paired`).
+- Guards (`analysis/families_collate.R`): every pipeline output's stored
+  scenario (including `phi` and `model_set`), truth, index, fit and data seeds,
+  data and averaging seeds against the definition; every pipeline and SBC
+  prior file against a prior rebuilt now; every SBC draw's truth, data, seeds
+  and prior set, and every second run's seeds, truth, data and prior set; the
+  weights of every average; the production commit of every output and prior
+  file; and the number of datasets (50) and draws (200) of every cell, with
+  `--partial` for the pilot. An `all` dataset is also compared with the stored
+  decline cell's output where that has been fetched.
+- Task files (`hpc/families-tasks/`): `prep.txt`; pilots `pilot_pipe1.txt` and
+  `pilot_all1.txt` (dataset 1 of each scenario, compiling into the seed
+  cache), `pilot_pipe2.txt` and `pilot_all2.txt` (datasets 2–3),
+  `pilot_sbc.txt` and `pilot_sbc2.txt` (draws 1–10 of each cell); production
+  `pipe.txt`, `pipe_all.txt`, `sbc.txt` and `sbc2.txt`. The `all` set has
+  files of its own because it fits 24 equations and needs the most memory.
+  Until the pilot, blocks and requests are estimates from the nearest
+  existing cells (`blocks.csv` and `requests.csv` name them): about 28
+  task-hours for the pilot (`pilot.csv`) and 383 for production (pipeline
+  105, `all` set 156, first SBC runs 94, second runs 27), four CPUs a task.
 
 ## 7. Stacking (`stacking`)
 
@@ -563,6 +652,21 @@ while later batches are prepared.
    Order: each `prep.txt` before its `sbc.txt`; `fine_first.txt` before
    `fine.txt`; the prior-set collation only after the stored dense, fine and
    log-axis outputs it is compared with are complete and fetched.
+
+For `families` (section 6), 2026-11-26: item 4 is implemented and awaits its
+pilot; for item 5, `analysis/seed_audit.R` includes its 16 scenarios and 28
+SBC cells and passes; item 6 is implemented in
+`analysis/families_collate.R`; for item 9 the pilot and production files are
+written, with requests estimated from the nearest existing cells until the
+pilot's peaks and means replace them. Order: `prep.txt` before any SBC file,
+`pilot_pipe1.txt` and `pilot_all1.txt` before their second files,
+`pilot_sbc.txt` before `pilot_sbc2.txt`, and `sbc.txt` before `sbc2.txt`.
+None of items 4–7 and 9 is closed for `families`. The code was run locally at
+the production commit on dataset 1 of `T1_geo_r3_p70_nb_log_uninf`,
+`T2_geo_r3_p70_bb_log_reg` and `T1_R15_r2_p70_all_reg`, and on draw 1, with
+its second run, of `geo_r3_p70_nb_log_uninf__nec4param` and
+`geo_r3_p70_bb_log_reg__ecxll4`, then collated with `--partial` and checked;
+each of 13 altered copies of those outputs was refused by the collate.
 
 ## 13. Rejected alternatives
 
