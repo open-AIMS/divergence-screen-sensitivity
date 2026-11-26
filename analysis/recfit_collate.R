@@ -8,7 +8,8 @@
 # (second runs). Writes (by default) data/recfit/recfit_tables.rds, a list of
 # - `scenarios` (with truths), `avg`, `eq` and `fits`: every stored
 #   model-average dataset of Parts 2-4 and the log-axis refit, averaged again
-#   with `ecxll5` refitted, as in Parts 3 and 4; `ecxll5`: the `ecxll5` fits by
+#   with `ecxll5` refitted, as in Parts 3 and 4, with the fit and data seeds
+#   of each dataset in `fits`; `ecxll5`: the `ecxll5` fits by
 #   dataset and route; `stored_ecxll5`: the stored `ecxll5` diagnostics, one
 #   row per dataset and route where it fitted; `inputs`: the commit of the
 #   stored fits and of each `ecxll5` refit read;
@@ -48,6 +49,10 @@ tr <- t(vapply(sc$scenario, function(s) part2_truth_all(recfit_scenario(design, 
 colnames(tr) <- paste0("truth_", colnames(tr))
 scenarios <- cbind(sc, as.data.frame(tr), row.names = NULL)
 new <- read_all(file.path(src, "out"), "^rep_[0-9]+\\.rds$")
+# guard_outputs() checks the seeds only where an output records them.
+if (any(vapply(new, function(o) is.null(o$seed) || is.null(o$data_seed), logical(1)))) {
+  stop("recfit outputs without their fit or data seed", call. = FALSE)
+}
 guard_outputs(new, scenarios, function(s, rep) recfit_simulate(s, design, rep),
               label = "recfit outputs")
 guard_commit(new, guard_allowed_commits(), "recfit outputs")
@@ -86,7 +91,7 @@ stored_ecxll5 <- dplyr::bind_rows(lapply(new, function(x) tag(x, x$stored_ecxll5
 guard_avg_seeds(avg, scenarios, "recfit averages")
 guard_rules(eq, label = "recfit verdicts")
 fits <- dplyr::bind_rows(lapply(new, function(x) {
-  data.frame(scenario = x$scenario, rep = x$rep,
+  data.frame(scenario = x$scenario, rep = x$rep, seed = x$seed, data_seed = x$data_seed,
              stored_refitted = paste(x$stored_refitted, collapse = ","),
              refitted = paste(x$refitted, collapse = ","),
              fit_s = x$timing$fit_s, ecxll5_s = x$timing$ecxll5_s,
