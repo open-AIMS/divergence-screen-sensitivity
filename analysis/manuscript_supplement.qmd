@@ -1,0 +1,229 @@
+---
+title: "Supplementary material"
+subtitle: "Screening Bayesian model averages of concentration–response curves on divergent transitions"
+# TODO: RF to set the title with the main article's.
+format:
+  html:
+    embed-resources: true
+    toc: true
+    number-sections: false
+bibliography: references.bib
+link-citations: true
+execute:
+  echo: false
+  warning: false
+  message: false
+knitr:
+  opts_knit:
+    root.dir: ".."
+---
+
+<!--
+Contains the detail that the article's limit of 8,000 words, 40 references and
+12 figures and tables cannot take (plan section 9). Like the article, it reads
+only the collated tables in data/ and the code in R/, and every number is
+computed when it is rendered. Section numbers are cited from the Methods of
+analysis/manuscript.qmd; renumbering a section means editing those citations.
+Supplementary material is hosted by the publisher or a partner such as Dryad.
+-->
+
+## S1 Divergence rules and the averaging route
+
+<!--
+The eleven rules of part3_rules() as a table (rule code, limit as a share and
+as draws of 8,000), with the Rhat and ESS criteria. The averaging route and
+its equivalence with amend() followed by ecx(), nsec() and nec() on three
+records and two rules (notes/equivalence.md), and the range EC50 check
+(notes/part2_equivalence.md). The seeds of the bootstrap weights of each rule
+(5e8 + 1e5 index + 100 dataset + 10 route + rule, with the added rules offset
+by 50), and the treatment of a rule under which no equation passes.
+-->
+
+## S2 Designs, axes and true curves
+
+<!--
+For each design: levels, observations, family, trials, the coefficients of
+variation of fit_axis() on both scales, the rule's offset and the offset
+fitted (logaxis_designs(); the binfull offset of 0.083 and the gamlog offset
+of 1.6e-4 come from the records, rounded). For each scenario: top, bot, beta,
+nec or ec50 on the fitted axis, sigma or shape, and the true NEC, EC10, range
+EC50 and absolute EC50 on concentration. The two roots in beta of the log-axis
+ecxll4 truths and why the steeper is taken (logaxis_beta()). The Gamma shape,
+(top / sigma)^2, and the scaling of the binomial truths to a control of 0.95.
+-->
+
+## S3 Priors by design and prior set
+
+<!--
+The priors fixed from dataset 0 for each design and set (get_priors()), with
+the differences between the sets in full: the centring and spread of top and
+bot (0.4 times the default spread, floored at the standard error of the mean
+at that end of the range and capped at the default width), the spread of nec
+and ec50, normal(0, 1) on d and f, and the group-level scales (no simulated
+design has a group-level term). The regularising entries built for the
+binomial variants (binfull_r1_full_log_reg, geo_r3_p70_bin_log_reg), which
+the reanalysis never used for binomial records. The sigma prior of the SBC
+cells and why the brms default was not used.
+-->
+
+## S4 Simulation-based calibration procedure
+
+<!--
+The cells (equation, design, prior set, cell index, draws) from
+sbc2_cells(). The priors of each cell; the prior draws (sample_prior =
+"only", every eighth of 4,000 draws, bulk ESS of the prior draws); the shares
+of drawn curves that are flat, rising, or steeper than the narrowest gap can
+resolve. Ranks: the 99 thinned draws, tie-breaking of censored values, the
+truth of the EC10 and range EC50 by bayesnec's own grid search, the NSEC
+reference and the check of the rebuilt NSEC draws against nsec(). Coverage
+from the rank, the chi-square test, the ECDF bands and their size under
+uniform ranks. The ecxll5 fit failures and why dropping them keeps the ranks
+uniform. The overflow of x^exp(d) in ecxsigm on the binomial log axis
+(follow-up to bayesnec #600), and why ecxsigm is left as it is.
+-->
+
+## S5 Second fits of the calibration datasets
+
+<!--
+The argument that grouping by an independent fit's divergent share keeps the
+ranks uniform; the seeds (first fit's seed + 7e8); checks that the rebuilt
+data and true values equal the first fit's; the agreement between the two
+fits' divergent shares (Spearman correlation, shares above 20%); the
+first-fit ranks grouped by their own share, and the second fits' ranks
+grouped by the first fit's share. The ecxll5 cells whose first and second
+fits both come from the refits of the stored cells.
+-->
+
+## S6 Derivation of the dense and fine designs
+
+<!--
+dense_derivation() and fine_derivation(): the scan of ratios, the levels
+inside the 10-90% decline of each truth at each ratio, the chosen ratios as
+the middle of the feasible runs, and why three levels inside every decline
+cannot be had at a ratio of 1.5-1.7 with these truths. The levels, offsets
+and truths of both designs, and the single-equation truths of the dense
+design. The fine pilot at a ratio of 1.164, set aside unused.
+-->
+
+## S7 Response families and the full model set
+
+<!--
+TODO: confirm when implemented. The negative binomial and beta-binomial
+designs: dispersion from the median of the records of each family, on the
+normalised scale; the equations bnec() does not fit to each family. The all
+set: its 24 equations, and the weight given to the hormesis equations. The
+detail of the results by design, rule and prior set goes here unless it
+changes a conclusion of the article.
+-->
+
+## S8 Design-derived priors on the steepness
+
+<!--
+TODO: confirm when implemented. The width of the decline of each equation as
+a constant times exp(-beta) (ln 9, ln 81, and about 3.08 for ecxwb1 and
+ecxwb2), the band for the width at each design and level, and the derived
+normal prior on beta for each equation and design; the equations kept at
+normal(0, 5). Why a fixed narrower prior was ruled out for the package
+(bayesnec #535: a log rate shifts by -log(k) when the concentration units
+change by k).
+-->
+
+## S9 Stacking weights
+
+<!--
+TODO: confirm when implemented. The pseudo-BMA-BB and stacking weights of
+each equation at R15_r2_p70 and geo_r3_p70_log, both routes; the total
+weight on the six lower-asymptote equations under each weighting; errors and
+weight removed under each rule with stacking weights, beside the pseudo-BMA
+results recomputed with the refitted ecxll5.
+-->
+
+## S10 Records and their refits
+
+<!--
+TODO: confirm when implemented. For each record (R01 to R51): family, link,
+axis, equation set, trials and sampler settings kept from the reanalysis's
+default fit; the prior entries the reanalysis supplied and kept under both
+sets; the fit seeds (600 + record number for the default set, 660 + record
+number for the regularising set); the comparison of each refit with the
+reanalysis's own fit under the same set.
+-->
+
+## S11 Posterior calibration on records
+
+<!--
+TODO: confirm when implemented. The rule that selected the records, and the
+records and equations selected; the procedure of Säilynoja et al. (2026) as
+applied (size of the new data, handling of data-dependent quantities such as
+the NSEC); the pilot on one record and equation; coverage by record, equation
+and prior set.
+-->
+
+## S12 The ecxll5 refits and the package commit
+
+<!--
+The defect of ecxll5 at bd160b83 (bayesnec #600) and its correction at
+d7dc65e8; the refit of ecxll5 in every stored dataset with its original seed
+and fixed priors through both routes, and of the stored ecxll5 SBC cells in
+full; the sample check (data/recfit/sample_check.rds): the whole sets
+refitted, identical draws, NUTS diagnostics and pointwise LOO elpd of the
+other equations, ecxll5 fitted on its own against ecxll5 in the set, and the
+agreement of the reassembled averages. The changes between bd160b83 and the
+release branch that do not change a fit of these designs. TODO: confirm when
+implemented: the check against the version released to CRAN, if it differs.
+-->
+
+## S13 Seeds, provenance and computing
+
+<!--
+The seed index of every scenario and SBC cell by analysis (pipeline 101-102
+and 201-234, SBC cell indices 1-21, 101-120 and 201-214, dense 301-320, fine
+381-384, prior-set variants 501-574, D1_r3 721-738, and the reserved ranges
+of the analyses still to run), the formulas of the data, fit, weight and
+second-fit seeds, and the seed audit (analysis/seed_audit.R). The container
+image and its SHA-256, the bayesnec libraries, the guards of the collation
+scripts, the job identifiers and compendium commits of each run, task sizes
+and time limits.
+-->
+
+## S14 Record of AI use
+
+<!--
+TODO: RF to confirm. The tool and model version, the period of use, the
+sections of the article and the parts of the code affected, how the authors
+directed the work (plans and specifications in notes/plan/, rulings recorded
+with their dates), and the independent reviews by agent sessions that wrote
+none of the code, with their findings and resolutions. The prompt log is
+git-ignored and is screened against the anonymisation rules before release.
+-->
+
+## S15 Supplementary results
+
+### Divergent transitions by equation and design
+
+<!-- The divergent share of every equation by design, prior set and route. -->
+
+### Model averages under every rule
+
+<!--
+Weight removed, errors and coverage of the N(S)EC, EC10, range EC50 (and the
+absolute EC50 at the full-decline designs) under all eleven rules, by design,
+truth, route and prior set.
+-->
+
+### Single-equation fits
+
+<!-- D1, D1_r3 and the dense design by truth, stage and rule, with the location of the divergent draws. -->
+
+### Calibration by equation, design and divergent share
+
+<!-- Coverage and chi-square p-values by cell and bin, both groupings, both prior sets; ECDF-difference plots. -->
+
+### Records under each rule
+
+<!-- Per record and prior set: weight removed and estimates under each rule, and the equations above 20%. -->
+
+## References
+
+::: {#refs}
+:::
