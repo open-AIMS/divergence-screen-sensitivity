@@ -4,10 +4,12 @@
 #   Rscript hpc/requests.R
 #
 # Writes hpc/<analysis>-tasks/requests.csv for the dense, priorset, sbc2,
-# stacking and recfit task files. Seconds per dataset or draw are the pilot means in the
+# stacking, recfit and families task files. Seconds per dataset or draw are the pilot means in the
 # task directory's blocks file; a prep line takes about a minute (32-56 s in
 # the dense and prior-set pilots). Peak memory is the largest MaxRSS (sacct)
-# of the pilot jobs named, in GiB. The memory request is at least 25% above
+# of the pilot jobs named, in GiB. The families rows are estimates from the
+# nearest existing cells, which its blocks.csv and the `peak_jobs` column
+# name, until its pilot replaces them. The memory request is at least 25% above
 # it, in whole GiB (`--mem` takes G as GiB), and not below the floor listed,
 # which keeps room where a production block is longer than the pilot's. The
 # time limit is at least twice the longest block's expected run time, rounded
@@ -36,9 +38,14 @@ stacking,stacking.txt,10,7.07,953513
 recfit,prep.txt,4,2.80,957580
 recfit,pipe.txt,16,9.56,957579
 recfit,sbc.txt,6,2.61,957587
+families,prep.txt,4,0.96,estimate: priorset prep.txt
+families,pipe.txt,16,13.71,estimate: priorset pipe_bin.txt
+families,pipe_all.txt,24,21.34,estimate: priorset pipe.txt x 24/15
+families,sbc.txt,8,5.58,estimate: priorset sbc.txt
+families,sbc2.txt,6,2.63,estimate: sbc2 sbc2_priorset.txt
 ", stringsAsFactors = FALSE)
 blocks <- c(dense = "blocks.csv", priorset = "blocks.csv", stacking = "blocks.csv",
-            recfit = "blocks.csv")
+            recfit = "blocks.csv", families = "blocks.csv")
 sbc2_blocks <- c("sbc2_part4-part5.txt" = "blocks_part4-part5.csv",
                  "sbc2_priorset.txt" = "blocks_priorset.csv",
                  "sbc2_logaxis.txt" = "blocks_logaxis.csv")
@@ -56,7 +63,14 @@ rows <- lapply(seq_len(nrow(peaks)), function(k) {
     bf <- if (p$dir == "sbc2") sbc2_blocks[[p$file]] else blocks[[p$dir]]
     b <- utils::read.csv(file.path(dir, bf), stringsAsFactors = FALSE)
     key <- if ("cell" %in% names(b)) b$cell else b$name
-    sec <- b$seconds[match(t$name, key)]
+    want <- t$name
+    # A name with blocks under two routes, such as the first and second SBC
+    # runs of families, is matched with its route.
+    if ("route" %in% names(b) && anyDuplicated(key)) {
+      key <- paste(b$route, key)
+      want <- paste(t$route, t$name)
+    }
+    sec <- b$seconds[match(want, key)]
     if (anyNA(sec)) stop("no pilot seconds for ", p$file, ": ",
                          paste(unique(t$name[is.na(sec)]), collapse = ", "))
   }
