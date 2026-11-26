@@ -218,7 +218,9 @@ made in implementing it, each with its reason:
   `mu * denom` the shape `shape * denom`. The simulated design has no exposure
   term, so its shape is the count-level shape at each record's median
   denominator: 3.1, 482, 7.9 and 24.1 for R01, R20, R21 and R33, median 16
-  (the fitted shapes alone have median 6.8). The control mean count is the
+  (the fitted shapes alone have median 6.8, which would give a control
+  coefficient of variation of about 0.38 against 0.25; RF chose the
+  count-level shape on 2026-11-26). The control mean count is the
   median of the records' observed control means, 736, taken as 740. The
   beta-binomial records (R07, R10, R14, R22, R23) give `phi` 9.7, 31.1, 110.1,
   28.0 and 8.5, median 28, and median trials 100. The beta-binomial control
