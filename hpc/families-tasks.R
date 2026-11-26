@@ -22,11 +22,17 @@
 # the binomial cells, the `all` set from its decline cell times 24 / 15
 # equations (priorset-tasks/blocks.csv), and the SBC runs from the
 # regularising variants of geo_r3_p70_log, the first from priorset-tasks and
-# the second from sbc2-tasks/blocks_priorset.csv. pilot.csv gives the pilot files' expected task-hours from the same
-# estimates, with an allowance for compiling. With timing dirs (the fetched
-# pilot outputs: out/, sbc/out/ and sbc/second/), the seconds are the pilot
-# means, without dataset 1 of a scenario, which compiles. Each name starts at
-# its first dataset or draw not yet in done=<dir> (default ignore/families).
+# the second from sbc2-tasks/blocks_priorset.csv. pilot.csv gives the pilot
+# files' expected task-hours from the same estimates, with an allowance for
+# compiling, and their memory from the production file each pilots
+# (requests.csv). Pilot files are not in requests.csv, so a pilot is
+# submitted with `hpc/part3-hpc.sh array`, with its time limit as the <time>
+# argument and its memory as `-- --mem=<memory_gb>G`. With timing dirs (the
+# fetched pilot outputs: out/, sbc/out/ and sbc/second/), the seconds are the
+# pilot means, without dataset 1 of a scenario, which compiles, and a block
+# leaves a minute of its hour for a task that compiles its program. Each name
+# starts at its first dataset or draw not yet in done=<dir> (default
+# ignore/families).
 for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
             "R/part3_run.R", "R/part2_run.R", "R/part4_sim.R", "R/part4_sbc.R",
             "R/part5_sbc.R", "R/logaxis.R", "R/dense.R", "R/priorset.R", "R/sbc2.R",
@@ -111,8 +117,9 @@ if (length(timing_dirs)) {
                                                        collapse = ", "))
 }
 cap <- c(S = 4L, C = 50L, D = 50L)
+hour <- if (length(timing_dirs)) 3600 - 60 else 3600
 est$block <- pmin(cap[est$route], pmax(ifelse(est$route == "S", 1L, 2L),
-                                       as.integer(floor(3600 / est$seconds))))
+                                       as.integer(floor(hour / est$seconds))))
 est <- est[order(est$route, est$name), c("name", "route", "seconds", "block", "from")]
 utils::write.csv(est, file.path(out, "blocks.csv"), row.names = FALSE)
 print(est, row.names = FALSE)
@@ -134,6 +141,16 @@ pilot <- do.call(rbind, lapply(c("pilot_pipe1.txt", "pilot_pipe2.txt", "pilot_al
              time_limit = sprintf("%d:%02d:00", limit %/% 60, limit %% 60), cpus = 4L,
              stringsAsFactors = FALSE)
 }))
+req_path <- file.path(out, "requests.csv")
+req <- if (file.exists(req_path)) utils::read.csv(req_path, stringsAsFactors = FALSE)
+pilots_of <- c(pilot_pipe1.txt = "pipe.txt", pilot_pipe2.txt = "pipe.txt",
+               pilot_all1.txt = "pipe_all.txt", pilot_all2.txt = "pipe_all.txt",
+               pilot_sbc.txt = "sbc.txt", pilot_sbc2.txt = "sbc2.txt")
+k <- if (is.null(req)) NA_integer_ else match(pilots_of[pilot$file], req$file)
+if (anyNA(k)) message("no requests.csv row for some pilot files; run hpc/requests.R")
+pilot$memory_gb <- if (is.null(req)) NA else req$memory_gb[k]
+pilot$peak_gib <- if (is.null(req)) NA else req$pilot_peak_gib[k]
+pilot$peak_from <- if (is.null(req)) NA else req$pilot_jobs[k]
 utils::write.csv(pilot, file.path(out, "pilot.csv"), row.names = FALSE)
 print(pilot, row.names = FALSE)
 cat("pilot task-hours:", sum(pilot$task_hours), "\n")
