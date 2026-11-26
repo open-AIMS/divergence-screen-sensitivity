@@ -72,9 +72,16 @@ Specified in "The concentration axis of the simulated designs" in
 deleted) and implemented in `R/logaxis.R` (bf4df01). Pipeline cells
 `geo_r2_p70`, `geo_r3_p70`, `geo_r3_full`, `geo_r3_p70_gam`, `geo_r3_p70_bin`,
 `binfull_r1_full`; SBC cells `geo_r3_p70_log__*` and `geo_r3_full_log__*`.
-Collated to `data/logaxis/logaxis_tables.rds`. After it lands, rerun
-`analysis/ruling_evidence.R` with the log-axis cells replacing their
-concentration-axis counterparts and update `notes/divergence-ruling.md`.
+Collated to `data/logaxis/logaxis_tables.rds` (40718b9, 2026-11-26: 600
+datasets and 6,000 SBC draws at bd160b83, every guard passed, checked
+independently from the raw outputs). `analysis/ruling_evidence.R` reads the
+log-axis cells in place of their concentration-axis counterparts.
+`notes/divergence-ruling.md` is updated now with provisional numbers from
+`ruling_evidence.R --provisional` (bd160b83 values, before the `ecxll5`
+refits), and once more from `data/recfit` and `sbc2` (RF, 2026-11-26), so
+that the first batch does not wait for the refits; no run in it depends on
+which limit the evidence supports. The note gives its evidence separately for
+each prior set (RF, 2026-11-26).
 
 ## 3. Second SBC runs (`sbc2`)
 
@@ -429,7 +436,10 @@ of `bnec()`'s prior sets (RF, 2026-11-25).
   `analysis/ruling_evidence.R` and the manuscript) reads its averages, weights
   removed and `ecxll5` rows from `data/recfit`, and its stored `ecxll5` SBC
   cells from the refits, never the bd160b83 values; it stops if `data/recfit`
-  does not yet cover the cell. Re-assembled averages reproduce a whole-set
+  does not yet cover the cell. The one exception is
+  `analysis/ruling_evidence.R --provisional`, which gives the provisional
+  numbers of the ruling note (section 2) and is not used for the final note
+  or the manuscript. Re-assembled averages reproduce a whole-set
   refit's EC10 to within 0.002 and its weight removed to within 0.009 (sample
   check), which is within the variation of pseudo-BMA-BB weights between
   calls.

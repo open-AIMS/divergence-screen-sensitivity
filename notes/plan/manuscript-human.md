@@ -224,7 +224,10 @@ items, in full in specification section 12:
 ## Order of work
 
 1. The log-axis refit finishes; its results are checked independently and the
-   numbers in `notes/divergence-ruling.md` are updated.
+   numbers in `notes/divergence-ruling.md` are updated, separately for each
+   prior set. The update is provisional until the `ecxll5` refits and the
+   second calibration runs are in, so that the first batch need not wait for
+   them (RF, 2026-11-26).
 2. #600 is fixed in `bayesnec`. The stored results are brought to that commit
    by refitting `ecxll5`, after the sample check.
 3. First batch: the dense and fine designs, the second calibration runs, the
