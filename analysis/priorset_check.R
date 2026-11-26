@@ -4,8 +4,8 @@
 #
 # Model average: for each stored cell and its variant, by truth and route,
 # the median weight removed and median errors under rules none, p0125 and
-# p20000. Single equation: R15's D1 and the dense design under each set, by
-# stage. SBC: coverage of the 95% interval by the fit's own divergent share
+# p20000. Single equation: R15's D1, D1_r3 (R15's levels with three
+# observations) and the dense design under each set, by stage. SBC: coverage of the 95% interval by the fit's own divergent share
 # for R15_r2_p70 and geo_r3_p70_log under each set, with a chi-square test on
 # 10 rank bins where a group has at least 50 ranks. Also the regularising
 # priors of the binomial variants. The stored model-average cells other than

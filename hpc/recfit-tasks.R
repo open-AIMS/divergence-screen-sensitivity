@@ -57,8 +57,8 @@ if (length(args)) {
     data.frame(name = o$scenario, rep = o$rep,
                seconds = o$timing$fit_s + o$timing$average_s)
   }))
-  # Leave out the edge dataset: it assembles one route, not two, so it runs
-  # about twice as fast as any other dataset.
+  # Leave out the edge dataset: it assembles one route, not two, so its time
+  # is not typical.
   pipe <- pipe[!(pipe$name %in% edge$name & pipe$rep >= edge$from & pipe$rep <= edge$to), ]
   sfiles <- list.files(file.path(args[1], "sbc"), "^draw_[0-9]+\\.rds$", recursive = TRUE,
                        full.names = TRUE)
