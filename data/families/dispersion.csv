@@ -1,0 +1,10 @@
+"anon_id","family","link","best_model","best_weight","parameter","posterior_median","exposure","dispersion","trials_median"
+"R01","negbinomial","identity","ecxflat",0.0945479176954097,"shape",1.5286928,2,3.0573856,NA
+"R07","beta_binomial","identity","ecxwb1p3",0.307877343032587,"phi",9.67321635,NA,9.67321635,50
+"R10","beta_binomial","identity","ecxexp",0.182068200615321,"phi",31.0843595,NA,31.0843595,100
+"R14","beta_binomial","identity","nec4param",0.168405866095534,"phi",110.091815,NA,110.091815,100
+"R20","negbinomial","identity","ecxexp",0.164367739862644,"shape",48.235434,10,482.35434,NA
+"R21","negbinomial","identity","nechormepwr",0.112864085314096,"shape",0.786947695,10,7.86947695,NA
+"R22","beta_binomial","identity","ecxwb1p3",0.275502784427195,"phi",28.000064,NA,28.000064,96
+"R23","beta_binomial","identity","nec3param",0.227339822493701,"phi",8.5053999,NA,8.5053999,150
+"R33","negbinomial","identity","ecxwb2p3",0.119309487621307,"shape",12.0419885,2,24.083977,NA
