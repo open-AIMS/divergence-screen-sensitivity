@@ -316,13 +316,20 @@ made in implementing it, each with its reason:
   `pilot_sbc.txt` and `pilot_sbc2.txt` (draws 1–10 of each cell); production
   `pipe.txt`, `pipe_all.txt`, `sbc.txt` and `sbc2.txt`. The `all` set has
   files of its own because it fits 24 equations and needs the most memory.
-  Until the pilot, blocks and requests are estimates from the nearest
-  existing cells (`blocks.csv` and `requests.csv` name them): about 28
-  task-hours for the pilot (`pilot.csv`, with the memory of the production
-  file each pilot file samples) and 383 for production (pipeline 105, `all`
-  set 156, first SBC runs 94, second runs 27), four CPUs a task. When the
-  blocks are set from the pilot, each leaves a minute of its hour for
-  compiling.
+  Before the pilot, blocks and requests were estimates from the nearest
+  existing cells: about 28 task-hours for the pilot and 383 for production
+  (pipeline 105, `all` set 156, first SBC runs 94, second runs 27). The
+  pilot (jobs 958515–958521, run on 2026-11-27 at 3f2557b) took 39 task-hours.
+  Its first SBC runs of the four `nec4param` cells of `geo_r3_p70` took
+  13–945 s a draw, with cell means of 312–400 s against an estimate of
+  128 s, and two of those tasks reached their one-hour limit and were
+  completed by a rerun (960037). The blocks (`blocks.csv`) now come from the pilot means,
+  without dataset 1 of a scenario, and each leaves a minute of its hour for
+  compiling; the requests (`requests.csv`) come from the pilot peaks. The
+  production files start at dataset 4 and draw 11 and total about 587
+  task-hours (pipeline 150, `all` set 250, first SBC runs 156, second runs
+  31), four CPUs a task. `pilot.csv` now gives the pilot's size under the
+  pilot means; the limits it was submitted with are those of 3f2557b.
 
 ## 7. Stacking (`stacking`)
 

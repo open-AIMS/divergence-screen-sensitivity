@@ -7,9 +7,7 @@
 # stacking, recfit and families task files. Seconds per dataset or draw are the pilot means in the
 # task directory's blocks file; a prep line takes about a minute (32-56 s in
 # the dense and prior-set pilots). Peak memory is the largest MaxRSS (sacct)
-# of the pilot jobs named, in GiB. The families rows are estimates from the
-# nearest existing cells, which its blocks.csv and the `peak_jobs` column
-# name, until its pilot replaces them. The memory request is at least 25% above
+# of the pilot jobs named, in GiB. The memory request is at least 25% above
 # it, in whole GiB (`--mem` takes G as GiB), and not below the floor listed,
 # which keeps room where a production block is longer than the pilot's. The
 # time limit is at least twice the longest block's expected run time, rounded
@@ -38,11 +36,11 @@ stacking,stacking.txt,10,7.07,953513
 recfit,prep.txt,4,2.80,957580
 recfit,pipe.txt,16,9.56,957579
 recfit,sbc.txt,6,2.61,957587
-families,prep.txt,4,0.96,estimate: priorset prep.txt
-families,pipe.txt,16,13.71,estimate: priorset pipe_bin.txt
-families,pipe_all.txt,24,21.34,estimate: priorset pipe.txt x 24/15
-families,sbc.txt,8,5.58,estimate: priorset sbc.txt
-families,sbc2.txt,6,2.63,estimate: sbc2 sbc2_priorset.txt
+families,prep.txt,4,2.83,958515
+families,pipe.txt,16,12.71,958516 958519
+families,pipe_all.txt,24,15.74,958517 958520
+families,sbc.txt,8,6.32,958518 960037
+families,sbc2.txt,6,1.95,958521
 ", stringsAsFactors = FALSE)
 blocks <- c(dense = "blocks.csv", priorset = "blocks.csv", stacking = "blocks.csv",
             recfit = "blocks.csv", families = "blocks.csv")
