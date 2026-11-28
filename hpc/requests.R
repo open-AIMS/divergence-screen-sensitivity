@@ -32,6 +32,7 @@ priorset,sbc.txt,8,5.58,957348
 sbc2,sbc2_part4-part5.txt,6,2.63,953506
 sbc2,sbc2_priorset.txt,6,2.63,953506
 sbc2,sbc2_logaxis.txt,6,2.63,953506
+sbc2,sbc2_dense.txt,6,2.63,953506
 stacking,stacking.txt,10,7.07,953513
 recfit,prep.txt,4,2.80,957580
 recfit,pipe.txt,16,9.56,957579
@@ -46,7 +47,8 @@ blocks <- c(dense = "blocks.csv", priorset = "blocks.csv", stacking = "blocks.cs
             recfit = "blocks.csv", families = "blocks.csv")
 sbc2_blocks <- c("sbc2_part4-part5.txt" = "blocks_part4-part5.csv",
                  "sbc2_priorset.txt" = "blocks_priorset.csv",
-                 "sbc2_logaxis.txt" = "blocks_logaxis.csv")
+                 "sbc2_logaxis.txt" = "blocks_logaxis.csv",
+                 "sbc2_dense.txt" = "blocks_dense.csv")
 hms <- function(min) sprintf("%d:%02d:00", min %/% 60, min %% 60)
 rows <- lapply(seq_len(nrow(peaks)), function(k) {
   p <- peaks[k, ]
