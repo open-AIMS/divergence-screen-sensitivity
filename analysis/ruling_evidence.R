@@ -1,6 +1,7 @@
 # Numbers behind notes/divergence-ruling.md: the stored model-average cells of
 # Parts 2-4 and the log-axis refit, the SBC cells of Parts 4 and 5 and the
-# log-axis refit, and the record designs of Part 3.
+# log-axis refit with their second runs (data/sbc2, without --provisional), and
+# the record designs of Part 3.
 #
 #   Rscript analysis/ruling_evidence.R [--partial | --provisional]
 #
@@ -12,10 +13,11 @@
 # data/recfit does not cover and leaves the figure unchanged. `--provisional`
 # is for the provisional note only (RF, 2026-11-26): it reads the stored
 # bd160b83 tables, ecxll5 included, never data/recfit, and leaves out the
-# refitted ecxll5 SBC cells. Every table and the figure are given for each
-# prior set; records take their prior set from data/part3/designs.rds. Errors
-# are medians of log(estimate / truth), printed as 100 * (exp - 1). A median
-# is taken as beyond the tested range when p_cens >= 0.5.
+# refitted ecxll5 SBC cells and section 10. Every table and the figure are
+# given for each prior set; records take their prior set from
+# data/part3/designs.rds. Errors are medians of log(estimate / truth), printed
+# as 100 * (exp - 1). A median is taken as beyond the tested range when
+# p_cens >= 0.5.
 args <- commandArgs(trailingOnly = TRUE)
 partial <- "--partial" %in% args
 provisional <- "--provisional" %in% args
@@ -23,7 +25,7 @@ if (partial && provisional) {
   stop("--partial and --provisional cannot be combined", call. = FALSE)
 }
 for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
-            "R/part4_sim.R", "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R",
+            "R/part4_sim.R", "R/part4_sbc.R", "R/part4_score.R", "R/part5_sbc.R", "R/logaxis.R",
             "R/dense.R", "R/priorset.R", "R/sbc2.R", "R/guard.R", "R/recfit.R")) {
   source(f)
 }
@@ -228,16 +230,11 @@ s_la <- sbc_join(sbc$ranks, sbc$diag, sbc$cells, sbc$draws)
 # The log-axis geometric cells stand in for Part 5's, with Part 5's five equations.
 r5 <- dplyr::bind_rows(s5, dplyr::filter(s_la, design %in% c("geo_r3_p70_log", "geo_r3_full_log"),
                                         equation %in% eq5)) |>
-  dplyr::mutate(above5 = div_ratio > 0.05,
-                bin = cut(div_ratio, c(-Inf, 0, 0.00125, 0.01, 0.05, Inf)))
-chisq_rank <- function(rank) {
-  if (length(rank) < 50) return(NA_real_)
-  round(stats::chisq.test(tabulate(rank %/% 10 + 1, 10))$p.value, 3)
-}
+  dplyr::mutate(above5 = div_ratio > 0.05, bin = part4_div_bin(div_ratio))
 score <- function(d) {
   dplyr::summarise(d, n = dplyr::n(), cov95 = round(mean(rank >= 3 & rank <= 96), 2),
                    below = round(mean(rank <= 2), 3), above = round(mean(rank >= 97), 3),
-                   chisq_p = chisq_rank(rank), .groups = "drop")
+                   chisq_p = round(part4_chisq_p(rank), 3), .groups = "drop")
 }
 q4 <- c("ec10", "nec", "nsec", "ec50r")
 cat("NSEC, Gaussian designs, five equations pooled: range over divergence bins and routes\n")
@@ -286,10 +283,9 @@ banner()
 cat("8. The upper limit of 20% divergent, adopted 2026-11-24\n")
 # Bins above 5% are split further here. Part 5 refitted some of Part 4's
 # datasets with the same seeds, so each fit is kept once.
-brk <- c(-Inf, 0, 0.00125, 0.01, 0.05, 0.10, 0.20, 0.40, Inf)
 r8 <- dplyr::bind_rows(s_la, s5) |>
   dplyr::distinct(cell, i, route, quantity, .keep_all = TRUE) |>
-  dplyr::mutate(bin = cut(div_ratio, brk))
+  dplyr::mutate(bin = cut(div_ratio, part4_div_breaks))
 cat("SBC, Parts 4 and 5 and the log-axis refit, both routes: EC10, range EC50, NEC and NSEC",
     "by divergent share\n")
 r8 |> dplyr::filter(quantity %in% c("ec10", "ec50r", "nec", "nsec")) |>
@@ -480,3 +476,44 @@ rec_w |> dplyr::filter(n_le20 > 0, w_div_only <= 0.5) |>
   dplyr::group_by(prior_type) |>
   dplyr::summarise(min = round(min(w_le20), 2), median = round(stats::median(w_le20), 2),
                    max = round(max(w_le20), 2)) |> print()
+
+if (!provisional) {
+  cat("\n10. The SBC of section 8 by the divergent share of a second default-route fit\n")
+  # Given the data, the second fit is independent of the first fit's draws, so
+  # binning by its share keeps the first fit's ranks uniform (plan section 3).
+  # Only the default route has second fits.
+  second <- read_collated("data/sbc2/sbc2_tables.rds", design)$diag |>
+    dplyr::select(cell, i, div_second = div_ratio)
+  qty <- c("ec10", "ec50r", "nec", "nsec", "beta")
+  r10 <- r8 |>
+    dplyr::filter(route == "primary", quantity %in% qty) |>
+    dplyr::left_join(second, by = c("cell", "i"))
+  if (anyNA(r10$div_second)) {
+    msg <- paste("first fits without a second fit:", sum(is.na(r10$div_second)))
+    if (!partial) stop(msg, call. = FALSE)
+    message(msg, "; left out")
+    r10 <- r10[!is.na(r10$div_second), ]
+  }
+  # Coverage with Clopper-Pearson intervals, as in the figure.
+  by_share <- function(d, share) {
+    d |>
+      dplyr::mutate(bin = cut(.data[[share]], part4_div_breaks),
+                    quantity = factor(quantity, qty)) |>
+      dplyr::group_by(prior_type, quantity, bin) |>
+      dplyr::summarise(n = dplyr::n(), k = sum(rank >= 3 & rank <= 96),
+                       below = round(mean(rank <= 2), 3), above = round(mean(rank >= 97), 3),
+                       chisq_p = signif(part4_chisq_p(rank), 2), .groups = "drop") |>
+      dplyr::mutate(cov95 = round(k / n, 3), lo = round(stats::qbeta(0.025, k, n - k + 1), 3),
+                    hi = round(stats::qbeta(0.975, k + 1, n - k), 3), .before = below) |>
+      dplyr::select(-k)
+  }
+  tab <- dplyr::full_join(by_share(r10, "div_second"), by_share(r10, "div_ratio"),
+                          by = c("prior_type", "quantity", "bin"), suffix = c("_2nd", "_own")) |>
+    dplyr::arrange(prior_type, quantity, bin)
+  options(width = 200)
+  for (pt in sort(unique(tab$prior_type))) {
+    cat(pt, "set: first fits' ranks by the second fit's share (_2nd) and by their own (_own)\n")
+    tab[tab$prior_type == pt, ] |> dplyr::select(-prior_type) |> as.data.frame() |>
+      print(row.names = FALSE)
+  }
+}
