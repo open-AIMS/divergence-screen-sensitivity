@@ -12,9 +12,9 @@
 # pooled over the sources of that set only. Also the agreement of the two
 # runs' shares and the checks on the rebuilt data.
 args <- commandArgs(trailingOnly = TRUE)
+source("R/part4_score.R")
 x <- readRDS(if (length(args)) args[1] else "data/sbc2/sbc2_tables.rds")
 options(width = 160)
-brk <- c(-Inf, 0, 0.00125, 0.01, 0.05, 0.10, 0.20, 0.40, Inf)
 qty <- c("ec10", "ec50r", "nec", "nsec", "beta")
 
 d <- x$draws
@@ -39,17 +39,14 @@ x$paired |>
                    second_gt20 = round(mean(div_second > 0.2), 3), .groups = "drop") |>
   as.data.frame() |> print(row.names = FALSE)
 
-chisq_p <- function(rank) {
-  if (length(rank) < 50) return(NA_real_)
-  stats::chisq.test(tabulate(rank %/% 10L + 1L, 10L), p = rep(0.1, 10))$p.value
-}
 score <- function(dat, bin_by) {
   dat |>
     dplyr::filter(quantity %in% qty) |>
-    dplyr::mutate(bin = cut(.data[[bin_by]], brk), quantity = factor(quantity, qty)) |>
+    dplyr::mutate(bin = cut(.data[[bin_by]], part4_div_breaks),
+                  quantity = factor(quantity, qty)) |>
     dplyr::group_by(quantity, bin) |>
     dplyr::summarise(n = dplyr::n(), k = sum(rank >= 3 & rank <= 96),
-                     chisq_p = signif(chisq_p(rank), 2), .groups = "drop") |>
+                     chisq_p = signif(part4_chisq_p(rank), 2), .groups = "drop") |>
     dplyr::mutate(cov95 = round(k / n, 3),
                   lo = round(mapply(function(k, n) stats::binom.test(k, n)$conf.int[1], k, n), 3),
                   hi = round(mapply(function(k, n) stats::binom.test(k, n)$conf.int[2], k, n), 3)) |>

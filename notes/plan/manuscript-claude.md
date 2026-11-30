@@ -105,6 +105,12 @@ ranked draws given the data.
   `c(-Inf, 0, 0.00125, 0.01, 0.05, 0.10, 0.20, 0.40, Inf)`, with Clopper–Pearson
   intervals. Report the own-run binning beside it. Every summary is given
   separately for each prior set, and pools cells only within a set.
+- At `R15_r2_p70` the first runs' NSEC ranks come from Part 5, where the NSEC
+  of `ecx4param`, `ecxexp`, `ecxll4`, `ecxwb1` and `nec4param` was ranked at
+  draws 1–200 only, and from the `ecxll5` refits of section 11, at all 500
+  draws; `ecxwb2` has none. The first runs' NSEC summaries at that cell
+  therefore cover this subset, whereas the second runs have NSEC ranks for all
+  seven equations at all 500 draws.
 - The stored `ecxll5` cells of section 11 take their first and second runs
   from its refits; no second run is paired with a first run made at
   bd160b83. The dense and prior-set `ecxll5` cells run at the production
@@ -461,8 +467,20 @@ made in implementing it, each with its reason:
   availability, references from the shared library via
   `analysis/references.bib`. Supplementary material as
   `analysis/manuscript_supplement.qmd`.
-- Reads only `data/*/*_tables.rds`. Numbers come from the check scripts'
-  functions, never typed.
+- Reads the collated tables `data/logaxis/logaxis_tables.rds` and
+  `data/part2/part2_tables.rds`, R15's design (`data/part2/design.rds`), the
+  records' designs (`data/part3/designs.rds`, until
+  `data/records/records_tables.rds` of section 11 is collated), the sample
+  check of the `ecxll5` refits (`data/recfit/sample_check.rds`), the two
+  `bayesnec` commits in `DESCRIPTION`, and the version, commit and model sets
+  of the installed `bayesnec`. Its functions and constants come from the files
+  in `R/` that its setup chunk sources, among them the divergent-share bins
+  and the chi-square minimum and bins of the SBC summaries
+  (`R/part4_score.R`). It reads no other file and takes no value from a
+  script in `analysis/`. The only values parsed from code are the sampler
+  settings of the SBC prior draws (chains, iterations, warm-up and thinning),
+  from the body of `part4_sbc_prior_draws()`. Numbers are computed from these,
+  never typed.
 - Results order: which equations diverge; the effect of screening on the model
   average (all designs, both routes); where divergences come from (D1); the
   calibration of divergent fits (`sbc2`); the dense design; the families and

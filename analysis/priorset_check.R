@@ -21,8 +21,8 @@ partial <- "--partial" %in% args
 args <- args[args != "--partial"]
 for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
             "R/part3_run.R", "R/part2_run.R", "R/part4_sim.R", "R/part4_sbc.R",
-            "R/part5_sbc.R", "R/logaxis.R", "R/dense.R", "R/priorset.R", "R/sbc2.R",
-            "R/guard.R", "R/recfit.R")) {
+            "R/part4_score.R", "R/part5_sbc.R", "R/logaxis.R", "R/dense.R",
+            "R/priorset.R", "R/sbc2.R", "R/guard.R", "R/recfit.R")) {
   source(f)
 }
 design <- part2_read_design()
@@ -102,7 +102,6 @@ a |>
   as.data.frame() |> print(row.names = FALSE)
 
 cat("\nSBC, coverage of the 95% interval by the fit's own divergent share\n")
-brk <- c(-Inf, 0, 0.00125, 0.01, 0.05, 0.10, 0.20, 0.40, Inf)
 sbc_of <- function(t, designs) {
   if (!NROW(t$sbc_ranks)) return(NULL)
   t$sbc_ranks |>
@@ -116,15 +115,12 @@ r <- dplyr::bind_rows(sbc_of(list(sbc_ranks = ss$ranks, sbc_diag = ss$diag),
                              c("R15_r2_p70", "geo_r3_p70_log")),
                       sbc_of(x, unique(x$sbc_ranks$design))) |>
   dplyr::filter(quantity %in% c("ec10", "ec50r", "nec", "nsec", "beta")) |>
-  dplyr::mutate(base = sub("_(reg|uninf)$", "", design), bin = cut(div_ratio, brk))
-chisq_p <- function(rank) {
-  if (length(rank) < 50) return(NA_real_)
-  stats::chisq.test(tabulate(rank %/% 10L + 1L, 10L), p = rep(0.1, 10))$p.value
-}
+  dplyr::mutate(base = sub("_(reg|uninf)$", "", design),
+                bin = cut(div_ratio, part4_div_breaks))
 r |>
   dplyr::group_by(base, prior_type, route, quantity, bin) |>
   dplyr::summarise(n = dplyr::n(), cov95 = round(mean(rank >= 3 & rank <= 96), 3),
-                   chisq_p = signif(chisq_p(rank), 2), .groups = "drop") |>
+                   chisq_p = signif(part4_chisq_p(rank), 2), .groups = "drop") |>
   as.data.frame() |> print(row.names = FALSE)
 
 cat("\nRegularising priors of the binomial variants (nec4param and ecxll4)\n")

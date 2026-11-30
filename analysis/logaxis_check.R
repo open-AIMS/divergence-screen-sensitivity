@@ -15,8 +15,9 @@ args <- commandArgs(trailingOnly = TRUE)
 partial <- "--partial" %in% args
 args <- args[args != "--partial"]
 for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
-            "R/part4_sim.R", "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R",
-            "R/dense.R", "R/priorset.R", "R/sbc2.R", "R/guard.R", "R/recfit.R")) {
+            "R/part4_sim.R", "R/part4_sbc.R", "R/part4_score.R", "R/part5_sbc.R",
+            "R/logaxis.R", "R/dense.R", "R/priorset.R", "R/sbc2.R", "R/guard.R",
+            "R/recfit.R")) {
   source(f)
 }
 design <- part2_read_design("data/part2/design.rds")
@@ -57,13 +58,12 @@ if (NROW(st$avg)) {
 }
 
 cat("\nSBC, coverage of the 95% interval by divergent share, both routes\n")
-brk <- c(-Inf, 0, 0.00125, 0.01, 0.05, 0.10, 0.20, 0.40, Inf)
 sbc <- read_stored_sbc(design, list(x), unique(x$sbc_cells$design), partial)
 r <- sbc$ranks |>
   dplyr::inner_join(dplyr::select(sbc$diag, cell, i, route, div_ratio),
                     by = c("cell", "i", "route")) |>
   dplyr::filter(quantity %in% c("ec10", "ec50r", "nec", "nsec", "beta")) |>
-  dplyr::mutate(bin = cut(div_ratio, brk),
+  dplyr::mutate(bin = cut(div_ratio, part4_div_breaks),
                 quantity = factor(quantity, c("ec10", "ec50r", "nec", "nsec", "beta")))
 score <- function(d) {
   dplyr::summarise(d, n = dplyr::n(), cov95 = round(mean(rank >= 3 & rank <= 96), 3),

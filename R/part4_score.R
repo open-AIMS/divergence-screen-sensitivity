@@ -16,6 +16,12 @@ part4_div_bin <- function(r) {
   cut(r, c(-Inf, 0, 0.00125, 0.01, 0.05, Inf), labels = part4_bin_levels)
 }
 
+#' Edges of the divergent-share bins of the SBC summaries in the check scripts
+#'
+#' These bins are finer above 5% than those of `part4_div_bin()`.
+#' @noRd
+part4_div_breaks <- c(-Inf, 0, 0.00125, 0.01, 0.05, 0.10, 0.20, 0.40, Inf)
+
 #' Whether a rank lies inside the central interval at a level
 #'
 #' Reads the rank as the fraction u = (rank + 0.5) / (L + 1). A censored truth
@@ -68,15 +74,36 @@ part4_ecdf_diff <- function(rank, L = 99L, prob = 0.95) {
              upper = stats::qbinom(1 - g / 2, N, z) / N - z)
 }
 
+#' Fewest ranks for the tests of uniformity
+#'
+#' At this minimum the expected count in each of the `part4_chisq_bins`
+#' chi-square bins is five.
+#' @noRd
+part4_chisq_min <- 50L
+
+#' Number of rank bins of the chi-square test of uniformity
+#' @noRd
+part4_chisq_bins <- 10L
+
+#' Chi-square p-value of ranks 0 to L against a uniform distribution
+#'
+#' Bins the ranks into `part4_chisq_bins` bins of equal width, so L + 1 must be
+#' a multiple of it. Returns NA for fewer than `part4_chisq_min` ranks.
+#' @noRd
+part4_chisq_p <- function(rank, L = 99L) {
+  if (length(rank) < part4_chisq_min) return(NA_real_)
+  bins <- tabulate(rank %/% ((L + 1L) / part4_chisq_bins) + 1L, part4_chisq_bins)
+  stats::chisq.test(bins, p = rep(1 / part4_chisq_bins, part4_chisq_bins))$p.value
+}
+
 #' Uniformity tests and coverage of one stratum of ranks
 #'
-#' Coverage needs at least 10 ranks and the tests at least 50, so that each of
-#' the ten chi-square bins expects five or more.
-#' @return A one-row data frame: `n`, `chisq_p` (ten bins of ten ranks, 9
-#'   degrees of freedom), `outside` (the ECDF leaves the simultaneous 95%
-#'   band), coverage at 50%, 80% and 95% (`cov50`, `cov80`, `cov95`), and the
-#'   shares with the truth below or above the 95% interval (`miss_lo`,
-#'   `miss_hi`, each 0.03 in expectation at L = 99).
+#' Coverage needs at least 10 ranks and the tests at least `part4_chisq_min`.
+#' @return A one-row data frame: `n`, `chisq_p` (`part4_chisq_p()`), `outside`
+#'   (the ECDF leaves the simultaneous 95% band), coverage at 50%, 80% and 95%
+#'   (`cov50`, `cov80`, `cov95`), and the shares with the truth below or above
+#'   the 95% interval (`miss_lo`, `miss_hi`, each 0.03 in expectation at
+#'   L = 99).
 #' @noRd
 part4_rank_summary <- function(rank, L = 99L) {
   n <- length(rank)
@@ -87,9 +114,8 @@ part4_rank_summary <- function(rank, L = 99L) {
   }
   chisq_p <- NA_real_
   outside <- NA
-  if (n >= 50) {
-    bins <- tabulate(rank %/% ((L + 1L) / 10L) + 1L, 10L)
-    chisq_p <- stats::chisq.test(bins, p = rep(0.1, 10))$p.value
+  if (n >= part4_chisq_min) {
+    chisq_p <- part4_chisq_p(rank, L)
     e <- part4_ecdf_diff(rank, L)
     outside <- any(e$diff < e$lower | e$diff > e$upper)
   }

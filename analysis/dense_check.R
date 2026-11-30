@@ -25,8 +25,8 @@ args <- commandArgs(trailingOnly = TRUE)
 partial <- "--partial" %in% args
 args <- args[args != "--partial"]
 for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
-            "R/part4_sim.R", "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R",
-            "R/dense.R", "R/priorset.R", "R/guard.R", "R/recfit.R")) {
+            "R/part4_sim.R", "R/part4_sbc.R", "R/part4_score.R", "R/part5_sbc.R",
+            "R/logaxis.R", "R/dense.R", "R/priorset.R", "R/guard.R", "R/recfit.R")) {
   source(f)
 }
 design <- part2_read_design("data/part2/design.rds")
@@ -163,19 +163,14 @@ a |>
   as.data.frame() |> print(row.names = FALSE)
 
 cat("\nSBC: dense_r3_p70 against R15_r2_p70_uninf (default set)\n")
-brk <- c(-Inf, 0, 0.00125, 0.01, 0.05, 0.10, 0.20, 0.40, Inf)
 sbc_designs <- c("dense_r3_p70", "R15_r2_p70_uninf")
-chisq_p <- function(rank) {
-  if (length(rank) < 50) return(NA_real_)
-  stats::chisq.test(tabulate(rank %/% 10L + 1L, 10L), p = rep(0.1, 10))$p.value
-}
 cover <- function(dat, bin_by) {
   dat |>
     dplyr::filter(quantity %in% c("ec10", "ec50r", "nec", "nsec", "beta")) |>
-    dplyr::mutate(bin = cut(.data[[bin_by]], brk)) |>
+    dplyr::mutate(bin = cut(.data[[bin_by]], part4_div_breaks)) |>
     dplyr::group_by(design, quantity, bin) |>
     dplyr::summarise(n = dplyr::n(), cov95 = round(mean(rank >= 3 & rank <= 96), 3),
-                     chisq_p = signif(chisq_p(rank), 2), .groups = "drop") |>
+                     chisq_p = signif(part4_chisq_p(rank), 2), .groups = "drop") |>
     as.data.frame()
 }
 if (!is.null(s2)) {

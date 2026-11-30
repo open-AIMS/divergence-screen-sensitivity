@@ -143,11 +143,8 @@ stopifnot(pd[["chains"]] * (pd[["iter"]] - pd[["warmup"]]) / pd[["thin"]] == n_s
 L <- part4_sbc_L
 covered <- (0:L)[part4_cov_rank(0:L, L, 0.95)]
 cov_exp <- part4_cov_expected(0.95, L)
-check_src <- readLines("analysis/sbc2_check.R")
-brk <- eval(str2lang(sub("^brk <- ", "", grep("^brk <- ", check_src, value = TRUE))))
-chisq_min <- as.numeric(sub(".*length\\(rank\\) < ([0-9]+).*", "\\1",
-                            grep("length\\(rank\\) <", check_src, value = TRUE)[1]))
-edges <- 100 * brk[is.finite(brk)]
+chisq_min <- part4_chisq_min
+edges <- 100 * part4_div_breaks[is.finite(part4_div_breaks)]
 bins_txt <- paste0("none, up to ", edges[2], "%, ",
                    paste0(edges[2:(length(edges) - 1)], "–", edges[3:length(edges)], "%",
                           collapse = ", "),
@@ -344,7 +341,7 @@ To locate the source of the divergent transitions, `nec4param` was fitted on its
 
 SBC draws true parameter values from the prior, simulates a dataset from each draw and fits the model with that prior; for a correct sampler, the rank of each true value among the posterior draws is uniform [@talts2018]. We applied it to `r word(n_sbc_eq)` equations, each fitted on its own: the `r word(length(stacking_lower))` equations of the `decline` set with a lower asymptote, which can describe a curve levelling off above zero (`r code_list(stacking_lower)`), and `ecxexp`, which seldom diverges, as a reference. Each combination of equation and design received `r n_sbc_g` prior draws at `R15_r2_p70` and `geo_r3_p70_log` under both prior sets, and at `geo_r3_full_log` and the dense design under the default set. At `binfull`, `r word(length(part5_bin_equations))` equations (`r code_list(part5_bin_equations)`) received `r n_sbc_b` draws each, with `r bin_trials[1]` and with `r bin_trials[2]` trials, under the default set. Priors were fixed as in the model-average arm, with an added prior on the Gaussian residual standard deviation (Supplementary section S4). Fits failing the `r pct_lim("p0125")` rule were refitted, and both fits were ranked.
 
-We ranked each parameter, the EC10, the range EC50, the NEC of `nec4param` and `nec3param`, and the NSEC among L = `r L` posterior draws. The NSEC depends on the data through its reference, but it remains a valid test quantity because, given the data, the true parameters and the posterior draws are exchangeable [@modrak2025]. The truth is inside the central 95% interval when its rank is `r min(covered)` to `r max(covered)` of 0 to `r L`, which uniform ranks give with probability `r fmt(cov_exp)`. Uniformity was also tested with a chi-square test over ten bins of ranks where a group had at least `r chisq_min` fits, and with the simultaneous bands of the ECDF difference [@sailynoja2022]. No group of fits was chosen using the true values, which would make the ranks non-uniform even for a correct sampler.
+We ranked each parameter, the EC10, the range EC50, the NEC of `nec4param` and `nec3param`, and the NSEC among L = `r L` posterior draws. The NSEC depends on the data through its reference, but it remains a valid test quantity because, given the data, the true parameters and the posterior draws are exchangeable [@modrak2025]. The truth is inside the central 95% interval when its rank is `r min(covered)` to `r max(covered)` of 0 to `r L`, which uniform ranks give with probability `r fmt(cov_exp)`. Uniformity was also tested with a chi-square test over `r word(part4_chisq_bins)` bins of ranks where a group had at least `r chisq_min` fits, and with the simultaneous bands of the ECDF difference [@sailynoja2022]. No group of fits was chosen using the true values, which would make the ranks non-uniform even for a correct sampler.
 
 ### Calibration grouped by an independent fit
 
