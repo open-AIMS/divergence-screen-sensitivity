@@ -232,18 +232,19 @@ sbc_cell_prior_types <- function(design) {
   out
 }
 
-#' Add the prior set to every table of a collated list that lacks it
+#' Add the prior set to every row of a collated list that lacks it
 #'
 #' A table keyed by `scenario` takes the scenario's set, one keyed by `cell`
 #' with SBC cell names the cell's set; tables with neither are left as they
-#' are. Stops if a row has no definition.
+#' are. A row that already has a set keeps it. Stops if a row has neither a
+#' set nor a definition, or if its set differs from the definition.
 #' @param tables A collated list, as read with `readRDS()`.
 #' @noRd
 add_prior_type <- function(tables, design) {
   sp <- scenario_prior_types(design)
   cp <- sbc_cell_prior_types(design)
   lapply(tables, function(t) {
-    if (!is.data.frame(t) || "prior_type" %in% names(t)) return(t)
+    if (!is.data.frame(t)) return(t)
     key <- if ("scenario" %in% names(t)) {
       "scenario"
     } else if ("cell" %in% names(t) && any(t$cell %in% cp$cell)) {
@@ -253,6 +254,17 @@ add_prior_type <- function(tables, design) {
     }
     lookup <- if (key == "scenario") sp else cp
     pt <- lookup$prior_type[match(t[[key]], lookup[[key]])]
+    if ("prior_type" %in% names(t)) {
+      # Keep a stored set where the lookup has none; compare only where both exist.
+      old <- t$prior_type
+      bad <- !is.na(old) & !is.na(pt) & old != pt
+      if (any(bad)) {
+        stop("stored prior set differs from its definition for ", key, " ",
+             paste(unique(t[[key]][bad]), collapse = ", "), call. = FALSE)
+      }
+      pt[!is.na(old)] <- old[!is.na(old)]
+      if (!anyNA(old)) return(t)
+    }
     if (anyNA(pt)) {
       stop("no prior set defined for ", key, " ",
            paste(unique(t[[key]][is.na(pt)]), collapse = ", "), call. = FALSE)
