@@ -11,37 +11,39 @@
 # it, in whole GiB (`--mem` takes G as GiB), and not below the floor listed,
 # which keeps room where a production block is longer than the pilot's. The
 # time limit is at least twice the longest block's expected run time, rounded
-# up to half an hour, and at least an hour (half an hour for prep).
-# `hpc/part3-hpc.sh submit` reads both from the table. recfit's
-# pipe_superseded.txt has no row, so that `submit` refuses it.
+# up to half an hour, and at least an hour (half an hour for prep). It is then
+# multiplied by the row's time_factor and rounded up to half an hour again;
+# families takes 1.5 (plan section 12, item 9). `hpc/part3-hpc.sh submit`
+# reads both from the table. recfit's pipe_superseded.txt has no row, so that
+# `submit` refuses it.
 peaks <- utils::read.csv(text = "
-dir,file,floor_gb,peak_gib,peak_jobs
-dense,prep.txt,6,2.53,953474
-dense,pipe.txt,16,14.19,953475 953503
-dense,single.txt,4,1.86,953502
-dense,single_d1r3.txt,4,2.54,957542
-dense,sbc.txt,8,3.89,953504
-dense,fine_first.txt,16,14.16,957176 957177
-dense,fine.txt,16,14.16,957176 957177
-priorset,prep.txt,4,0.96,957312
-priorset,pipe.txt,16,13.34,957321 957346
-priorset,pipe_dense.txt,20,18.18,957321 957346
-priorset,pipe_bin.txt,16,13.71,957330 957347
-priorset,single.txt,4,2.53,957331
-priorset,sbc.txt,8,5.58,957348
-sbc2,sbc2_part4-part5.txt,6,2.63,953506
-sbc2,sbc2_priorset.txt,6,2.63,953506
-sbc2,sbc2_logaxis.txt,6,2.63,953506
-sbc2,sbc2_dense.txt,6,2.63,953506
-stacking,stacking.txt,10,7.07,953513
-recfit,prep.txt,4,2.80,957580
-recfit,pipe.txt,16,9.56,957579
-recfit,sbc.txt,6,2.61,957587
-families,prep.txt,4,2.83,958515
-families,pipe.txt,16,12.71,958516 958519
-families,pipe_all.txt,24,15.74,958517 958520
-families,sbc.txt,8,6.32,958518 960037
-families,sbc2.txt,6,1.95,958521
+dir,file,floor_gb,peak_gib,time_factor,peak_jobs
+dense,prep.txt,6,2.53,1,953474
+dense,pipe.txt,16,14.19,1,953475 953503
+dense,single.txt,4,1.86,1,953502
+dense,single_d1r3.txt,4,2.54,1,957542
+dense,sbc.txt,8,3.89,1,953504
+dense,fine_first.txt,16,14.16,1,957176 957177
+dense,fine.txt,16,14.16,1,957176 957177
+priorset,prep.txt,4,0.96,1,957312
+priorset,pipe.txt,16,13.34,1,957321 957346
+priorset,pipe_dense.txt,20,18.18,1,957321 957346
+priorset,pipe_bin.txt,16,13.71,1,957330 957347
+priorset,single.txt,4,2.53,1,957331
+priorset,sbc.txt,8,5.58,1,957348
+sbc2,sbc2_part4-part5.txt,6,2.63,1,953506
+sbc2,sbc2_priorset.txt,6,2.63,1,953506
+sbc2,sbc2_logaxis.txt,6,2.63,1,953506
+sbc2,sbc2_dense.txt,6,2.63,1,953506
+stacking,stacking.txt,10,7.07,1,953513
+recfit,prep.txt,4,2.80,1,957580
+recfit,pipe.txt,16,9.56,1,957579
+recfit,sbc.txt,6,2.61,1,957587
+families,prep.txt,4,2.83,1.5,958515
+families,pipe.txt,16,12.71,1.5,958516 958519
+families,pipe_all.txt,24,15.74,1.5,958517 958520
+families,sbc.txt,8,6.32,1.5,958518 960037
+families,sbc2.txt,6,1.95,1.5,958521
 ", stringsAsFactors = FALSE)
 blocks <- c(dense = "blocks.csv", priorset = "blocks.csv", stacking = "blocks.csv",
             recfit = "blocks.csv", families = "blocks.csv")
@@ -77,6 +79,7 @@ rows <- lapply(seq_len(nrow(peaks)), function(k) {
   block_min <- units * sec / 60
   floor_min <- if (p$file == "prep.txt") 30 else 60
   limit <- max(floor_min, 30 * ceiling(2 * max(block_min) / 30))
+  limit <- 30 * ceiling(p$time_factor * limit / 30)
   data.frame(file = p$file, tasks = nrow(t), units = sum(units),
              seconds_per_unit = round(sum(units * sec) / sum(units), 1),
              mean_block_min = round(mean(block_min), 1),

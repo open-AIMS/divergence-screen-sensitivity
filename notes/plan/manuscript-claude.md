@@ -325,7 +325,8 @@ made in implementing it, each with its reason:
   128 s, and two of those tasks reached their one-hour limit and were
   completed by a rerun (960037). The blocks (`blocks.csv`) now come from the pilot means,
   without dataset 1 of a scenario, and each leaves a minute of its hour for
-  compiling; the requests (`requests.csv`) come from the pilot peaks. The
+  compiling; the requests (`requests.csv`) come from the pilot peaks, with
+  time limits 1.5 times those of the general rule (section 12, item 9). The
   production files start at dataset 4 and draw 11 and total about 587
   task-hours (pipeline 150, `all` set 250, first SBC runs 156, second runs
   31), four CPUs a task. `pilot.csv` now gives the pilot's size under the
@@ -689,6 +690,15 @@ while later batches are prepared.
    from, are recorded in a committed table beside it, and the submission
    reads its requests from that table. Time limits allow at least twice the
    pilot mean of a block, and memory at least 25% above the pilot peak.
+   For `families` the limits are 1.5 times those of this rule, rounded up to
+   half an hour (RF, 2026-11-30), because the production arrays of batch 1
+   took 1.2–2 times the run time expected from their pilots, and tasks in
+   several of those arrays reached their limits. The `families` production
+   arrays were submitted with `hpc/part3-hpc.sh array`, with the time limit
+   given on the command line: `pipe.txt` 3:00:00 (job 963097), `pipe_all.txt` 4:00:00
+   (963112), `sbc.txt` 3:00:00 (963099 and its rerun 963108) and `sbc2.txt`
+   2:30:00 (963110). `requests.csv` gives the same limits, and an hour for
+   `prep.txt`, which production does not rerun.
    Order: each `prep.txt` before its `sbc.txt`; `fine_first.txt` before
    `fine.txt`; the prior-set collation only after the stored dense, fine and
    log-axis outputs it is compared with are complete and fetched.
