@@ -5,17 +5,19 @@
 #
 # Writes hpc/<analysis>-tasks/requests.csv for the dense, priorset, sbc2,
 # stacking, recfit and families task files. Seconds per dataset or draw are the pilot means in the
-# task directory's blocks file; a prep line takes about a minute (32-56 s in
+# task directory's blocks file, or for a file listed in `measured` the means
+# of its production run; a prep line takes about a minute (32-56 s in
 # the dense and prior-set pilots). Peak memory is the largest MaxRSS (sacct)
-# of the pilot jobs named, in GiB. The memory request is at least 25% above
-# it, in whole GiB (`--mem` takes G as GiB), and not below the floor listed,
-# which keeps room where a production block is longer than the pilot's. The
-# time limit is at least twice the longest block's expected run time, rounded
-# up to half an hour, and at least an hour (half an hour for prep). It is then
-# multiplied by the row's time_factor and rounded up to half an hour again;
-# families takes 1.5 (plan section 12, item 9). `hpc/part3-hpc.sh submit`
-# reads both from the table. recfit's pipe_superseded.txt has no row, so that
-# `submit` refuses it.
+# of the jobs named, in GiB: the pilot's, or for stacking.txt its production
+# jobs, whose figures its pilot_* columns then give. The memory request is at
+# least 25% above it, in whole GiB (`--mem` takes G as GiB), and not below
+# the floor listed, which keeps room where a production block is longer than
+# the pilot's. The time limit is at least twice the longest block's expected
+# run time, rounded up to half an hour, and at least an hour (half an hour for
+# prep). It is then multiplied by the row's time_factor and rounded up to half
+# an hour again; families takes 1.5 (plan section 12, item 9).
+# `hpc/part3-hpc.sh submit` reads both from the table. recfit's
+# pipe_superseded.txt has no row, so that `submit` refuses it.
 peaks <- utils::read.csv(text = "
 dir,file,floor_gb,peak_gib,time_factor,peak_jobs
 dense,prep.txt,6,2.53,1,953474
@@ -35,7 +37,7 @@ sbc2,sbc2_part4-part5.txt,6,2.63,1,953506
 sbc2,sbc2_priorset.txt,6,2.63,1,953506
 sbc2,sbc2_logaxis.txt,6,2.63,1,953506
 sbc2,sbc2_dense.txt,6,2.63,1,953506
-stacking,stacking.txt,10,7.07,1,953513
+stacking,stacking.txt,10,18.48,1,957990 959818
 recfit,prep.txt,4,2.80,1,957580
 recfit,pipe.txt,16,9.56,1,957579
 recfit,sbc.txt,6,2.61,1,957587
@@ -44,6 +46,15 @@ families,pipe.txt,16,12.71,1.5,958516 958519
 families,pipe_all.txt,24,15.74,1.5,958517 958520
 families,sbc.txt,8,6.32,1.5,958518 960037
 families,sbc2.txt,6,1.95,1.5,958521
+", stringsAsFactors = FALSE)
+# Means by scenario of `meta$seconds` in data/stacking/stacking_tables.rds. Keep
+# them here, not in blocks.csv, whose blocks define the stacking.txt that ran.
+measured <- utils::read.csv(text = "
+dir,file,name,seconds
+stacking,stacking.txt,B_T1,650.187
+stacking,stacking.txt,B_T2,604.051
+stacking,stacking.txt,T1_geo_r3_p70_log,501.198
+stacking,stacking.txt,T2_geo_r3_p70_log,517.085
 ", stringsAsFactors = FALSE)
 blocks <- c(dense = "blocks.csv", priorset = "blocks.csv", stacking = "blocks.csv",
             recfit = "blocks.csv", families = "blocks.csv")
@@ -63,7 +74,8 @@ rows <- lapply(seq_len(nrow(peaks)), function(k) {
     units <- rep(1L, nrow(t))
   } else {
     bf <- if (p$dir == "sbc2") sbc2_blocks[[p$file]] else blocks[[p$dir]]
-    b <- utils::read.csv(file.path(dir, bf), stringsAsFactors = FALSE)
+    b <- measured[measured$dir == p$dir & measured$file == p$file, c("name", "seconds")]
+    if (!nrow(b)) b <- utils::read.csv(file.path(dir, bf), stringsAsFactors = FALSE)
     key <- if ("cell" %in% names(b)) b$cell else b$name
     want <- t$name
     # A name with blocks under two routes, such as the first and second SBC

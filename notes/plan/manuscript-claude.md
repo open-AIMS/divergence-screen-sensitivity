@@ -353,6 +353,25 @@ made in implementing it, each with its reason:
   depends on this analysis.
 - The stored sets only, each under the prior set it was fitted with; no
   prior-set variant is added for stacking.
+- Size: the pilot (job 953513, datasets 1–5 of each scenario, at bd160b83)
+  took a mean of 151 s a dataset, with a largest MaxRSS of 7.07 GiB. The
+  blocks of 15 datasets in `blocks.csv` and `stacking.txt` were set from its
+  scenario means, and requests of 1:30:00 and 10G, for 8.4 task-hours, from
+  its means and peak. Unlike the pilot's, the production runner rebuilds
+  each route's set without `ecxll5` and again with its section 11 refit
+  (`stacking_set()`). The 200 production datasets took 337–945 s each
+  (median 557 s, mean 568 s, scenario means 501–650 s; `meta$seconds` in
+  `data/stacking/stacking_tables.rds`), 31.6 task-hours in all. In job
+  957990 (1:30:00, 10G), 12 of the 16 tasks reached their time limit. A task
+  skips a dataset whose output exists, so all 16 lines were resubmitted at
+  2:30:00 and 16G as job 959818, which completed them. The two jobs used
+  21.5 and 11.7 task-hours (sacct). The largest MaxRSS recorded by sacct was
+  18.48 GiB in 957990 and 16.36 GiB in 959818, yet no task of 957990 failed
+  for lack of memory under its 10G request, so MaxRSS is taken as an upper
+  figure on this cluster. `requests.csv` gives what the rule of section 12,
+  item 9 yields from the production scenario means and the larger MaxRSS:
+  5:30:00 and 24G, for 31.6 task-hours. `blocks.csv` keeps the pilot means,
+  because its blocks define the `stacking.txt` that production ran.
 
 ## 8. Dense design (`dense`)
 
@@ -698,7 +717,10 @@ while later batches are prepared.
    given on the command line: `pipe.txt` 3:00:00 (job 963097), `pipe_all.txt` 4:00:00
    (963112), `sbc.txt` 3:00:00 (963099 and its rerun 963108) and `sbc2.txt`
    2:30:00 (963110). `requests.csv` gives the same limits, and an hour for
-   `prep.txt`, which production does not rerun.
+   `prep.txt`, which production does not rerun. For `stacking`, whose
+   production run is complete, `requests.csv` gives the rule's requests for
+   the production seconds and peak, and the submissions are recorded in
+   section 7.
    Order: each `prep.txt` before its `sbc.txt`; `fine_first.txt` before
    `fine.txt`; the prior-set collation only after the stored dense, fine and
    log-axis outputs it is compared with are complete and fetched.

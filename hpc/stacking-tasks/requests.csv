@@ -1,2 +1,2 @@
 "file","tasks","units","seconds_per_unit","mean_block_min","max_block_min","task_hours","time_limit","memory_gb","pilot_peak_gib","pilot_jobs"
-"stacking.txt",16,200,150.9,31.4,41.4,8.4,"1:30:00",10,7.07,"953513"
+"stacking.txt",16,200,568.1,118.4,162.5,31.6,"5:30:00",24,18.48,"957990 959818"
