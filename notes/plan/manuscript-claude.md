@@ -337,9 +337,19 @@ made in implementing it, each with its reason:
 - Run after the `ecxll5` refits of section 11. Each set is the stored fits of
   the other equations (bd160b83, unchanged by #600) with the refitted
   `ecxll5` of section 11, whose refits store their pointwise log-likelihood
-  for this purpose. The guards check the commit of every fit read, not only
-  of the stacking run, and the pseudo-BMA comparison is against the averages
-  recomputed in section 11.
+  for this purpose. The guards check the commit of the stacking run and of
+  each `ecxll5` refit it read. For the stored fits they check the commit of
+  one pipeline file per dataset: Part 2's refit summary, or the log-axis
+  output file. Part 2's primary sets were written by its primary tasks, whose
+  commit is not in the stacking record; Part 2's collation accepts only
+  bd160b83 in the summaries those tasks wrote, and `meta$bayesnec_sha` of
+  `data/part2/part2_tables.rds` is bd160b83 alone. The pseudo-BMA rows are
+  compared with the averages recomputed in section 11 for the same datasets,
+  and the collation stops unless the rows pair one to one with no compared
+  value missing on one side only. The stacking weights depend on the
+  optimiser in `loo`, and the production tasks ran `loo` 2.10.1. The version
+  was read from the logs of all 32 tasks of jobs 957990 and 959818, because
+  the outputs' `session` record does not include `loo`.
 - First check whether the fitted model sets of the log-axis `geo_r3_p70` and
   the `R15_r2_p70` cells (Part 2 arm B) are on the HPC with their pointwise
   log-likelihoods (or `loo` objects). If not, refit those 2 × 2 × 50 datasets

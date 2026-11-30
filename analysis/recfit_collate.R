@@ -56,8 +56,9 @@ if (any(vapply(new, function(o) is.null(o$seed) || is.null(o$data_seed), logical
 guard_outputs(new, scenarios, function(s, rep) recfit_simulate(s, design, rep),
               label = "recfit outputs")
 guard_commit(new, guard_allowed_commits(), "recfit outputs")
-if (any(vapply(new, function(o) is.null(o$inputs), logical(1)))) {
-  stop("recfit outputs without a record of the fits they read", call. = FALSE)
+roles <- c("ecxll5_primary", "ecxll5_refit", "stored")
+if (any(vapply(new, function(o) !identical(sort(o$inputs$role), roles), logical(1)))) {
+  stop("recfit outputs without one record of each kind of fit they read", call. = FALSE)
 }
 inputs <- dplyr::bind_rows(lapply(new, function(o) {
   cbind(scenario = o$scenario, rep = o$rep, o$inputs[, c("role", "bayesnec_sha")],

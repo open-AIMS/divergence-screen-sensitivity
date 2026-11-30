@@ -177,10 +177,36 @@ guard_complete <- function(names, numbers, expected, partial = FALSE, label = "o
        paste(utils::head(bad, 20), collapse = "\n"), call. = FALSE)
 }
 
+#' Stop unless the rows of two tables pair one to one
+#'
+#' Every row of `a` and of `b` must match exactly one row of the other on
+#' `keys`, and each column of `cols` must be NA in both rows of a pair or in
+#' neither. Filter out rows that are not meant to pair before calling.
+#' @noRd
+guard_pairs <- function(a, b, keys, cols = character(), label = "comparison") {
+  key <- function(d) do.call(paste, c(unname(as.list(d[keys])), sep = "\r"))
+  ka <- key(a)
+  kb <- key(b)
+  i <- match(ka, kb)
+  one_sided <- vapply(cols, function(cl) {
+    sum(!is.na(i) & xor(is.na(a[[cl]]), is.na(b[[cl]][i])))
+  }, numeric(1))
+  n <- c("keys repeated in the first table" = sum(duplicated(ka)),
+         "keys repeated in the second table" = sum(duplicated(kb)),
+         "rows of the first table without a match" = sum(is.na(i)),
+         "rows of the second table without a match" = sum(!kb %in% ka),
+         stats::setNames(one_sided, paste("pairs with", cols, "NA on one side only")))
+  if (any(n > 0)) {
+    stop(label, ": ", paste(n[n > 0], names(n)[n > 0], collapse = "; "), call. = FALSE)
+  }
+  invisible(length(ka))
+}
+
 #' Stop when a table's rule verdicts differ from the current thresholds
 #'
 #' Recomputes every `pass_<rule>` column of an equation table from its
-#' diagnostics with `passes_rule()` and the `div_max` of `rules`.
+#' diagnostics with `passes_rule()` and the `div_max` of `rules`. A stored
+#' verdict of NA differs from a recomputed TRUE or FALSE.
 #' @noRd
 guard_rules <- function(eq, rules = part3_rules(), label = "rule verdicts") {
   if (is.null(eq) || !nrow(eq)) return(invisible(0L))
@@ -194,7 +220,8 @@ guard_rules <- function(eq, rules = part3_rules(), label = "rule verdicts") {
     col <- paste0("pass_", r)
     if (!col %in% names(eq)) next
     want <- passes_rule(eq, rules$div_max[rules$rule == r])
-    n <- sum(eq[[col]] != want, na.rm = TRUE)
+    got <- eq[[col]]
+    n <- sum(xor(is.na(got), is.na(want)) | (got != want) %in% TRUE)
     if (n) bad <- c(bad, sprintf("%s: %d rows", r, n))
   }
   guard_stop(bad, label)

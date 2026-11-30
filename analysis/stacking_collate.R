@@ -20,8 +20,9 @@
 #   section 11 with the refitted `ecxll5` (data/recfit/recfit_tables.rds);
 # - `meta`.
 # Every table has a `prior_type` column. Stops if an output differs from the
-# current definitions or was not made at the production bayesnec commit, or
-# if a scenario lacks datasets here or in data/recfit (R/guard.R). `--partial`
+# current definitions or was not made at the production bayesnec commit, if
+# a scenario lacks datasets here or in data/recfit, or if a pseudo-BMA row
+# does not pair with one row of data/recfit (R/guard.R). `--partial`
 # (pilots only) reports incomplete scenarios, or an absent data/recfit, instead
 # of stopping.
 args <- commandArgs(trailingOnly = TRUE)
@@ -53,8 +54,9 @@ eq <- dplyr::bind_rows(lapply(res, function(o) tag(o, o$eq)))
 avg <- dplyr::bind_rows(lapply(res, function(o) tag(o, o$avg)))
 guard_avg_seeds(avg, scenarios, "stacking averages")
 guard_commit(res, guard_allowed_commits(), "stacking outputs")
-if (any(vapply(res, function(o) is.null(o$inputs), logical(1)))) {
-  stop("stacking outputs without a record of the fits they read", call. = FALSE)
+roles <- c("ecxll5_primary", "ecxll5_refit", "stored")
+if (any(vapply(res, function(o) !identical(sort(o$inputs$role), roles), logical(1)))) {
+  stop("stacking outputs without one record of each kind of fit they read", call. = FALSE)
 }
 inputs <- dplyr::bind_rows(lapply(res, function(o) {
   cbind(scenario = o$scenario, rep = o$rep, o$inputs[, c("role", "bayesnec_sha")],
@@ -83,8 +85,16 @@ keys <- c("scenario", "rep", "route", "rule")
 cols <- c("weight_removed", "ne_q50", "ec10_q50", "ec50_q50", "ec50r_q50", "draw_seed")
 pipe <- read_stored_cells(design, sc$scenario, partial)$avg
 repro <- if (NROW(pipe)) {
-  pipe <- pipe[, c(keys, cols)]
   mine <- avg[avg$method == "pseudobma", c(keys, cols)]
+  # data/recfit also holds datasets 51-100 of B_T1 and B_T2, which are not stacked.
+  ds <- function(d) paste(d$scenario, d$rep)
+  pipe <- pipe[ds(pipe) %in% ds(mine), c(keys, cols)]
+  if (partial && !all(ds(mine) %in% ds(pipe))) {
+    message("stacking: partial collation, ", length(setdiff(ds(mine), ds(pipe))),
+            " datasets not in data/recfit left out of the comparison")
+    mine <- mine[ds(mine) %in% ds(pipe), ]
+  }
+  guard_pairs(mine, pipe, keys, cols, "stacking pseudo-BMA rows against data/recfit")
   m <- dplyr::inner_join(mine, pipe, by = keys, suffix = c("", "_pipe"))
   data.frame(scenario = m$scenario, rep = m$rep, route = m$route, rule = m$rule,
              max_abs_diff = apply(abs(as.matrix(m[, cols]) -
