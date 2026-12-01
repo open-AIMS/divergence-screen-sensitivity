@@ -79,12 +79,14 @@ Collated to `data/logaxis/logaxis_tables.rds` (40718b9, 2026-11-26: 600
 datasets and 6,000 SBC draws at bd160b83, every guard passed, checked
 independently from the raw outputs). `analysis/ruling_evidence.R` reads the
 log-axis cells in place of their concentration-axis counterparts.
-`notes/divergence-ruling.md` is updated now with provisional numbers from
+`notes/divergence-ruling.md` was updated with provisional numbers from
 `ruling_evidence.R --provisional` (bd160b83 values, before the `ecxll5`
 refits), and once more from `data/recfit` and `sbc2` (RF, 2026-11-26), so
-that the first batch does not wait for the refits; no run in it depends on
+that the first batch did not wait for the refits; no run in it depends on
 which limit the evidence supports. The note gives its evidence separately for
-each prior set (RF, 2026-11-26).
+each prior set (RF, 2026-11-26). It was updated from `data/recfit` and `sbc2`
+on 2026-12-01, when RF kept the 20% limit; its record numbers remain those of
+Part 1 until the record refits of section 11.
 
 ## 3. Second SBC runs (`sbc2`)
 
@@ -97,9 +99,12 @@ ranked draws given the data.
   is symmetric.
 - Cells: `R15_r2_p70__*` (Part 4, 7 equations × 500); `geo_r3_p70_log__*` and
   `geo_r3_full_log__*` (7 × 500 each); `binfull_t15_log1p__*` and
-  `binfull_t60_log1p__*` (5 × 300 each); and the new SBC cells of sections 5, 6
-  and 8. The concentration-axis cells of `geo_r3_p70`, `geo_r3_full` and the
-  `binfull` concentration cells are superseded and not rerun.
+  `binfull_t60_log1p__*` (5 × 300 each); and the new SBC cells of sections 8
+  and 10. The second runs of the SBC cells of section 6 are made and collated
+  within `families` (`families_tables.rds`), and those of section 5 will be
+  collated when `betaprior` is built, not in `sbc2`. The concentration-axis
+  cells of `geo_r3_p70`, `geo_r3_full` and the `binfull` concentration cells
+  are superseded and not rerun.
 - Primary summary: coverage of EC10, range EC50, NEC and NSEC, and of `beta`,
   of the first run's ranks binned by the second run's divergent share, bins
   `c(-Inf, 0, 0.00125, 0.01, 0.05, 0.10, 0.20, 0.40, Inf)`, with Clopper–Pearson
@@ -694,7 +699,8 @@ while later batches are prepared.
    `notes/divergence-ruling.md` is updated; any change in the evidence for the
    20% limit goes to RF first (section 2). Closed 2026-11-26 (1456e93): RF
    saw the change, the note gives provisional numbers by prior set, and it is
-   updated once more from `data/recfit` and `sbc2`.
+   updated once more from `data/recfit` and `sbc2`. Updated from `data/recfit`
+   and `sbc2` on 2026-12-01, after RF ruled that the 20% limit stays.
 2. The `ecxll5` investigation (`bayesnec` #600; full report in the main
    `bayesnec` checkout, `ignore/ecxll5/check_report.txt`) has been read by RF, who rules whether anything
    in the simulations changes: for example how a failed `ecxll5` fit is

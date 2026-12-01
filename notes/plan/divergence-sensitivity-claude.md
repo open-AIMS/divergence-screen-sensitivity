@@ -326,7 +326,7 @@ observations per concentration or three (the most common adequate replication of
 continuous records); spacing, `R15`'s levels (0, 0.125, 0.25, 0.625, 0.75, 1) or a geometric
 series with ratio 2 and six levels (0, 1/16, 1/8, 1/4, 1/2, 1), the most common spacing and
 number of levels. The true `nec` (0.185) and `ec50` (0.214) lie between 0.125 and 0.25 in both
-spacings. Priors follow the reanalysis rule (D134): `prior_type = "regularizing"` where some
+spacings. Priors follow the reanalysis's rule: `prior_type = "regularizing"` where some
 concentration has fewer than three observations, `"uninformative"` otherwise, fixed per scenario
 from dataset 0 with `get_priors()` as in Part 2. Fifty datasets per scenario (100 if the pilot
 shows that is affordable). In order of priority, each for T1 and T2:
@@ -368,7 +368,7 @@ The binomial records (45% of the 51) decline fully with one observation per conc
 and a median of 0.17 of their weight fails `p0125` in their primary sets. A binomial design is
 the next step, after the gaussian designs: it needs a trials term in the simulation, the
 formula and the priors, and the reanalysis' prior rule for them (`uninformative` in all 23
-binomial records) differs from D134 as stated for continuous responses. Scenario indices (seeds) are 201 onwards in the row order of
+binomial records) differs from the rule stated above for continuous responses. Scenario indices (seeds) are 201 onwards in the row order of
 `part3_scenarios()`.
 
 ### Rules, averaging and scoring
@@ -377,7 +377,9 @@ binomial records) differs from D134 as stated for continuous responses. Scenario
 and `p20000` (fail when `n_div / ndraws` exceeds 0.5%, 1%, 2%, 5%, 10% or 20%; Rhat and ESS
 criteria as before). Seeds of rule `j` for dataset `i` and route `s`: `5e8 + 1e5 index + 100 i
 + 10 s + j` for `j` up to 5 (as in Part 2) and `5e8 + 1e5 index + 100 i + 10 s + 50 + (j - 5)`
-for the added rules, so no seed is shared. Part 2's arm B fits are averaged again under all 11
+for the added rules, so no seed is shared, except that where no equation of a dataset is
+refitted the refit route's rows copy the primary route's, seed included. Part 2's arm B fits
+are averaged again under all 11
 rules (`part3_reaverage_b()`); the first five must reproduce Part 2's averages exactly.
 Averaging and per-equation estimates as in Part 2 (`part2_average_fit()`, with the rules
 table passed through). Scores as in Part 2 for each average, plus each equation's own error
@@ -432,7 +434,7 @@ fits that diverge.
 - Data: the design's concentrations and replication, `y = f(x; theta) + N(0, sigma)`, seed
   `7e8 + 1e4 cell + i`. The fit uses an independent seed, `8e8 + 1e4 cell + i`.
 - Fitting: the Part 3 primary settings; where the fit fails the 0.125% rule, also the refit
-  settings (D126: `adapt_delta = 0.99`, `max_treedepth = 12`, 16,000 iterations, 8,000 warm-up,
+  settings (the reanalysis's: `adapt_delta = 0.99`, `max_treedepth = 12`, 16,000 iterations, 8,000 warm-up,
   thinning 4) with `update()`. Both routes are kept, with the divergent share, Rhat and ESS of
   each. Fits are not stored (implementation choice: the ranks and diagnostics are all the
   analysis needs, and 10,500 fits would add about 10 GB of small files on scratch).
