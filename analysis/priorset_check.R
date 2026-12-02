@@ -26,6 +26,7 @@ for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
   source(f)
 }
 design <- part2_read_design()
+p0125 <- with(divergence_rules(), div_max[rule == "p0125"])
 x <- read_collated(if (length(args)) args[1] else "data/priorset/priorset_tables.rds",
                    design)
 pct <- function(m) round(100 * (exp(m) - 1))
@@ -90,12 +91,12 @@ a <- dplyr::bind_rows(
   dplyr::mutate(design = ifelse(grepl("^A_D1_r3_", scenario), "D1_r3",
                                 ifelse(grepl("_D1_", scenario), "D1", "dense")),
                 e_ne = log(ifelse(ne_p_cens >= 0.5, Inf, ne_q50) / truth_ne),
-                e_ec10 = log(ifelse(ec10_p_cens >= 0.5, Inf, ec10_q50) / truth_ec10))
+                e_ec10 = log(ifelse(ec10_p_cens >= 0.5, Inf, ec10_q50) / truth_ec10),
+                fail_p0125 = !passes_rule(dplyr::pick(div_ratio, max_rhat, min_ess), p0125))
 a |>
   dplyr::group_by(design, prior_type, stage) |>
   dplyr::summarise(n = dplyr::n(), median_div = signif(stats::median(div_ratio), 2),
-                   fail_p0125 = round(mean(div_ratio > 0.00125 | max_rhat > 1.01 |
-                                             min_ess < 400), 2),
+                   fail_p0125 = round(mean(fail_p0125), 2),
                    above_20 = round(mean(div_ratio > 0.2), 3),
                    ne = pct(stats::median(e_ne)), ec10 = pct(stats::median(e_ec10)),
                    .groups = "drop") |>
