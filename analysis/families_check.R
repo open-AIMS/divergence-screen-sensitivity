@@ -200,7 +200,7 @@ if (NROW(w)) {
                      above_half = round(mean(hormesis > 0.5), 2), .groups = "drop") |>
     as.data.frame() |> print(row.names = FALSE)
   cat("Median weight of each hormesis equation under rule none, and its divergent",
-      "share in the default fits\n")
+      "share on that route\n")
   he <- w |>
     dplyr::filter(hormesis, rule == "none") |>
     dplyr::group_by(design, prior_type, route, model) |>
