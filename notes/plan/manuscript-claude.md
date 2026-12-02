@@ -342,6 +342,19 @@ made in implementing it, each with its reason:
   task-hours (pipeline 150, `all` set 250, first SBC runs 156, second runs
   31), four CPUs a task. `pilot.csv` now gives the pilot's size under the
   pilot means; the limits it was submitted with are those of 3f2557b.
+- Production (jobs 963097, 963099, 963110 and 963112, 2026-11-30 to
+  2026-12-01, code of 3f2557b): every task completed within its limit. The
+  longest took 89 of 180 minutes (`pipe.txt`), 126 of 240 (`pipe_all.txt`),
+  135 of 180 (`sbc.txt`) and 21 of 150 (`sbc2.txt`), and the four arrays
+  used 624 task-hours by sacct, against 587 estimated. The rerun of
+  `sbc.txt` queued in advance (963108) found every first run written and
+  fitted nothing. The outputs were collated in full on 2026-12-02
+  (`data/families/families_tables.rds`) and checked by an agent that wrote
+  none of the code. It rebuilt every table from the raw outputs without
+  `R/` (largest difference 0), rebuilt the weights of the 16,407 reweighted
+  averages from `lpd` with `loo::pseudobma_weights()`, simulated the 800
+  datasets again from their seeds, and reproduced all 1,347 printed rows of
+  `analysis/families_check.R`.
 
 ## 7. Stacking (`stacking`)
 
