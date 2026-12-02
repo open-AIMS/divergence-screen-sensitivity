@@ -2683,7 +2683,7 @@ Table 1: Designs of the model-average arm. A design is named by its levels, its
 </section>
 <section id="calibration-grouped-by-an-independent-fit" class="level3">
 <h3 class="anchored" data-anchor-id="calibration-grouped-by-an-independent-fit">Calibration grouped by an independent fit</h3>
-<p>A fit’s own divergent share comes from the run whose draws are ranked, which could bias the ranks within a group of fits. Each SBC dataset was therefore fitted a second time at the default sampler settings with a different seed, and the ranks of the first fit were grouped by the divergent share of the second (none, up to 0.125%, 0.125–1%, 1–5%, 5–10%, 10–20%, 20–40% and above 40%). Given the data, the second sampler is independent of the draws of the first fit, so this grouping keeps those ranks uniform for a correct sampler <span class="citation" data-cites="modrak2025">(<a href="#ref-modrak2025" role="doc-biblioref">Modrák et al. 2025</a>)</span>. Coverage in each group is given with a Clopper–Pearson 95% interval, for each prior set separately, beside the grouping by each fit’s own share. <!-- TODO: confirm when implemented: sbc2 is not yet collated. --></p>
+<p>A fit’s own divergent share comes from the run whose draws are ranked, which could bias the ranks within a group of fits. Each SBC dataset was therefore fitted a second time at the default sampler settings with a different seed, and the ranks of the first fit were grouped by the divergent share of the second (none, up to 0.125%, 0.125–1%, 1–5%, 5–10%, 10–20%, 20–40% and above 40%). Given the data, the second sampler is independent of the draws of the first fit, so this grouping keeps those ranks uniform for a correct sampler <span class="citation" data-cites="modrak2025">(<a href="#ref-modrak2025" role="doc-biblioref">Modrák et al. 2025</a>)</span>. Coverage in each group is given with a Clopper–Pearson 95% interval <span class="citation" data-cites="clopper1934">(<a href="#ref-clopper1934" role="doc-biblioref">Clopper and Pearson 1934</a>)</span>, for each prior set separately, beside the grouping by each fit’s own share. <!-- TODO: confirm when implemented: sbc2 is not yet collated. --></p>
 </section>
 <section id="dense-and-fine-designs" class="level3">
 <h3 class="anchored" data-anchor-id="dense-and-fine-designs">Dense and fine designs</h3>
@@ -2715,7 +2715,7 @@ Table 1: Designs of the model-average arm. A design is named by its levels, its
 </section>
 <section id="software-and-package-versions" class="level3">
 <h3 class="anchored" data-anchor-id="software-and-package-versions">Software and package versions</h3>
-<p>The fits were made with <code>bayesnec</code> 3.0.0 <span class="citation" data-cites="fisher2024jss">(<a href="#ref-fisher2024jss" role="doc-biblioref">Fisher et al. 2024</a>)</span>, <code>brms</code> 2.23.0 <span class="citation" data-cites="burkner2017">(<a href="#ref-burkner2017" role="doc-biblioref">Bürkner 2017</a>)</span>, CmdStan 2.39.0 through <code>cmdstanr</code> 0.9.0 and <code>loo</code> 2.10.1, in R 4.6.1. <!-- TODO: confirm when implemented: versions to be read from the session records of the production runs. --> All results were computed at <code>bayesnec</code> commit d7dc65e8, which corrects the curve of <code>ecxll5</code> (<code>bayesnec</code> issue 600). Results first made at commit bd160b83 were brought to that commit by refitting <code>ecxll5</code> in each stored dataset with its original seed and priors and recomputing the averages. When 12 stored datasets were refitted in full, the 312 fits of the other equations had identical draws, and the averages assembled with the refitted <code>ecxll5</code> were within 0.002 of the full refits for the EC10 (Supplementary section S12). <!-- TODO: confirm when implemented: the check against the version released to CRAN, if it differs. --></p>
+<p>The fits were made with <code>bayesnec</code> 3.0.0 <span class="citation" data-cites="fisher2024jss">(<a href="#ref-fisher2024jss" role="doc-biblioref">Fisher et al. 2024</a>)</span>, <code>brms</code> 2.23.0 <span class="citation" data-cites="burkner2017">(<a href="#ref-burkner2017" role="doc-biblioref">Bürkner 2017</a>)</span>, CmdStan 2.39.0 <span class="citation" data-cites="carpenter2017">(<a href="#ref-carpenter2017" role="doc-biblioref">Carpenter et al. 2017</a>)</span> through <code>cmdstanr</code> 0.9.0 <span class="citation" data-cites="gabry2025">(<a href="#ref-gabry2025" role="doc-biblioref">Gabry et al. 2025</a>)</span> and <code>loo</code> 2.10.1 <span class="citation" data-cites="vehtari2017 vehtari2026">(<a href="#ref-vehtari2017" role="doc-biblioref">Vehtari et al. 2017</a>, <a href="#ref-vehtari2026" role="doc-biblioref">2026</a>)</span>, in R 4.6.1 <span class="citation" data-cites="rcoreteam2026">(<a href="#ref-rcoreteam2026" role="doc-biblioref">R Core Team 2026</a>)</span>. <!-- TODO: confirm when implemented: versions to be read from the session records of the production runs. --> All results were computed at <code>bayesnec</code> commit d7dc65e8, which corrects the curve of <code>ecxll5</code> (<code>bayesnec</code> issue 600). Results first made at commit bd160b83 were brought to that commit by refitting <code>ecxll5</code> in each stored dataset with its original seed and priors and recomputing the averages. When 12 stored datasets were refitted in full, the 312 fits of the other equations had identical draws, and the averages assembled with the refitted <code>ecxll5</code> were within 0.002 of the full refits for the EC10 (Supplementary section S12). <!-- TODO: confirm when implemented: the check against the version released to CRAN, if it differs. --></p>
 </section>
 <section id="computing" class="level3">
 <h3 class="anchored" data-anchor-id="computing">Computing</h3>
@@ -2856,14 +2856,26 @@ Betancourt, Michael. 2017. <em>Diagnosing Biased Inference with Divergences</em>
 <div id="ref-burkner2017" class="csl-entry" role="listitem">
 Bürkner, Paul-Christian. 2017. <span>“<span class="nocase">brms</span>: An <span>R</span> Package for <span>Bayesian</span> Multilevel Models Using <span>Stan</span>.”</span> <em>Journal of Statistical Software</em> 80 (1): 1–28. <a href="https://doi.org/10.18637/jss.v080.i01">https://doi.org/10.18637/jss.v080.i01</a>.
 </div>
+<div id="ref-carpenter2017" class="csl-entry" role="listitem">
+Carpenter, Bob, Andrew Gelman, Matthew D. Hoffman, et al. 2017. <span>“<span>Stan</span>: A Probabilistic Programming Language.”</span> <em>Journal of Statistical Software</em> 76 (1): 1–32. <a href="https://doi.org/10.18637/jss.v076.i01">https://doi.org/10.18637/jss.v076.i01</a>.
+</div>
+<div id="ref-clopper1934" class="csl-entry" role="listitem">
+Clopper, C. J., and E. S. Pearson. 1934. <span>“The Use of Confidence or Fiducial Limits Illustrated in the Case of the Binomial.”</span> <em>Biometrika</em> 26 (4): 404–13. <a href="https://doi.org/10.1093/biomet/26.4.404">https://doi.org/10.1093/biomet/26.4.404</a>.
+</div>
 <div id="ref-fisher2024jss" class="csl-entry" role="listitem">
 Fisher, Rebecca, Diego R. Barneche, Gerard F. Ricardo, and David R. Fox. 2024. <span>“<span class="nocase">bayesnec</span>: An <span>R</span> Package for Concentration-Response Modeling and Estimation of Toxicity Metrics.”</span> <em>Journal of Statistical Software</em> 110 (5): 1–41. <a href="https://doi.org/10.18637/jss.v110.i05">https://doi.org/10.18637/jss.v110.i05</a>.
 </div>
 <div id="ref-fisher2023" class="csl-entry" role="listitem">
 Fisher, Rebecca, and David R. Fox. 2023. <span>“Introducing the No-Significant-Effect Concentration.”</span> <em>Environmental Toxicology and Chemistry</em> 42 (9): 2019–28. <a href="https://doi.org/10.1002/etc.5610">https://doi.org/10.1002/etc.5610</a>.
 </div>
+<div id="ref-gabry2025" class="csl-entry" role="listitem">
+Gabry, Jonah, Rok Češnovar, Andrew Johnson, and Steve Bronder. 2025. <em><span class="nocase">cmdstanr</span>: <span>R</span> Interface to <span>“<span>CmdStan</span>”</span></em>. Version 0.9.0. <a href="https://mc-stan.org/cmdstanr/">https://mc-stan.org/cmdstanr/</a>.
+</div>
 <div id="ref-modrak2025" class="csl-entry" role="listitem">
 Modrák, Martin, Angie H. Moon, Shinyoung Kim, et al. 2025. <span>“Simulation-Based Calibration Checking for <span>Bayesian</span> Computation: The Choice of Test Quantities Shapes Sensitivity.”</span> <em>Bayesian Analysis</em> 20 (2): 461–88. <a href="https://doi.org/10.1214/23-BA1404">https://doi.org/10.1214/23-BA1404</a>.
+</div>
+<div id="ref-rcoreteam2026" class="csl-entry" role="listitem">
+R Core Team. 2026. <em><span>R</span>: A Language and Environment for Statistical Computing</em>. Version 4.6.1. R Foundation for Statistical Computing. <a href="https://doi.org/10.32614/R.manuals">https://doi.org/10.32614/R.manuals</a>.
 </div>
 <div id="ref-sailynoja2022" class="csl-entry" role="listitem">
 Säilynoja, Teemu, Paul-Christian Bürkner, and Aki Vehtari. 2022. <span>“Graphical Test for Discrete Uniformity and Its Applications in Goodness-of-Fit Evaluation and Multiple Sample Comparison.”</span> <em>Statistics and Computing</em> 32 (2): 32. <a href="https://doi.org/10.1007/s11222-022-10090-6">https://doi.org/10.1007/s11222-022-10090-6</a>.
@@ -2873,6 +2885,9 @@ Säilynoja, Teemu, Marvin Schmitt, Paul-Christian Bürkner, and Aki Vehtari. 202
 </div>
 <div id="ref-talts2018" class="csl-entry" role="listitem">
 Talts, Sean, Michael Betancourt, Daniel Simpson, Aki Vehtari, and Andrew Gelman. 2018. <em>Validating <span>Bayesian</span> Inference Algorithms with Simulation-Based Calibration</em>. <a href="https://doi.org/10.48550/arXiv.1804.06788">https://doi.org/10.48550/arXiv.1804.06788</a>.
+</div>
+<div id="ref-vehtari2026" class="csl-entry" role="listitem">
+Vehtari, Aki, Jonah Gabry, Måns Magnusson, et al. 2026. <em><span class="nocase">loo</span>: Efficient Leave-One-Out Cross-Validation and <span>WAIC</span> for <span>Bayesian</span> Models</em>. Version 2.10.1. <a href="https://mc-stan.org/loo/">https://mc-stan.org/loo/</a>.
 </div>
 <div id="ref-vehtari2017" class="csl-entry" role="listitem">
 Vehtari, Aki, Andrew Gelman, and Jonah Gabry. 2017. <span>“Practical <span>Bayesian</span> Model Evaluation Using Leave-One-Out Cross-Validation and <span>WAIC</span>.”</span> <em>Statistics and Computing</em> 27 (5): 1413–32. <a href="https://doi.org/10.1007/s11222-016-9696-4">https://doi.org/10.1007/s11222-016-9696-4</a>.
