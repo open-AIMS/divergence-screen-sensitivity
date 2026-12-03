@@ -46,6 +46,7 @@ families,pipe.txt,16,12.71,1.5,958516 958519
 families,pipe_all.txt,24,15.74,1.5,958517 958520
 families,sbc.txt,8,6.32,1.5,958518 960037
 families,sbc2.txt,6,1.95,1.5,958521
+families,pipe_nb900.txt,16,11.83,1.5,968485 968486
 ", stringsAsFactors = FALSE)
 # Means by scenario of `meta$seconds` in data/stacking/stacking_tables.rds. Keep
 # them here, not in blocks.csv, whose blocks define the stacking.txt that ran.
@@ -58,6 +59,8 @@ stacking,stacking.txt,T2_geo_r3_p70_log,517.085
 ", stringsAsFactors = FALSE)
 blocks <- c(dense = "blocks.csv", priorset = "blocks.csv", stacking = "blocks.csv",
             recfit = "blocks.csv", families = "blocks.csv")
+# A file whose blocks are in a file of its own.
+file_blocks <- c(pipe_nb900.txt = "blocks_nb900.csv")
 sbc2_blocks <- c("sbc2_part4-part5.txt" = "blocks_part4-part5.csv",
                  "sbc2_priorset.txt" = "blocks_priorset.csv",
                  "sbc2_logaxis.txt" = "blocks_logaxis.csv",
@@ -73,7 +76,13 @@ rows <- lapply(seq_len(nrow(peaks)), function(k) {
     sec <- rep(60, nrow(t))
     units <- rep(1L, nrow(t))
   } else {
-    bf <- if (p$dir == "sbc2") sbc2_blocks[[p$file]] else blocks[[p$dir]]
+    bf <- if (p$dir == "sbc2") {
+      sbc2_blocks[[p$file]]
+    } else if (p$file %in% names(file_blocks)) {
+      file_blocks[[p$file]]
+    } else {
+      blocks[[p$dir]]
+    }
     b <- measured[measured$dir == p$dir & measured$file == p$file, c("name", "seconds")]
     if (!nrow(b)) b <- utils::read.csv(file.path(dir, bf), stringsAsFactors = FALSE)
     key <- if ("cell" %in% names(b)) b$cell else b$name

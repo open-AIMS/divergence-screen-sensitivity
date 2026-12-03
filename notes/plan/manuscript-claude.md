@@ -442,7 +442,12 @@ made in implementing it, each with its reason:
     `blocks_nb900.csv`; `hpc/families-tasks.R` leaves the cell out, so that
     the files it writes are those that ran. Estimate before the pilot, from
     the production means of `geo_r3_p70_nb_log` (1,173–1,301 s a dataset):
-    200 datasets, 69 task-hours.
+    200 datasets, 69 task-hours. The pilot (jobs 968485–968486, 2026-12-03,
+    code of 0a666a8) fitted datasets 1–3 of each scenario: all 13 equations
+    in every dataset, no refit error, every collate guard passed, 747–902 s
+    a dataset (datasets 2–3) and a peak of 11.8 GiB. `pipe_nb900.txt`, from
+    the pilot means: 52 tasks, datasets 4–50, 43 task-hours, 3 hours and
+    16 GB a task (`hpc/requests.R`, factor 1.5).
   - Collate and check: the cell is collated into `families_tables.rds` with
     the rest, under the same guards; `dispersion_used` gains the row
     `shape_nb900`. `analysis/families_check.R` prints the control coefficient
