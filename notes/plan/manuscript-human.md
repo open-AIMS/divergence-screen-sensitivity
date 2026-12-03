@@ -172,19 +172,31 @@ the calibration check. The 24-equation `all` set, the `bnec()` default, is run
 at two designs in the model-average simulation (section 6). Both are run
 under both prior sets.
 
-A second negative binomial cell is added, because the first cannot be read
+A second negative binomial cell was added, because the first cannot be read
 against the other families without it (RF, 2026-12-03). The first cell takes
 its dispersion from the median of the four negative binomial records, which
 gives a coefficient of variation of 0.25 at the control, against 0.03 to 0.05
 for the Gaussian, Gamma, binomial and beta-binomial cells of the same design.
-Its median NEC error under rule none, which drops no equation, was +88% to
-+172% across the two prior sets and the two routes, against −7 to −10% for the
-other families, so the screen played no part in it. The second cell differs
-from the first only in its shape, 900, which gives a control coefficient of
-variation of 0.05. It is run in the model-average simulation alone (T1 and T2,
-50 datasets each, both prior sets, about 70 task-hours). If its NEC error is
-near the other families', the error of the first cell comes from the noise of
-the data rather than from the negative binomial family.
+Its median NEC error under rule none was +88% to +172% across the two prior
+sets, whether failing equations were dropped at once or refitted first, against
+−7 to −10% for the other families. Rule none removes an equation only for poor
+convergence (Rhat above 1.01 or an effective sample size below 400), never for
+divergent transitions. When failing equations were refitted first, it removed
+no weight in 45 or more of the 50 T1 datasets of each prior set, and at most
+13% of the weight in the rest. The divergence screen therefore did not produce
+this error.
+
+The second cell has the same design and truths as the first, with a shape of
+900, which gives a control coefficient of variation of 0.05. It has datasets
+of its own, and its priors are set from them by the same rule as the first
+cell's. It was run in the model-average simulation alone: T1 and T2, 50
+datasets each, both prior sets, 43 task-hours after a pilot of three datasets.
+Its median NEC error under rule none is −10% and −11% for T1 under the two
+prior sets, near the other families'. The error of the first cell therefore
+comes from the noise of its data, not from the negative binomial family.
+Under the screening rules the second cell gives errors close to the Gamma cell's:
+under rule p0125, for example, its NEC error is −55% and −56%, against −54%
+and −55%.
 
 ### Stacking weights
 

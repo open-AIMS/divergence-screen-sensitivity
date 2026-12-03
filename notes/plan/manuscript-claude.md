@@ -430,7 +430,11 @@ made in implementing it, each with its reason:
   against −7 to −10% for the Gaussian, Gamma, binomial and beta-binomial cells
   of `geo_r3_p70_log` (T1, default route; the cell's EC10 error is 0 to +5%
   and its EC50 error −5 to −6%; `families_check.R` of 2026-12-02). Rule none
-  drops nothing, so the screen plays no part. The truth is correct (NEC
+  drops no equation for its divergent transitions, only those with Rhat above
+  1.01 or ESS below 400 (`R/rules.R`). On the refit route it removed no weight
+  in 46 and 45 of the 50 T1 datasets (regularising, default set) and at most
+  13% in the rest, and the error there was +91% and +172%, so the divergence
+  screen does not produce it. The truth is correct (NEC
   0.1846), and the error comes from NSEC equations that place the NSEC late
   (coordinator's reading of the fits, 2026-12-02). The control
   coefficient of variation (`families_control_cv()`) is 0.253 at shape 16,
@@ -444,10 +448,13 @@ made in implementing it, each with its reason:
     (default T1, T2; regularising T1, T2), within the families reservation.
     Datasets of its own (`data_index` 329 and 330, shared by the two sets, as
     the families cells share theirs); fit seeds from its own index. Same
-    truths (`families_scenarios()` stops otherwise), comparators and fixed
-    priors from dataset 0 as `geo_r3_p70_nb_log`; brms's default on `shape`.
-    The rows are appended by `families_scenarios()` after the 16 families
-    rows, which are unchanged.
+    truths (`families_scenarios()` stops otherwise) and comparators as
+    `geo_r3_p70_nb_log`. Its priors are fixed from its own dataset 0 by the
+    same rule, so 19 of the 43 priors of each scenario differ, all on `top`
+    and `bot` (`nec4param` `top`, T1 default set: gamma(2, 0.00270) against
+    gamma(2, 0.00257)); brms's default on `shape`. `families_scenarios()`
+    adds the rows to the 16 families rows, which are unchanged, and orders
+    all 20 by index.
   - Task files: `hpc/families-nb900-tasks.R` writes `pilot_nb900_1.txt`
     (dataset 1 of each scenario, compiling), `pilot_nb900_2.txt` (datasets
     2–3), `pipe_nb900.txt` (the rest, from the pilot means) and
@@ -462,9 +469,28 @@ made in implementing it, each with its reason:
     16 GB a task (`hpc/requests.R`, factor 1.5).
   - Collate and check: the cell is collated into `families_tables.rds` with
     the rest, under the same guards; `dispersion_used` gains the row
-    `shape_nb900`. `analysis/families_check.R` prints the control coefficient
-    of variation of each `geo_r3_p70_log` design and shows the cell beside
-    the others in the pipeline tables.
+    `shape_nb900`, whose `records` entry names the constant
+    `families_nb_low`. `analysis/families_check.R` prints the control
+    coefficient of variation of each `geo_r3_p70_log` design and shows the
+    cell beside the others in the pipeline tables.
+  - Production (job 968540, 2026-12-03, code of 56fe936): 52 of 52 tasks
+    completed. Three tasks recorded a MaxRSS of 17–21 GiB against the 16 GB
+    requested and completed; a rerun should request 24 GB. The full collation
+    (1,000 pipeline datasets) passed every guard, and the earlier rows of
+    every table are identical to those of the tables committed at 2205a61.
+    An agent that had not written the code reviewed the cell (2026-12-03). It
+    confirmed the scenario rows, the seeds, the shape of the stored datasets
+    (control coefficient of variation 0.0507 over the 600 control values),
+    that each dataset 1–50 was fitted once, the collated tables and the
+    medians below. The wording of this entry and of the human plan was
+    corrected after its review.
+  - Result (`families_check.R`, 50 datasets a scenario, primary route). Under
+    rule none the median NEC error of T1 is −10% (regularising set) and −11%
+    (default set), against −7 to −10% for the other families, and its EC10
+    error −9% and −11%. Under rule p0125 the NEC error is −55% and −56% and
+    the EC10 error −52%; the Gamma cell gives −54% and −55%, and −52% and
+    −44%. The NEC error of `geo_r3_p70_nb_log` therefore comes from the noise
+    of its data, not from the negative binomial family.
 
 ## 7. Stacking (`stacking`)
 

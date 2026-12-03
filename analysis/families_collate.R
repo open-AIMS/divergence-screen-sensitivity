@@ -11,7 +11,7 @@
 # it fits from ignore/part2/armB/ and ignore/logaxis/. Writes (by default)
 # data/families/families_tables.rds, a list of
 # - `dispersion`: data/families/dispersion.csv, and `dispersion_used`, the
-#   values of R/families.R with the records they come from;
+#   values of R/families.R with the records, or the constant, they come from;
 # - `scenarios` (with truths), `avg`, `eq` and `fits`: the pipeline, as in
 #   Parts 3 and 4; `fits` names the equations of the set that bnec() did not
 #   fit;
@@ -384,7 +384,7 @@ dispersion_used <- data.frame(
             families_bb$top, families_nb_low$shape),
   records = c(rep(paste(families_records$negbinomial, collapse = ","), 2),
               rep(paste(families_records$beta_binomial, collapse = ","), 2),
-              "part4_binomial_top", "set: control coefficient of variation 0.050"),
+              "part4_binomial_top", "families_nb_low"),
   stringsAsFactors = FALSE
 )
 sessions <- c(lapply(draws, `[[`, "session"), lapply(runs, `[[`, "session"),
