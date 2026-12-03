@@ -4,7 +4,7 @@
 #   Rscript hpc/requests.R
 #
 # Writes hpc/<analysis>-tasks/requests.csv for the dense, priorset, sbc2,
-# stacking, recfit and families task files. Seconds per dataset or draw are the pilot means in the
+# stacking, recfit, families and betaprior task files. Seconds per dataset or draw are the pilot means in the
 # task directory's blocks file, or for a file listed in `measured` the means
 # of its production run; a prep line takes about a minute (32-56 s in
 # the dense and prior-set pilots). Peak memory is the largest MaxRSS (sacct)
@@ -15,7 +15,7 @@
 # the pilot's. The time limit is at least twice the longest block's expected
 # run time, rounded up to half an hour, and at least an hour (half an hour for
 # prep). It is then multiplied by the row's time_factor and rounded up to half
-# an hour again; families takes 1.5 (plan section 12, item 9).
+# an hour again; families and betaprior take 1.5 (plan section 12, item 9).
 # `hpc/part3-hpc.sh submit` reads both from the table. recfit's
 # pipe_superseded.txt has no row, so that `submit` refuses it.
 peaks <- utils::read.csv(text = "
@@ -47,6 +47,10 @@ families,pipe_all.txt,24,15.74,1.5,958517 958520
 families,sbc.txt,8,6.32,1.5,958518 960037
 families,sbc2.txt,6,1.95,1.5,958521
 families,pipe_nb900.txt,16,11.83,1.5,968485 968486
+betaprior,prep.txt,4,2.86,1.5,968501
+betaprior,pipe.txt,16,17.09,1.5,968502 968512
+betaprior,sbc.txt,6,1.75,1.5,968511
+betaprior,sbc2.txt,6,1.70,1.5,968516
 ", stringsAsFactors = FALSE)
 # Means by scenario of `meta$seconds` in data/stacking/stacking_tables.rds. Keep
 # them here, not in blocks.csv, whose blocks define the stacking.txt that ran.
@@ -58,7 +62,7 @@ stacking,stacking.txt,T1_geo_r3_p70_log,501.198
 stacking,stacking.txt,T2_geo_r3_p70_log,517.085
 ", stringsAsFactors = FALSE)
 blocks <- c(dense = "blocks.csv", priorset = "blocks.csv", stacking = "blocks.csv",
-            recfit = "blocks.csv", families = "blocks.csv")
+            recfit = "blocks.csv", families = "blocks.csv", betaprior = "blocks.csv")
 # A file whose blocks are in a file of its own.
 file_blocks <- c(pipe_nb900.txt = "blocks_nb900.csv")
 sbc2_blocks <- c("sbc2_part4-part5.txt" = "blocks_part4-part5.csv",

@@ -48,7 +48,8 @@ dest <- if (length(args) >= 2) {
 } else {
   "data/betaprior/betaprior_tables.rds"
 }
-for (f in c("R/simulate.R", "R/rules.R", "R/average.R", "R/part2_average.R", "R/part3_sim.R",
+for (f in c("R/simulate.R", "R/rules.R", "R/average.R", "R/part2_fit.R", "R/part2_average.R",
+            "R/part3_sim.R",
             "R/part3_run.R", "R/part2_run.R", "R/part4_sim.R", "R/part4_sbc.R",
             "R/part4_score.R", "R/part5_sbc.R", "R/logaxis.R", "R/dense.R",
             "R/priorset.R", "R/sbc2.R", "R/guard.R", "R/families.R", "R/betaprior.R")) {

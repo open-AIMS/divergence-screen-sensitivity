@@ -255,6 +255,18 @@ reason:
   pilot 9.9 task-hours, production 153 (pipeline 98, first SBC runs 45,
   second runs 11). RF's ruling (2026-12-03): the production arrays wait for
   her agreement on the size the pilot gives.
+- Pilot (jobs 968501, 968502, 968511, 968512 and 968516, 2026-12-03, code of
+  d68b80e): every task completed, with no fit or refit error in the 24
+  pipeline datasets or the 80 first and 80 second SBC runs. The collate
+  (`--partial`) passed every guard; all 24 datasets equal the comparator's,
+  and in all 24 the unchanged equations have the comparator's diagnostics and
+  stages on both routes. It needed `R/part2_fit.R` to rebuild the R15 priors,
+  added before the pilot was collated. A pipeline dataset took 577–639 s
+  (datasets 2–3), against 643–1,127 s estimated; a first SBC run 16–44 s and a
+  second 16–18 s. Peak memory 17.1 GiB (pipeline) and 1.8 GiB (SBC). From the
+  pilot means: `pipe.txt` 96 tasks, 64.6 task-hours, 2:30 and 22 GB a task;
+  `sbc.txt` 48 tasks, 14.3 task-hours, 2:30 and 6 GB; `sbc2.txt` 48 tasks,
+  11.2 task-hours, 1:30 and 6 GB, after `sbc.txt`: 90 task-hours in all.
 
 ## 6. Families and the full model set (`families`)
 

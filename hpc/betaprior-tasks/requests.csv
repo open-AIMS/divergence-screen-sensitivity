@@ -1,0 +1,5 @@
+"file","tasks","units","seconds_per_unit","mean_block_min","max_block_min","task_hours","time_limit","memory_gb","pilot_peak_gib","pilot_jobs"
+"prep.txt",8,8,60,1,1,0.1,"1:00:00",4,2.86,"968501"
+"pipe.txt",96,376,618.8,40.4,42.6,64.6,"2:30:00",22,17.09,"968502 968512"
+"sbc.txt",48,2320,22.2,17.9,36.3,14.3,"2:30:00",6,1.75,"968511"
+"sbc2.txt",48,2320,17.4,14,15,11.2,"1:30:00",6,1.7,"968516"
