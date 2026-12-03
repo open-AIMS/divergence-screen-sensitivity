@@ -104,15 +104,25 @@ part5_family <- function(dd) {
 #' The Gaussian cells add the explicit `sigma` prior of Part 4. The binomial
 #' priors from `get_priors()` already name every parameter. A design with
 #' `dispersion_prior` (R/families.R) adds it on its `dispersion` parameter,
-#' which `get_priors()` leaves to brms.
+#' which `get_priors()` leaves to brms. A design with `beta_prior`
+#' (R/betaprior.R) puts the equation's entry in place of its prior on `beta`.
 #' @noRd
 part5_sbc_prior <- function(eq, dd) {
-  if (identical(dd$family, "gaussian")) return(part4_sbc_prior(eq, dd, part5_formula(eq, dd)))
-  p <- suppressMessages(bayesnec::get_priors(part5_formula(eq, dd), data = dd$d0,
-                                             family = part5_family(dd),
-                                             prior_type = dd$prior_type))
-  if (!is.null(dd$dispersion_prior)) {
-    p <- p + brms::prior_string(dd$dispersion_prior, class = dd$dispersion)
+  p <- if (identical(dd$family, "gaussian")) {
+    part4_sbc_prior(eq, dd, part5_formula(eq, dd))
+  } else {
+    q <- suppressMessages(bayesnec::get_priors(part5_formula(eq, dd), data = dd$d0,
+                                               family = part5_family(dd),
+                                               prior_type = dd$prior_type))
+    if (!is.null(dd$dispersion_prior)) {
+      q <- q + brms::prior_string(dd$dispersion_prior, class = dd$dispersion)
+    }
+    q
+  }
+  if (eq %in% names(dd$beta_prior)) {
+    k <- which(p$class == "b" & p$nlpar == "beta")
+    if (length(k) != 1L) stop(eq, " has no single prior on beta to replace", call. = FALSE)
+    p$prior[k] <- dd$beta_prior[[eq]]
   }
   p
 }

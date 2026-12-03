@@ -199,6 +199,63 @@ can resolve removes the divergences or the miscalibration.
   weight removed by `p0125`, errors under `none`, `p0125` and `p20000`, and
   `beta` and EC coverage by divergent share.
 
+The implementation (2026-12-03) is `R/betaprior.R`, `hpc/betaprior-run.R`,
+`hpc/betaprior-tasks.R`, `analysis/betaprior_collate.R` and
+`analysis/betaprior_check.R`, with a `beta_prior` entry of the SBC design that
+`part5_sbc_prior()` reads. The choices made in implementing it, each with its
+reason:
+
+- Width constants (`betaprior_width`): ln 9 for `nec3param`, `nec4param` and
+  `ecxexp`; ln 81 for `ecx4param`, `ecxll3` and `ecxll4`; ln(ln 10) −
+  ln(−ln 0.9) = 3.0844 for `ecxwb1` and `ecxwb2`, and also for `ecxwb1p3` and
+  `ecxwb2p3`, which the list above omits: they are the same curves with the
+  lower asymptote fixed at 0, so `beta` sets their width in the same way. The
+  collate stops if any constant differs by more than 1e-8 from the width
+  found on `bayesnec`'s `pred_<equation>()` curve at `beta` = 0
+  (`betaprior_width_numeric()`). The decline set's other equations keep their
+  priors: `neclin`, `ecxlin` and `ecxflat` have no `beta`, and the widths of
+  `ecxsigm` and `ecxll5` also depend on `d` or `f`. `necsigm` and
+  `neclinhorme` are not in the decline set.
+- The prior: at a design and level every mapped equation has the same SD,
+  ln(c · range / gap_min) / (2 × 1.96), and a mean that differs between
+  equations by ln(K / ln 9). R15_r2_p70 (concentration axis, smallest gap
+  0.125, range 1): `nec4param` normal(1.589, 0.811) strict and normal(2.190,
+  1.121) moderate, as above. geo_r3_p70_log (log1p axis, smallest gap 0.405,
+  range 2.833): normal(0.480, 0.776) and normal(1.082, 1.083). Every prior is
+  in the table `beta_priors`. The replaced entry must be the one
+  `normal(0, 5)` on `beta` (`betaprior_replace()` stops otherwise).
+- Comparators and seeds: scenarios
+  `T{1,2}_{R15_r2_p70,geo_r3_p70_log}_{strict,moderate}`, indices 361–368,
+  which fix the averaging seeds. Each fits its comparator's datasets
+  (`data_index` 101–102 and 223–224) with its comparator's fit seeds
+  (`fit_index` 501–502 for `T{1,2}_R15_r2_p70_uninf`, 223–224 for the stored
+  `T{1,2}_geo_r3_p70_log`), so that an equation whose prior is unchanged is
+  fitted exactly as the comparator fitted it, as the `all` set's decline
+  equations were (section 6), and every difference comes from the prior on
+  `beta`. The collate checks each dataset against the comparator's stored
+  dataset and the unchanged equations' diagnostics and stages on both routes
+  against the comparator's output (`families_comparator_match(models = )`).
+  Fixed priors are the comparator's, from the same dataset 0, with `beta`
+  replaced. Each output stores every rule's weights (`families_rule_weights`),
+  so the collate rebuilds them as for families. 50 datasets per scenario: the
+  R15 comparator has 100, and the check reads its first 50.
+- SBC: cells `geo_r3_p70_log_{strict,moderate}__<equation>`, `cell_index`
+  369–376, 300 draws, with second runs (route D), fixed priors from dataset 0
+  of `T1_geo_r3_p70_log` with Part 4's `sigma` prior and the derived prior on
+  `beta`, and truths drawn from that prior. The comparators are the stored
+  cells `geo_r3_p70_log__<equation>` (500 draws, normal(0, 5)), read with
+  their second runs from `paired` in `data/sbc2`.
+- Task files (`hpc/betaprior-tasks/`): `prep.txt`; pilots `pilot_pipe1.txt`
+  (dataset 1 of each scenario, compiling into the seed cache),
+  `pilot_pipe2.txt` (datasets 2–3), `pilot_sbc.txt` and `pilot_sbc2.txt`
+  (draws 1–10); production `pipe.txt`, `sbc.txt` and `sbc2.txt`, written from
+  the pilot means. Estimates before the pilot, from the default-set R15
+  variant and the regularising variants of geo_r3_p70_log
+  (`hpc/priorset-tasks/blocks.csv`, `hpc/sbc2-tasks/blocks_priorset.csv`):
+  pilot 9.9 task-hours, production 153 (pipeline 98, first SBC runs 45,
+  second runs 11). RF's ruling (2026-12-03): the production arrays wait for
+  her agreement on the size the pilot gives.
+
 ## 6. Families and the full model set (`families`)
 
 - Families: negative binomial and beta-binomial, the two record families not

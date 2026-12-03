@@ -149,6 +149,20 @@ sensitivity analysis and proposes no package default (section 5). It is run
 under the default prior set only, because both sets give `beta` the same
 prior.
 
+The code was written on 3 December 2026, and its production runs wait for
+your agreement on their size, which a short pilot run measures first (RF,
+2026-12-03). Ten equations receive the derived prior. They include the two
+three-parameter Weibull equations, `ecxwb1p3` and `ecxwb2p3`, which the plan
+did not list. Their curves are those of `ecxwb1` and `ecxwb2` with the lower
+asymptote fixed at zero, so `beta` sets the width of their decline in the same
+way. Each run with the derived prior fits exactly the datasets that the
+normal(0, 5) results used, with the same random-number seeds for the
+sampler. An equation whose prior is unchanged, such as `ecxll5`, therefore
+gives the same fit in both, and any difference between the two sets of
+results comes from the prior on `beta`. The collation confirms, for every
+dataset, that the unchanged equations gave the same fit. Before the pilot, the production runs were estimated at
+about 150 task-hours.
+
 ### Response families and the full model set
 
 The simulations used Gaussian, Gamma and binomial responses and the 15-equation

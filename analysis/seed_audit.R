@@ -11,7 +11,8 @@
 #    equal, Part 5 repeats Part 4's NSEC cells, a prior-set variant fits its
 #    stored cell's datasets, a families cell under the regularising set or
 #    of the `all` set fits those of the cell its `data_index` names, and an
-#    `all` cell is fitted with the seeds of its comparator (`fit_index`);
+#    `all` cell or a betaprior scenario is fitted with the seeds of its
+#    comparator (`fit_index`);
 # 3. the indices and seeds recorded in every collated table in data/, and in
 #    any tables file named on the command line, equal those the code gives.
 # Pipeline indices and SBC cell indices are separate spaces: the same number
@@ -20,7 +21,8 @@ args <- commandArgs(trailingOnly = TRUE)
 for (f in c("R/simulate.R", "R/rules.R", "R/part1_record.R", "R/part2_average.R",
             "R/part3_sim.R", "R/part3_run.R", "R/part2_run.R", "R/part4_sim.R",
             "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R", "R/dense.R",
-            "R/priorset.R", "R/sbc2.R", "R/stacking.R", "R/guard.R", "R/families.R")) {
+            "R/priorset.R", "R/sbc2.R", "R/stacking.R", "R/guard.R", "R/families.R",
+            "R/betaprior.R")) {
   source(f)
 }
 design <- part2_read_design()
@@ -34,6 +36,7 @@ p2 <- part2_scenarios(design)
 pa <- priorset_scenarios(design)
 psa <- priorset_a_scenarios(design)
 fm <- families_scenarios(design)
+bp <- betaprior_scenarios(design)
 pipe <- rbind(
   data.frame(analysis = "part2", scenario = p2$scenario, index = p2$index,
              data_index = p2$index, n = 100L, averaged = p2$arm == "B"),
@@ -56,12 +59,17 @@ pipe <- rbind(
   data.frame(analysis = "priorset", scenario = psa$scenario, index = psa$index,
              data_index = psa$data_index, n = psa$n_datasets, averaged = FALSE),
   data.frame(analysis = "families", scenario = fm$scenario, index = fm$index,
-             data_index = fm$data_index, n = fm$n_datasets, averaged = TRUE)
+             data_index = fm$data_index, n = fm$n_datasets, averaged = TRUE),
+  data.frame(analysis = "betaprior", scenario = bp$scenario, index = bp$index,
+             data_index = bp$data_index, n = bp$n_datasets, averaged = TRUE)
 )
-# The index whose fit seeds a scenario uses: its own, except an `all` cell's.
+# The index whose fit seeds a scenario uses: its own, except an `all` cell's
+# and a betaprior scenario's.
 pipe$fit_index <- pipe$index
 k <- match(fm$scenario, pipe$scenario)
 pipe$fit_index[k] <- fm$fit_index
+k <- match(bp$scenario, pipe$scenario)
+pipe$fit_index[k] <- bp$fit_index
 
 # SBC cells. Part 5's Gaussian cells are Part 4's, rerun under the same names.
 p5 <- part5_cells()
@@ -75,7 +83,9 @@ sbc <- rbind(
   data.frame(analysis = "priorset", priorset_sbc_cells(design)[, c("cell", "cell_index")],
              n = 500L),
   data.frame(analysis = "families", families_sbc_cells()[, c("cell", "cell_index")],
-             n = families_n_draws)
+             n = families_n_draws),
+  data.frame(analysis = "betaprior", betaprior_sbc_cells()[, c("cell", "cell_index")],
+             n = betaprior_n_draws)
 )
 stopifnot(all(p5$cell[p5$family == "gaussian"] %in% sbc$cell))
 
@@ -95,17 +105,20 @@ if (anyDuplicated(sbc$cell_index)) {
 if (!all(pipe$data_index %in% pipe$index[pipe$index == pipe$data_index])) {
   fail("a variant's data_index is not the index of a stored scenario")
 }
-# Fit seeds are shared only by an `all` cell and its comparator, on the same data.
+# Fit seeds are shared only by an `all` cell or a betaprior scenario and its
+# comparator, on the same data.
 shares <- pipe$fit_index != pipe$index
 fo <- match(pipe$fit_index, pipe$index)
-allowed <- pipe$scenario %in% fm$scenario[fm$model_set == "all"] &
-  pipe$scenario[fo] == fm$comparator[match(pipe$scenario, fm$scenario)] &
+sharer <- rbind(fm[fm$model_set == "all", c("scenario", "comparator")],
+                bp[, c("scenario", "comparator")])
+allowed <- pipe$scenario %in% sharer$scenario &
+  pipe$scenario[fo] == sharer$comparator[match(pipe$scenario, sharer$scenario)] &
   pipe$data_index[fo] == pipe$data_index
 if (anyNA(fo) || any(shares & !allowed %in% TRUE)) {
   fail("a scenario takes fit seeds other than its own or its comparator's on its data")
 }
 cat("scenarios fitted with another scenario's seeds:", sum(shares),
-    "(the all cells, each with its comparator's)\n")
+    "(the all cells and the betaprior scenarios, each with its comparator's)\n")
 runs <- function(v) {
   v <- sort(unique(v))
   if (!length(v)) return("none")

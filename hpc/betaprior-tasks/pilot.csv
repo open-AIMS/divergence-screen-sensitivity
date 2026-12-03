@@ -1,0 +1,5 @@
+"file","tasks","units","task_hours","max_task_min","time_limit","cpus"
+"pilot_pipe1.txt",8,8,3.9,34,"1:30:00",4
+"pilot_pipe2.txt",16,16,3.9,19,"1:00:00",4
+"pilot_sbc.txt",8,80,1.6,22,"1:00:00",4
+"pilot_sbc2.txt",8,80,0.5,4,"1:00:00",4

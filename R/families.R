@@ -447,14 +447,16 @@ families_output_problems <- function(o, rules = part3_rules()) {
 #'
 #' Compares the diagnostics and stage of each equation the two fit, on both
 #' routes, with the comparator's output of the same dataset in
-#' `<divsens>/<comparator_source>/out/`.
+#' `<divsens>/<comparator_source>/out/`. With `models`, only those equations
+#' are compared.
 #' @return A list of `status` ("match", "differ" or "missing") and `why`.
 #' @noRd
-families_comparator_match <- function(o, def, divsens) {
+families_comparator_match <- function(o, def, divsens, models = NULL) {
   path <- file.path(divsens, def$comparator_source, "out", def$comparator,
                     sprintf("rep_%03d.rds", o$rep))
   if (!file.exists(path)) return(list(status = "missing", why = path))
   cmp <- readRDS(path)$eq
+  if (!is.null(models)) cmp <- cmp[cmp$model %in% models, ]
   cols <- c("n_div", "ndraws", "max_rhat", "min_ess")
   why <- character()
   for (r in c("primary", "refit")) {

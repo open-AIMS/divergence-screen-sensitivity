@@ -1,0 +1,219 @@
+# Results of the betaprior analysis from the collated tables, each level of
+# the derived prior against normal(0, 5) on the same datasets (plan section 5).
+#
+#   Rscript analysis/betaprior_check.R [<tables file>] [--partial]
+#
+# Prints
+# - the derived prior on `beta` of each equation, design and level, and the
+#   equations that keep their priors;
+# - pipeline: the divergent share of each equation and its median weight
+#   under rule none; median weight removed and median errors (NEC first)
+#   under rules none, p0125 and p20000 on both routes; and the paired
+#   differences from normal(0, 5) on the same datasets;
+# - SBC: coverage of the 95% interval of `beta`, the EC10, the range EC50,
+#   the NEC and the NSEC, first run's default route by the second run's
+#   divergent share (the primary summary of plan section 3) and by its own,
+#   with Clopper-Pearson 95% intervals; the share of fits above 20%
+#   divergent; and fit errors.
+# The normal(0, 5) comparators are the stored cells of geo_r3_p70_log
+# (`read_stored_cells()`, data/recfit), the default-set variants of
+# R15_r2_p70 in data/priorset (datasets 1-50), and the paired SBC runs of
+# the log-axis cells in data/sbc2. Without these tables, or with a table
+# collated with `--partial`, the script stops unless `--partial` (pilots only)
+# is given. Errors are medians of log(estimate / truth), printed as
+# 100 * (exp - 1); a median with p_cens >= 0.5 is beyond the tested range.
+# SBC coverage is of the 95% interval (rank 3 to 96 of 0 to 99, 0.94
+# expected), with a chi-square test on 10 rank bins where a group has at
+# least 50 ranks.
+args <- commandArgs(trailingOnly = TRUE)
+partial <- "--partial" %in% args
+args <- args[args != "--partial"]
+for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
+            "R/part4_sim.R", "R/part4_sbc.R", "R/part4_score.R", "R/part5_sbc.R",
+            "R/logaxis.R", "R/dense.R", "R/priorset.R", "R/sbc2.R", "R/guard.R",
+            "R/recfit.R", "R/families.R", "R/betaprior.R")) {
+  source(f)
+}
+design <- part2_read_design("data/part2/design.rds")
+x <- readRDS(if (length(args)) args[1] else "data/betaprior/betaprior_tables.rds")
+if (!isFALSE(x$meta$partial) && !partial) {
+  stop("the tables were collated with --partial; run with --partial to read them",
+       call. = FALSE)
+}
+pct <- function(m) round(100 * (exp(m) - 1))
+options(width = 180)
+sc <- x$scenarios
+n_used <- max(sc$n_datasets)
+st <- read_stored_cells(design, intersect(sc$comparator, recfit_scenarios(design)$scenario),
+                        partial)
+variant_ids <- intersect(sc$comparator, priorset_scenarios(design)$scenario)
+ps <- if (file.exists("data/priorset/priorset_tables.rds")) {
+  read_collated("data/priorset/priorset_tables.rds", design)
+} else if (partial) {
+  message("not collated yet: data/priorset/priorset_tables.rds; its variants are left out")
+  NULL
+} else {
+  stop("data/priorset/priorset_tables.rds is not collated yet; the comparators ",
+       paste(variant_ids, collapse = ", "), " are read from it", call. = FALSE)
+}
+keep <- function(t, ids) {
+  if (is.null(t)) return(NULL)
+  list(scenarios = t$scenarios[t$scenarios$scenario %in% ids, ],
+       avg = t$avg[t$avg$scenario %in% ids & t$avg$rep <= n_used, ],
+       eq = t$eq[t$eq$scenario %in% ids & t$eq$rep <= n_used, ])
+}
+ps <- keep(ps, variant_ids)
+if (!is.null(ps)) {
+  have <- unique(ps$avg[, c("scenario", "rep")])
+  guard_complete(have$scenario, have$rep, stats::setNames(rep(n_used, length(variant_ids)),
+                                                          variant_ids),
+                 partial, "prior-set comparators in data/priorset")
+}
+st <- keep(st, sc$comparator)
+# Labels: the design, the truth and the prior on `beta` of each scenario.
+lab <- dplyr::bind_rows(
+  data.frame(scenario = sc$scenario, design = sc$base_cell, prior = sc$level),
+  data.frame(scenario = sc$comparator, design = sc$base_cell, prior = "normal(0, 5)")
+) |> dplyr::distinct()
+lab$truth <- ifelse(grepl("^T1_", lab$scenario), "T1", "T2")
+lab$prior <- factor(lab$prior, c("normal(0, 5)", names(betaprior_levels)))
+label <- function(d) dplyr::inner_join(d, lab, by = "scenario")
+
+cat("Derived priors on beta, by design and level\n")
+print(x$beta_priors[, c("design", "level", "equation", "K", "mean", "sd", "w_lo", "w_hi",
+                        "gap_min", "range")], row.names = FALSE, digits = 4)
+cat("Equations of the decline set that keep their priors:",
+    paste(x$unchanged, collapse = ", "), "\n")
+if (NROW(x$datasets)) {
+  cat("Datasets identical to the comparator's:", sum(x$datasets$stored_match, na.rm = TRUE),
+      "of", nrow(x$datasets), "; unchanged equations fitted as the comparator fitted them:",
+      sum(x$datasets$comparator_match == "match"), "of", nrow(x$datasets), "\n")
+}
+
+truth_cols <- c("scenario", "truth_ne", "truth_ec10", "truth_ec50r")
+with_truth <- function(t) {
+  if (is.null(t) || !NROW(t$avg)) return(NULL)
+  dplyr::inner_join(t$avg, dplyr::distinct(t$scenarios[, truth_cols]), by = "scenario")
+}
+errors <- function(a) {
+  dplyr::mutate(a,
+    e_ne = log(ifelse(ne_p_cens >= 0.5, Inf, ne_q50) / truth_ne),
+    e_ec10 = log(ifelse(ec10_p_cens >= 0.5, Inf, ec10_q50) / truth_ec10),
+    e_ec50r = log(ifelse(ec50r_p_cens >= 0.5, Inf, ec50r_q50) / truth_ec50r)
+  )
+}
+avg <- dplyr::bind_rows(with_truth(x), with_truth(st), with_truth(ps))
+eq <- dplyr::bind_rows(x$eq, st$eq, ps$eq)
+
+cat("\nPipeline, divergent share and median weight of each equation under rule none,",
+    "default fits\n")
+if (NROW(eq)) {
+  label(eq) |>
+    dplyr::filter(route == "primary") |>
+    dplyr::group_by(design, truth, model, prior) |>
+    dplyr::summarise(n = dplyr::n(), median_div = signif(stats::median(div_ratio), 2),
+                     fail_p0125 = round(mean(!pass_p0125), 2),
+                     above_20 = round(mean(div_ratio > 0.2), 3),
+                     median_wi = signif(stats::median(wi_full), 2), .groups = "drop") |>
+    as.data.frame() |> print(row.names = FALSE)
+}
+
+cat("\nPipeline, median weight removed and median errors\n")
+if (NROW(avg)) {
+  a <- label(errors(avg)) |>
+    dplyr::filter(rule %in% c("none", "p0125", "p20000")) |>
+    dplyr::mutate(rule = factor(rule, c("none", "p0125", "p20000")))
+  a |>
+    dplyr::group_by(design, truth, route, rule, prior) |>
+    dplyr::summarise(n = dplyr::n(), weight_removed = round(stats::median(weight_removed), 2),
+                     ne = pct(stats::median(e_ne)), ec10 = pct(stats::median(e_ec10)),
+                     ec50r = pct(stats::median(e_ec50r)), .groups = "drop") |>
+    as.data.frame() |> print(row.names = FALSE)
+  cat("Paired differences, each level minus normal(0, 5), on the same datasets: medians of",
+      "the difference in weight removed and of the difference in log error, times 100\n")
+  b <- a[a$prior != "normal(0, 5)", ]
+  b$comparator <- sc$comparator[match(b$scenario, sc$scenario)]
+  d <- dplyr::select(a[a$prior == "normal(0, 5)", ], comparator = scenario, rep, route, rule,
+                     wr0 = weight_removed, ne0 = e_ne, ec100 = e_ec10, ec50r0 = e_ec50r)
+  dplyr::inner_join(b, d, by = c("comparator", "rep", "route", "rule")) |>
+    dplyr::group_by(design, truth, route, rule, prior) |>
+    dplyr::summarise(n = dplyr::n(),
+                     d_weight_removed = round(stats::median(weight_removed - wr0), 2),
+                     d_ne = round(100 * stats::median(e_ne - ne0)),
+                     d_ec10 = round(100 * stats::median(e_ec10 - ec100)),
+                     d_ec50r = round(100 * stats::median(e_ec50r - ec50r0)),
+                     .groups = "drop") |>
+    as.data.frame() |> print(row.names = FALSE)
+}
+
+cat("\nSBC, coverage of the 95% interval, by equation and prior on beta\n")
+qty <- c("beta", "ec10", "ec50r", "nec", "nsec")
+s2 <- if (file.exists("data/sbc2/sbc2_tables.rds")) {
+  readRDS("data/sbc2/sbc2_tables.rds")$paired
+} else if (partial) {
+  message("not collated yet: data/sbc2/sbc2_tables.rds; the normal(0, 5) cells are left out")
+  NULL
+} else {
+  stop("data/sbc2/sbc2_tables.rds is not collated yet; the normal(0, 5) cells are read ",
+       "from it", call. = FALSE)
+}
+cells <- betaprior_sbc_cells()
+pr <- dplyr::bind_rows(
+  if (NROW(x$paired)) {
+    dplyr::mutate(x$paired, prior = level)
+  },
+  if (NROW(s2)) {
+    s2[s2$cell %in% cells$comparator, ] |> dplyr::mutate(prior = "normal(0, 5)")
+  }
+)
+score <- function(dat, bin_by) {
+  dat |>
+    dplyr::filter(quantity %in% qty) |>
+    dplyr::mutate(bin = cut(.data[[bin_by]], part4_div_breaks),
+                  quantity = factor(quantity, qty)) |>
+    dplyr::group_by(quantity, bin) |>
+    dplyr::summarise(n = dplyr::n(), k = sum(rank >= 3 & rank <= 96),
+                     chisq_p = signif(part4_chisq_p(rank), 2), .groups = "drop") |>
+    dplyr::mutate(cov95 = round(k / n, 3),
+                  lo = round(mapply(function(k, n) stats::binom.test(k, n)$conf.int[1], k, n), 3),
+                  hi = round(mapply(function(k, n) stats::binom.test(k, n)$conf.int[2], k, n), 3)) |>
+    dplyr::select(quantity, bin, n, cov95, lo, hi, chisq_p) |>
+    as.data.frame()
+}
+show <- function(title, dat, bin_by) {
+  cat("\n", title, "\n", sep = "")
+  for (eq_ in betaprior_sbc_equations) {
+    for (p in c("normal(0, 5)", names(betaprior_levels))) {
+      d <- dat[dat$equation == eq_ & dat$prior == p, ]
+      if (!NROW(d)) next
+      cat(eq_, "- prior on beta", p, "\n")
+      print(score(d, bin_by), row.names = FALSE)
+    }
+  }
+}
+if (NROW(pr)) {
+  show("First run, default route, by the second run's share (primary summary)",
+       pr[pr$route == "primary", ], "div_second")
+  show("First run, default route, by its own share", pr[pr$route == "primary", ], "div_own")
+}
+cat("\nShare of SBC fits above 20% divergent, by equation, prior on beta and route\n")
+if (NROW(x$sbc_diag)) {
+  dplyr::bind_rows(x$sbc_diag, x$sbc2_diag) |>
+    dplyr::mutate(prior = cells$level[match(cell, cells$cell)]) |>
+    dplyr::bind_rows(
+      if (NROW(s2)) {
+        s2[s2$cell %in% cells$comparator & s2$quantity == "beta", ] |>
+          dplyr::transmute(model = equation, route, div_ratio = div_own,
+                           prior = "normal(0, 5)")
+      }
+    ) |>
+    dplyr::group_by(model, prior, route) |>
+    dplyr::summarise(n = dplyr::n(), median_div = signif(stats::median(div_ratio), 2),
+                     above_20 = round(mean(div_ratio > 0.2), 3), .groups = "drop") |>
+    as.data.frame() |> print(row.names = FALSE)
+}
+if (NROW(x$sbc_draws)) {
+  cat("SBC fit errors:", sum(x$sbc_draws$fit_error), "of", nrow(x$sbc_draws),
+      "first runs,", sum(x$sbc2_draws$fit_error), "of", NROW(x$sbc2_draws),
+      "second runs; refit errors", sum(x$sbc_draws$refit_error), "\n")
+}
