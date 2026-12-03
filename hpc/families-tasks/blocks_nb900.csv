@@ -1,0 +1,5 @@
+"name","route","seconds","block","from"
+"T1_geo_r3_p70_nb900_log_reg","S",1243.87206122449,2,"estimate: production T1_geo_r3_p70_nb_log_reg"
+"T1_geo_r3_p70_nb900_log_uninf","S",1172.88869387755,3,"estimate: production T1_geo_r3_p70_nb_log_uninf"
+"T2_geo_r3_p70_nb900_log_reg","S",1234.79375510204,2,"estimate: production T2_geo_r3_p70_nb_log_reg"
+"T2_geo_r3_p70_nb900_log_uninf","S",1301.30440816327,2,"estimate: production T2_geo_r3_p70_nb_log_uninf"

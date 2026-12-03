@@ -158,6 +158,20 @@ the calibration check. The 24-equation `all` set, the `bnec()` default, is run
 at two designs in the model-average simulation (section 6). Both are run
 under both prior sets.
 
+A second negative binomial cell is added, because the first cannot be read
+against the other families without it (RF, 2026-12-03). The first cell takes
+its dispersion from the median of the four negative binomial records, which
+gives a coefficient of variation of 0.25 at the control, against 0.03 to 0.05
+for the Gaussian, Gamma, binomial and beta-binomial cells of the same design.
+Its median NEC error under rule none, which drops no equation, was +88% to
++172% across the two prior sets and the two routes, against −7 to −10% for the
+other families, so the screen played no part in it. The second cell differs
+from the first only in its shape, 900, which gives a control coefficient of
+variation of 0.05. It is run in the model-average simulation alone (T1 and T2,
+50 datasets each, both prior sets, about 70 task-hours). If its NEC error is
+near the other families', the error of the first cell comes from the noise of
+the data rather than from the negative binomial family.
+
 ### Stacking weights
 
 The 20% rule uses no weights, but the explanation of the bias does: pseudo-BMA

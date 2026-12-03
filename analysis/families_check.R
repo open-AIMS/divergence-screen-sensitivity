@@ -4,7 +4,8 @@
 #   Rscript analysis/families_check.R [<tables file>] [--partial]
 #
 # Prints
-# - the dispersion of the records and the values the designs use;
+# - the dispersion of the records, the values the designs use, and the
+#   coefficient of variation at the control of each design of geo_r3_p70_log;
 # - the equations of each set that bnec() did not fit;
 # - pipeline, negative binomial and beta-binomial: median weight removed and
 #   median errors under rules none, p0125 and p20000, beside the Gaussian,
@@ -73,6 +74,17 @@ cat("Dispersion of the records (highest-weight equation; negative binomial shape
     "at the record's median denominator)\n")
 print(x$dispersion, row.names = FALSE)
 print(x$dispersion_used, row.names = FALSE)
+cat("\nCoefficient of variation of the response at the control mean, geo_r3_p70_log",
+    "designs (the same under both prior sets)\n")
+la <- logaxis_scenarios(design)
+cvs <- dplyr::bind_rows(
+  la[la$cell %in% c("geo_r3_p70_log", "geo_r3_p70_gam_log", "geo_r3_p70_bin_log"),
+     c("scenario", "family", "top", "sigma", "shape", "trials")],
+  sc[sc$model_set == "decline" & sc$prior_type == "uninformative",
+     c("scenario", "family", "top", "sigma", "shape", "trials", "phi")]
+)
+cvs$control_cv <- round(families_control_cv(cvs), 3)
+print(cvs[, c("scenario", "family", "top", "shape", "control_cv")], row.names = FALSE)
 
 cat("\nEquations of each set fitted, by scenario\n")
 if (NROW(x$fits)) {

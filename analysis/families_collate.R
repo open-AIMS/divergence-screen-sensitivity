@@ -376,13 +376,15 @@ if (!isTRUE(all.equal(signif(med, 2), used)) ||
        "families_records in R/families.R", call. = FALSE)
 }
 dispersion_used <- data.frame(
-  family = c("negbinomial", "negbinomial", "beta_binomial", "beta_binomial", "beta_binomial"),
-  quantity = c("shape", "top", "phi", "trials", "top"),
+  family = c("negbinomial", "negbinomial", "beta_binomial", "beta_binomial", "beta_binomial",
+             "negbinomial"),
+  quantity = c("shape", "top", "phi", "trials", "top",
+               paste0("shape_", families_nb_low$tag)),
   value = c(families_nb$shape, families_nb$top, families_bb$phi, families_bb$trials,
-            families_bb$top),
+            families_bb$top, families_nb_low$shape),
   records = c(rep(paste(families_records$negbinomial, collapse = ","), 2),
               rep(paste(families_records$beta_binomial, collapse = ","), 2),
-              "part4_binomial_top"),
+              "part4_binomial_top", "set: control coefficient of variation 0.050"),
   stringsAsFactors = FALSE
 )
 sessions <- c(lapply(draws, `[[`, "session"), lapply(runs, `[[`, "session"),

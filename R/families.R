@@ -60,6 +60,14 @@ families_record_dispersion <- function(id, path) {
 families_nb <- list(shape = 16, top = 740)
 families_bb <- list(phi = 28, trials = 100L, top = 0.95)
 
+#' Shape of the low-noise negative binomial cell
+#'
+#' Set, not read from the records: at `families_nb$top` it gives a control
+#' coefficient of variation of 0.050, near that of the other families of
+#' geo_r3_p70_log (`families_control_cv()`).
+#' @noRd
+families_nb_low <- list(shape = 900, tag = "nb900")
+
 #' The records whose medians give `families_nb` and `families_bb`
 #' @noRd
 families_records <- list(negbinomial = c("R01", "R20", "R21", "R33"),
@@ -99,6 +107,27 @@ families_family <- function(geo, family) {
   s
 }
 
+#' Coefficient of variation of the response at the control mean
+#'
+#' From each scenario row's family, `top` and dispersion, in the
+#' parameterisations `part3_simulate()` draws from.
+#' @param s A data frame of scenarios.
+#' @return A numeric vector, one value per row.
+#' @noRd
+families_control_cv <- function(s) {
+  vapply(seq_len(nrow(s)), function(k) {
+    r <- s[k, ]
+    p <- (1 - r$top) / (r$trials * r$top)
+    switch(r$family,
+           gaussian = r$sigma / r$top,
+           gamma = 1 / sqrt(r$shape),
+           negbinomial = sqrt(1 / r$top + 1 / r$shape),
+           binomial = sqrt(p),
+           beta_binomial = sqrt(p * (1 + (r$trials - 1) / (r$phi + 1))),
+           stop("no coefficient of variation for family ", r$family, call. = FALSE))
+  }, numeric(1))
+}
+
 #' The pipeline scenarios of the families analysis
 #'
 #' Eight base rows, each under both prior sets: T1 and T2 of the negative
@@ -113,7 +142,9 @@ families_family <- function(geo, family) {
 #' its comparator's fit seeds (`fit_index`), so that its decline equations
 #' are the comparator's fits; its averaging seeds come from its own `index`.
 #' `comparator_source` is the directory holding the comparator's outputs at
-#' the production commit. Do not reorder.
+#' the production commit. Then the low-noise cell: the four negative binomial
+#' rows with shape `families_nb_low$shape`, indices 329-332, and datasets of
+#' their own, shared between the two prior sets. Do not reorder.
 #' @noRd
 families_scenarios <- function(design) {
   la <- logaxis_scenarios(design)
@@ -175,6 +206,18 @@ families_scenarios <- function(design) {
   out$n_datasets <- families_n_datasets
   out$group <- 11L
   out$arm <- "F"
+  low <- out[out$family == "negbinomial", ]
+  if (!identical(low$index, c(321L, 322L, 325L, 326L))) {
+    stop("the negative binomial rows are not those the low-noise cell copies", call. = FALSE)
+  }
+  low$shape <- families_nb_low$shape
+  low$cell <- sub("_nb_log", paste0("_", families_nb_low$tag, "_log"), low$cell, fixed = TRUE)
+  low$scenario <- sub("_nb_log", paste0("_", families_nb_low$tag, "_log"), low$scenario,
+                      fixed = TRUE)
+  low$index <- 329:332
+  low$fit_index <- low$index
+  low$data_index <- c(329L, 330L, 329L, 330L)
+  out <- rbind(out, low)
   out <- out[order(out$index), ]
   rownames(out) <- NULL
   out

@@ -1,0 +1,4 @@
+S T1_geo_r3_p70_nb900_log_uninf 1 1
+S T2_geo_r3_p70_nb900_log_uninf 1 1
+S T1_geo_r3_p70_nb900_log_reg 1 1
+S T2_geo_r3_p70_nb900_log_reg 1 1

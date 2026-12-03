@@ -40,6 +40,8 @@ for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
 args <- commandArgs(trailingOnly = TRUE)
 design <- part2_read_design("data/part2/design.rds")
 sc <- families_scenarios(design)
+# hpc/families-nb900-tasks.R writes the low-noise cell's files.
+sc <- sc[!grepl(paste0("_", families_nb_low$tag, "_"), sc$scenario, fixed = TRUE), ]
 cells <- families_sbc_cells()
 out <- "hpc/families-tasks"
 dir.create(out, showWarnings = FALSE)

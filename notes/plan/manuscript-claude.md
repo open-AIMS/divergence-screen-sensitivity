@@ -355,6 +355,42 @@ made in implementing it, each with its reason:
   averages from `lpd` with `loo::pseudobma_weights()`, simulated the 800
   datasets again from their seeds, and reproduced all 1,347 printed rows of
   `analysis/families_check.R`.
+- Low-noise negative binomial cell (RF, 2026-12-03). Under rule none the
+  median NEC error of `geo_r3_p70_nb_log` was +88% (primary) and +91% (refit)
+  under the regularising set and +142% and +172% under the default set,
+  against −7 to −10% for the Gaussian, Gamma, binomial and beta-binomial cells
+  of `geo_r3_p70_log` (T1, default route; the cell's EC10 error is 0 to +5%
+  and its EC50 error −5 to −6%; `families_check.R` of 2026-12-02). Rule none
+  drops nothing, so the screen plays no part. The truth is correct (NEC
+  0.1846), and the error comes from NSEC equations that place the NSEC late
+  (coordinator's reading of the fits, 2026-12-02). The control
+  coefficient of variation (`families_control_cv()`) is 0.253 at shape 16,
+  against 0.044–0.046 (Gaussian, Gamma), 0.030 (binomial) and 0.048
+  (beta-binomial). RF chose to add a cell identical but for its shape,
+  `families_nb_low$shape` = 900 (control coefficient of variation 0.050; the
+  value is set, not read from the records), to separate the family from the
+  noise. Pipeline only: T1 and T2, 50 datasets, both routes, all rules, both
+  prior sets. No SBC.
+  - Names and seeds: `geo_r3_p70_nb900_log_{uninf,reg}`, indices 329–332
+    (default T1, T2; regularising T1, T2), within the families reservation.
+    Datasets of its own (`data_index` 329 and 330, shared by the two sets, as
+    the families cells share theirs); fit seeds from its own index. Same
+    truths (`families_scenarios()` stops otherwise), comparators and fixed
+    priors from dataset 0 as `geo_r3_p70_nb_log`; brms's default on `shape`.
+    The rows are appended by `families_scenarios()` after the 16 families
+    rows, which are unchanged.
+  - Task files: `hpc/families-nb900-tasks.R` writes `pilot_nb900_1.txt`
+    (dataset 1 of each scenario, compiling), `pilot_nb900_2.txt` (datasets
+    2–3), `pipe_nb900.txt` (the rest, from the pilot means) and
+    `blocks_nb900.csv`; `hpc/families-tasks.R` leaves the cell out, so that
+    the files it writes are those that ran. Estimate before the pilot, from
+    the production means of `geo_r3_p70_nb_log` (1,173–1,301 s a dataset):
+    200 datasets, 69 task-hours.
+  - Collate and check: the cell is collated into `families_tables.rds` with
+    the rest, under the same guards; `dispersion_used` gains the row
+    `shape_nb900`. `analysis/families_check.R` prints the control coefficient
+    of variation of each `geo_r3_p70_log` design and shows the cell beside
+    the others in the pipeline tables.
 
 ## 7. Stacking (`stacking`)
 
