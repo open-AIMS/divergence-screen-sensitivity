@@ -160,31 +160,13 @@ r15_sc <- r15_sc[r15_sc$cell %in% c("R15_r3_p70", "R15_r3_full"), ]
 r15_inside <- unique(design_declines(r15_sc, pos, NA_real_)$n_inside)
 da <- dense_a_scenarios(design)
 
-# Design-derived priors on beta (plan section 5). TODO: confirm when the
-# betaprior code exists, and read the priors from it.
-w_const <- function(eq) {
-  f <- get(paste0("pred_", eq), envir = asNamespace("bayesnec"))
-  a <- setdiff(names(formals(f)), "x")
-  p <- list(b_top = 1, b_bot = 0, b_beta = 0, b_nec = 0, b_ec50 = 0)[a]
-  at <- function(q) {
-    stats::uniroot(function(x) do.call(f, c(p, list(x = x))) - q, c(-20, 20),
-                   tol = 1e-12)$root
-  }
-  abs(at(0.1) - at(0.9))
-}
-w_eq <- vapply(c("nec3param", "nec4param", "ecxexp", "ecx4param", "ecxll3", "ecxll4",
-                 "ecxwb1", "ecxwb2"), w_const, numeric(1))
-stopifnot(isTRUE(all.equal(unname(w_eq[1:3]), rep(log(9), 3))),
-          isTRUE(all.equal(unname(w_eq[4:6]), rep(log(81), 3))),
-          isTRUE(all.equal(w_eq[["ecxwb1"]], w_eq[["ecxwb2"]])))
-gap_min <- min(diff(lv))
-rng <- diff(range(lv))
-beta_prior <- function(K, c) {
-  b <- c(log(K / (log(9) * rng)), log(K * c / (log(9) * gap_min)))
-  c(mean = mean(b), sd = diff(b) / (2 * stats::qnorm(0.975)))
-}
-bp_strict <- beta_prior(log(9), 3)
-bp_mod <- beta_prior(log(9), 10)
+# Design-derived priors on beta (plan section 5), from the betaprior tables.
+bp <- readRDS("data/betaprior/betaprior_tables.rds")$beta_priors
+bp_r15 <- bp[bp$design == "R15_r2_p70" & bp$equation == "nec4param", ]
+bp_strict <- unlist(bp_r15[bp_r15$level == "strict", c("mean", "sd")])
+bp_mod <- unlist(bp_r15[bp_r15$level == "moderate", c("mean", "sd")])
+gap_min <- unique(bp_r15$gap_min)
+stopifnot(length(bp_strict) == 2, length(bp_mod) == 2, isTRUE(all.equal(gap_min, min(diff(lv)))))
 efold <- exp(-t1[["beta"]])
 stopifnot(efold < gap_min / 3, efold > gap_min / 10)
 show_normal <- function(p) paste0("normal(", fmt(p[["mean"]]), ", ", fmt(p[["sd"]]), ")")
@@ -357,7 +339,7 @@ Negative binomial and beta-binomial responses, which `r word(sum(records$family 
 
 ### Design-derived priors on the steepness
 
-The normal(0, 5) prior on `beta` allows curves far steeper than a design can resolve. However, a fixed narrower prior would exclude different curves in different concentration units, because `beta` changes by −log(u) when the concentrations are multiplied by u (`bayesnec` issue 535). We therefore derived the prior from each design. For each equation whose `beta` sets the width of the decline from 90% to 10% of its range (a constant times exp(−`beta`); Supplementary section S8), the prior on `beta` was the normal distribution whose 95% interval gives widths from ln 9 × g/c to ln 9 × r, where g is the smallest gap between tested concentrations, r is the tested range, and c is 3 (strict) or 10 (moderate). For `nec4param` at R15's design this gives `r show_normal(bp_strict)` and `r show_normal(bp_mod)`, so that R15's T1 curve, which declines by a factor of e over `r fmt(efold, 3)`, is outside the strict 95% range and inside the moderate one. <!-- TODO: confirm when implemented: priors computed here from the formula of plan section 5 until the betaprior code exists. --> Both levels were run under the default set in the model-average arm at `R15_r2_p70` and `geo_r3_p70_log` (50 datasets per truth), and in SBC of four equations at `geo_r3_p70_log` (300 draws each). <!-- TODO: confirm when implemented --> This is a sensitivity analysis and proposes no default for the package.
+The normal(0, 5) prior on `beta` allows curves far steeper than a design can resolve. However, a fixed narrower prior would exclude different curves in different concentration units, because `beta` changes by −log(u) when the concentrations are multiplied by u (`bayesnec` issue 535). We therefore derived the prior from each design. For each equation whose `beta` sets the width of the decline from 90% to 10% of its range (a constant times exp(−`beta`); Supplementary section S8), the prior on `beta` was the normal distribution whose 95% interval gives widths from ln 9 × g/c to ln 9 × r, where g is the smallest gap between tested concentrations, r is the tested range, and c is 3 (strict) or 10 (moderate). For `nec4param` at R15's design this gives `r show_normal(bp_strict)` and `r show_normal(bp_mod)`, so that R15's T1 curve, which declines by a factor of e over `r fmt(efold, 3)`, is outside the strict 95% range and inside the moderate one. Both levels were run under the default set in the model-average arm at `R15_r2_p70` and `geo_r3_p70_log` (50 datasets per truth), and in SBC of four equations at `geo_r3_p70_log` (300 draws each). This is a sensitivity analysis and proposes no default for the package.
 
 ### Stacking weights
 

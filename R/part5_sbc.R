@@ -105,7 +105,8 @@ part5_family <- function(dd) {
 #' priors from `get_priors()` already name every parameter. A design with
 #' `dispersion_prior` (R/families.R) adds it on its `dispersion` parameter,
 #' which `get_priors()` leaves to brms. A design with `beta_prior`
-#' (R/betaprior.R) puts the equation's entry in place of its prior on `beta`.
+#' (R/betaprior.R) puts the equation's entry in place of its prior on `beta`,
+#' through `betaprior_replace()`, so R/betaprior.R must be sourced as well.
 #' @noRd
 part5_sbc_prior <- function(eq, dd) {
   p <- if (identical(dd$family, "gaussian")) {
@@ -120,9 +121,7 @@ part5_sbc_prior <- function(eq, dd) {
     q
   }
   if (eq %in% names(dd$beta_prior)) {
-    k <- which(p$class == "b" & p$nlpar == "beta")
-    if (length(k) != 1L) stop(eq, " has no single prior on beta to replace", call. = FALSE)
-    p$prior[k] <- dd$beta_prior[[eq]]
+    p <- betaprior_replace(p, dd$beta_prior[[eq]], eq)
   }
   p
 }

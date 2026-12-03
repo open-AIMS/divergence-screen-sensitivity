@@ -4,8 +4,9 @@
 #   Rscript analysis/betaprior_check.R [<tables file>] [--partial]
 #
 # Prints
-# - the derived prior on `beta` of each equation, design and level, and the
-#   equations that keep their priors;
+# - the derived prior on `beta` of each equation, design and level, the
+#   position of each scenario's true `beta` in it, and the equations that keep
+#   their priors;
 # - pipeline: the divergent share of each equation and its median weight
 #   under rule none; median weight removed and median errors (NEC first)
 #   under rules none, p0125 and p20000 on both routes; and the paired
@@ -14,7 +15,8 @@
 #   the NEC and the NSEC, first run's default route by the second run's
 #   divergent share (the primary summary of plan section 3) and by its own,
 #   with Clopper-Pearson 95% intervals; the share of fits above 20%
-#   divergent; and fit errors.
+#   divergent; the same share among the normal(0, 5) first runs whose true
+#   `beta` lies inside each derived prior's 95% interval; and fit errors.
 # The normal(0, 5) comparators are the stored cells of geo_r3_p70_log
 # (`read_stored_cells()`, data/recfit), the default-set variants of
 # R15_r2_p70 in data/priorset (datasets 1-50), and the paired SBC runs of
@@ -82,6 +84,14 @@ label <- function(d) dplyr::inner_join(d, lab, by = "scenario")
 cat("Derived priors on beta, by design and level\n")
 print(x$beta_priors[, c("design", "level", "equation", "K", "mean", "sd", "w_lo", "w_hi",
                         "gap_min", "range")], row.names = FALSE, digits = 4)
+cat("True beta of each scenario's curve, on its fitted axis, against the derived prior of its",
+    "equation (z = (beta - mean) / sd)\n")
+tb <- merge(unique(sc[, c("base_cell", "level", "truth_model", "beta")]),
+            x$beta_priors[, c("design", "level", "equation", "mean", "sd")],
+            by.x = c("base_cell", "level", "truth_model"), by.y = c("design", "level", "equation"))
+tb$z <- round((tb$beta - tb$mean) / tb$sd, 2)
+tb$inside_95 <- abs(tb$z) <= stats::qnorm(0.975)
+print(tb, row.names = FALSE, digits = 4)
 cat("Equations of the decline set that keep their priors:",
     paste(x$unchanged, collapse = ", "), "\n")
 if (NROW(x$datasets)) {
@@ -130,7 +140,8 @@ if (NROW(avg)) {
                      ec50r = pct(stats::median(e_ec50r)), .groups = "drop") |>
     as.data.frame() |> print(row.names = FALSE)
   cat("Paired differences, each level minus normal(0, 5), on the same datasets: medians of",
-      "the difference in weight removed and of the difference in log error, times 100\n")
+      "the difference in weight removed and of the difference in log error, times 100",
+      "(log units, not percentages)\n")
   b <- a[a$prior != "normal(0, 5)", ]
   b$comparator <- sc$comparator[match(b$scenario, sc$scenario)]
   d <- dplyr::select(a[a$prior == "normal(0, 5)", ], comparator = scenario, rep, route, rule,
@@ -211,6 +222,41 @@ if (NROW(x$sbc_diag)) {
     dplyr::summarise(n = dplyr::n(), median_div = signif(stats::median(div_ratio), 2),
                      above_20 = round(mean(div_ratio > 0.2), 3), .groups = "drop") |>
     as.data.frame() |> print(row.names = FALSE)
+}
+# The derived-prior cells draw their truths from the derived prior, so this
+# table separates the effect of the fitting prior from that of the truths.
+cat("\nShare of first runs above 20% divergent (default route): normal(0, 5) runs whose true",
+    "beta lies inside or outside the derived prior's 95% interval, and the derived prior's",
+    "own runs\n")
+if (NROW(s2) && NROW(x$sbc_diag)) {
+  truth <- readRDS("data/logaxis/logaxis_tables.rds")$sbc_draws
+  truth <- truth[truth$cell %in% cells$comparator & truth$prior_type == "uninformative",
+                 c("cell", "i", "beta")]
+  first <- unique(s2[s2$cell %in% cells$comparator & s2$route == "primary",
+                     c("cell", "equation", "i", "div_first")])
+  first <- merge(first, truth, by = c("cell", "i"))
+  if (anyNA(first$beta) || nrow(first) != sum(s2$cell %in% cells$comparator &
+                                              s2$route == "primary" & s2$quantity == "beta")) {
+    stop("the normal(0, 5) first runs do not match the log-axis truths one to one", call. = FALSE)
+  }
+  own <- x$sbc_diag[x$sbc_diag$route == "primary", ]
+  own$level <- cells$level[match(own$cell, cells$cell)]
+  bp_geo <- x$beta_priors[x$beta_priors$design == "geo_r3_p70_log", ]
+  rows <- list()
+  for (k in seq_len(nrow(cells))) {
+    b <- bp_geo[bp_geo$equation == cells$equation[k] & bp_geo$level == cells$level[k], ]
+    f <- first[first$equation == cells$equation[k], ]
+    lim <- b$mean + c(-1, 1) * stats::qnorm(0.975) * b$sd
+    inside <- f$beta >= lim[1] & f$beta <= lim[2]
+    o <- own$div_ratio[own$cell == cells$cell[k]]
+    rows[[k]] <- data.frame(equation = cells$equation[k], level = cells$level[k],
+                            n_inside = sum(inside),
+                            above_20_inside = round(mean(f$div_first[inside] > 0.2), 3),
+                            n_outside = sum(!inside),
+                            above_20_outside = round(mean(f$div_first[!inside] > 0.2), 3),
+                            n_derived = length(o), above_20_derived = round(mean(o > 0.2), 3))
+  }
+  print(do.call(rbind, rows), row.names = FALSE)
 }
 if (NROW(x$sbc_draws)) {
   cat("SBC fit errors:", sum(x$sbc_draws$fit_error), "of", nrow(x$sbc_draws),

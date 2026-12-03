@@ -149,19 +149,46 @@ sensitivity analysis and proposes no package default (section 5). It is run
 under the default prior set only, because both sets give `beta` the same
 prior.
 
-The code was written on 3 December 2026, and its production runs wait for
-your agreement on their size, which a short pilot run measures first (RF,
-2026-12-03). Ten equations receive the derived prior. They include the two
-three-parameter Weibull equations, `ecxwb1p3` and `ecxwb2p3`, which the plan
-did not list. Their curves are those of `ecxwb1` and `ecxwb2` with the lower
-asymptote fixed at zero, so `beta` sets the width of their decline in the same
-way. Each run with the derived prior fits exactly the datasets that the
-normal(0, 5) results used, with the same random-number seeds for the
-sampler. An equation whose prior is unchanged, such as `ecxll5`, therefore
-gives the same fit in both, and any difference between the two sets of
-results comes from the prior on `beta`. The collation confirms, for every
-dataset, that the unchanged equations gave the same fit. Before the pilot, the production runs were estimated at
-about 150 task-hours.
+The code was written and run on 3 December 2026. RF agreed the production
+runs, 90 task-hours, after a pilot run had measured their size. Ten equations
+receive the derived prior. They include the two three-parameter Weibull
+equations, `ecxwb1p3` and `ecxwb2p3`, which the plan did not list. Their
+curves are those of `ecxwb1` and `ecxwb2` with the lower asymptote fixed at
+zero, so `beta` sets the width of their decline in the same way. Each run with
+the derived prior fits exactly the datasets that the normal(0, 5) results
+used, with the same random-number seeds for the sampler. An equation whose
+prior is unchanged, such as `ecxll5`, therefore gives the same fit in both,
+and the collation confirmed this for all 400 datasets. The model average is
+resampled with a seed of its own, so a difference between the two sets of
+results combines the effect of the prior on `beta` with that resampling.
+Both T1 truths are just outside the strict prior's 95% range, 2.3 standard
+deviations above its mean at R15 and 2.0 at `geo_r3_p70_log`, and inside the
+moderate one. Both T2 truths are inside both ranges.
+
+Under the derived priors, almost no fit is more than 20% divergent. In the
+calibration check at `geo_r3_p70_log`, in which datasets simulated from the
+prior are fitted (300 datasets for each equation and level), 13% to 25% of
+the normal(0, 5) fits of the four equations were more than 20% divergent.
+Under the strict prior none were, and under the moderate prior 2% of the
+`nec4param` fits and none of the others. In the calibration check of the
+derived priors the true curves are also drawn from the derived prior, so the
+normal(0, 5) fits were split by their true `beta`. Among those whose true
+`beta` is inside the moderate prior's 95% range, 11% to 18% were still more
+than 20% divergent. Most of the reduction therefore comes from the prior used
+in the fit, not from the narrower range of true curves.
+
+With the derived priors, screening changes the estimates much less. In the
+model-average simulation (50 datasets for each truth), the median NEC error of
+T1 under the current default screen (rule p0125, which drops an equation with
+more than 0.125% of its draws divergent) is −12% (strict) and +11% (moderate)
+at R15, against +177% under normal(0, 5). At `geo_r3_p70_log` it is −24% and
+−28%, against −57%. Without a screen, however, the NEC error is larger under
+both derived priors. Under rule none, which drops equations only for poor
+convergence, the T1 NEC error is −11% (strict) and −8% (moderate) at R15,
+against −1%, and −23% and −17% at `geo_r3_p70_log`, against −10%. The error
+is larger under the moderate prior although the T1 truths are inside its
+range. For T2, which has no NEC, the EC10 error under rule none is −5% and
+−2% at R15, against +2%, and −13% and −9% at `geo_r3_p70_log`, against −9%.
 
 ### Response families and the full model set
 

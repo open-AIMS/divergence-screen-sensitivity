@@ -231,8 +231,9 @@ reason:
   (`fit_index` 501–502 for `T{1,2}_R15_r2_p70_uninf`, 223–224 for the stored
   `T{1,2}_geo_r3_p70_log`), so that an equation whose prior is unchanged is
   fitted exactly as the comparator fitted it, as the `all` set's decline
-  equations were (section 6), and every difference comes from the prior on
-  `beta`. The collate checks each dataset against the comparator's stored
+  equations were (section 6). A difference from the comparator then comes from
+  the prior on `beta` and from the resampling of the model average, whose
+  seeds (`part3_avg_seeds()`) come from the scenario's own index. The collate checks each dataset against the comparator's stored
   dataset and the unchanged equations' diagnostics and stages on both routes
   against the comparator's output (`families_comparator_match(models = )`).
   Fixed priors are the comparator's, from the same dataset 0, with `beta`
@@ -242,7 +243,8 @@ reason:
 - SBC: cells `geo_r3_p70_log_{strict,moderate}__<equation>`, `cell_index`
   369–376, 300 draws, with second runs (route D), fixed priors from dataset 0
   of `T1_geo_r3_p70_log` with Part 4's `sigma` prior and the derived prior on
-  `beta`, and truths drawn from that prior. The comparators are the stored
+  `beta` (put in by `part5_sbc_prior()` through `betaprior_replace()`), and
+  truths drawn from that prior. The comparators are the stored
   cells `geo_r3_p70_log__<equation>` (500 draws, normal(0, 5)), read with
   their second runs from `paired` in `data/sbc2`.
 - Task files (`hpc/betaprior-tasks/`): `prep.txt`; pilots `pilot_pipe1.txt`
@@ -267,6 +269,50 @@ reason:
   pilot means: `pipe.txt` 96 tasks, 64.6 task-hours, 2:30 and 22 GB a task;
   `sbc.txt` 48 tasks, 14.3 task-hours, 2:30 and 6 GB; `sbc2.txt` 48 tasks,
   11.2 task-hours, 1:30 and 6 GB, after `sbc.txt`: 90 task-hours in all.
+- Production (RF agreed the 90 task-hours, 2026-12-03; jobs 968594 pipeline,
+  968603 first SBC runs, gate 968604, 968605 second runs; code of 3dd0985):
+  193 of 193 tasks completed, peaks 20.5 GiB (pipeline) and 5.5 GiB (SBC).
+  The full collation (400 pipeline datasets, 2,400 first and 2,400 second SBC
+  runs) passed every guard, with no fit or refit error; all 400 datasets equal
+  the comparator's, and in all 400 the unchanged equations were fitted as the
+  comparator fitted them.
+- Review (2026-12-03) by an agent that had not written the code. It
+  recomputed the priors from the formula and the width constants from
+  `bayesnec`'s curves, and confirmed the priors stored with every output, the
+  datasets and seeds, that the SBC truths follow the derived prior
+  (Kolmogorov–Smirnov p 0.15–0.92, against 1e-42 or less for normal(0, 5)),
+  the second-run seeds, the table counts, and every median below. It found no
+  defect. After it, `part5_sbc_prior()` replaces the prior through
+  `betaprior_replace()`, which also checks the entry it replaces (the
+  re-collated tables are identical), and the check script prints the
+  position of each true `beta` in its derived prior and the conditional SBC
+  comparison below.
+- Position of the truths (`betaprior_check.R`): both T1 truths (`nec4param`)
+  are outside the strict 95% interval, at z = 2.26 (R15, `beta` 3.42) and
+  2.02 (geo_r3_p70_log, 2.05 on the log1p axis), and inside the moderate one
+  (z = 1.10 and 0.89). Both T2 truths (`ecxll4`) are inside both (z 0.43 to
+  1.58).
+- Pipeline result (50 datasets a scenario, primary route, median errors).
+  Under rule p0125 the T1 NEC error is −12% (strict) and +11% (moderate) at
+  R15, against +177% under normal(0, 5), and −24% and −28% at
+  geo_r3_p70_log, against −57%; p0125 removes a median weight of 0.36 and
+  0.82 (R15) and 0.20 and 0.67 (geo_r3_p70_log), against 1.00. Under rule
+  none the T1 NEC error is −11% and −8% at R15, against −1%, and −23% and
+  −17% at geo_r3_p70_log, against −10%. The T2 EC10 error under rule none is
+  −5% and −2% at R15, against +2%, and −13% and −9% at geo_r3_p70_log,
+  against −9%. Under rule p20000 the errors under each derived prior are
+  within 3 points of its errors under rule none.
+- SBC result (300 draws a cell, first run, default route). The share of fits
+  more than 20% divergent is 0 under the strict prior for all four equations
+  and, under the moderate prior, 0.020 for `nec4param` and 0 for the others,
+  against 0.128 (`nec4param`), 0.206 (`ecx4param`), 0.250 (`ecxll4`) and
+  0.254 (`ecxwb1`) under normal(0, 5). The derived-prior cells also draw their
+  truths from the derived prior, so the check script splits the normal(0, 5)
+  runs by whether their true `beta` is inside each derived prior's 95%
+  interval: inside the moderate interval the share is still 0.110, 0.183,
+  0.151 and 0.155, and inside the strict interval 0.068, 0.071, 0.043 and
+  0.009. Most of the reduction therefore comes from the prior used in the
+  fit, not from the narrower range of truths.
 
 ## 6. Families and the full model set (`families`)
 
