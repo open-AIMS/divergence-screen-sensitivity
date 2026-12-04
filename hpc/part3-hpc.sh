@@ -81,7 +81,7 @@ case "$cmd" in
   fetch)
     LOCAL="ignore/$(basename "$BASE")"
     mkdir -p "$LOCAL"
-    for d in out armB_rules priors sbc; do
+    for d in out armB_rules priors sbc beta_post; do
       if remote "[ -d $BASE/$d ]"; then
         rsync -az -e "$RSYNC_SSH" "$HOST:$BASE/$d" "$LOCAL/"
       fi
