@@ -443,8 +443,13 @@ possible reasons given in the discussion: the share of datasets in which an
 equation with a lower asymptote passes p0125; the paired change in each
 equation's NEC or NSEC, and its weight; the order of the paired changes of
 the NEC, EC10 and range EC50; the width of each true decline against the
-smallest gap, and the prior probability above each true beta. All results
-are reported, the T2 results included. Source: betaprior_check.R.
+smallest gap, and the prior probability above each true beta; the posterior
+of beta in the stored fits (its quantiles against the truth and against the
+prior cut off below a limit, the within-fit correlation of beta and nec, and
+the paired change in beta). All results are reported, the T2 results and the
+result not explained (steeper fitted curves under normal(0, 5) with an NEC
+close to the truth) included. Source: betaprior_check.R, with
+data/betaprior/betaprior_beta.rds.
 -->
 
 ### Posterior calibration on records
@@ -487,11 +492,15 @@ Contents, in this order:
    estimates of each equation fitted with the derived prior are lower, while
    the weights change little; the ridge of item 2, by which the data bound
    beta from below only, so that above that bound the posterior follows the
-   prior (the order NEC, EC10, range EC50 of the changes, and the bias
-   ordered by the prior probability above the truth); T2 agreeing less
-   closely; SBC unable to show the bias, its truths being drawn from the
-   fitting prior. What was not tested: the posterior of beta in the
-   simulation fits, and truths of other steepness. The implication: the
+   prior (the order NEC, EC10, range EC50 of the changes, the bias ordered
+   by the prior probability above the truth, and the posterior of beta in
+   the fits: its upper tail matching the prior cut off below a limit, its
+   median below the truth, beta and nec correlated within each fit); T2,
+   where the data bound beta on both sides and the slope of the prior
+   density over that range is a possible reason for the shift; SBC unable
+   to show the bias, its truths being drawn from the fitting prior. What was
+   not explained (an NEC close to the truth under normal(0, 5) although the
+   fitted curves are steeper) and not tested (truths of other steepness). The implication: the
    divergences under normal(0, 5) and the bias under a derived prior have one
    source, a decline between two tested concentrations. Why no package
    default is proposed.

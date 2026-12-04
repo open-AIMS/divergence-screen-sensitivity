@@ -18,9 +18,15 @@
 #   the NEC and the NSEC, first run's default route by the second run's
 #   divergent share (the primary summary of plan section 3) and by its own,
 #   with Clopper-Pearson 95% intervals, and over all first runs; the share
-#   of fits above 20%
-#   divergent; the same share among the normal(0, 5) first runs whose true
-#   `beta` lies inside each derived prior's 95% interval; and fit errors.
+#   of fits above 20% divergent; the same share among the normal(0, 5)
+#   first runs whose true `beta` lies inside each derived prior's 95%
+#   interval; and fit errors;
+# - where data/betaprior/betaprior_beta.rds exists, the posterior of `beta`
+#   in the pipeline fits: for the equation of each truth, its quantiles
+#   against the truth and the prior; for T1, the correlation of `beta` and
+#   `nec` over the draws of `nec4param`; and the paired change in the
+#   posterior median of `beta` of each lower-asymptote equation that
+#   receives the derived prior.
 # The normal(0, 5) comparators are the stored cells of geo_r3_p70_log
 # (`read_stored_cells()`, data/recfit), the default-set variants of
 # R15_r2_p70 in data/priorset (datasets 1-50), and the paired SBC runs of
@@ -314,4 +320,69 @@ if (NROW(x$sbc_draws)) {
   cat("SBC fit errors:", sum(x$sbc_draws$fit_error), "of", nrow(x$sbc_draws),
       "first runs,", sum(x$sbc2_draws$fit_error), "of", NROW(x$sbc2_draws),
       "second runs; refit errors", sum(x$sbc_draws$refit_error), "\n")
+}
+
+bb_file <- "data/betaprior/betaprior_beta.rds"
+if (file.exists(bb_file)) {
+  bb <- label(readRDS(bb_file)$post)
+  bb$prior <- as.character(bb$prior)
+  tr <- dplyr::distinct(sc[, c("base_cell", "truth_model", "beta")])
+  tr <- data.frame(design = tr$base_cell, model = tr$truth_model, true_beta = tr$beta,
+                   truth = ifelse(tr$truth_model == "nec4param", "T1", "T2"))
+  pq <- data.frame(design = x$beta_priors$design, prior = x$beta_priors$level,
+                   model = x$beta_priors$equation, mean = x$beta_priors$mean,
+                   sd = x$beta_priors$sd)
+  cat("\nPosterior of beta in the pipeline fits (primary, fitted axis), equation of each truth:",
+      "medians over datasets of its 5%, 50% and 95% quantiles, the prior's 5% and 95%",
+      "quantiles, the share of datasets whose 90% interval includes the true beta, the",
+      "share whose median is below it, and the median 95% quantile expected if the",
+      "posterior were the prior cut off below a limit (q95_cut, from each fit's 5% quantile)\n")
+  t1 <- dplyr::inner_join(bb, tr, by = c("design", "truth", "model"))
+  t1 <- dplyr::left_join(t1, pq, by = c("design", "prior", "model"))
+  t1$mean[t1$prior == "normal(0, 5)"] <- 0
+  t1$sd[t1$prior == "normal(0, 5)"] <- 5
+  # Under a prior cut off below at L, F(q05) = F(L) + 0.05 (1 - F(L)), which
+  # gives F(L) and then q95.
+  f_cut <- pmax(0, (stats::pnorm(t1$beta_q05, t1$mean, t1$sd) - 0.05) / 0.95)
+  t1$q95_cut <- stats::qnorm(f_cut + 0.95 * (1 - f_cut), t1$mean, t1$sd)
+  t1 |>
+    dplyr::group_by(design, truth, model, prior) |>
+    dplyr::summarise(n = dplyr::n(), true_beta = round(true_beta[1], 2),
+                     prior_q05 = round(mean[1] - stats::qnorm(0.95) * sd[1], 2),
+                     prior_q95 = round(mean[1] + stats::qnorm(0.95) * sd[1], 2),
+                     q05 = round(stats::median(beta_q05), 2),
+                     q50 = round(stats::median(beta_q50), 2),
+                     q95 = round(stats::median(beta_q95), 2),
+                     q95_cut = round(stats::median(q95_cut), 2),
+                     inside_90 = round(mean(beta_q05 <= true_beta & true_beta <= beta_q95), 2),
+                     below = round(mean(beta_q50 < true_beta), 2), .groups = "drop") |>
+    as.data.frame() |> print(row.names = FALSE)
+
+  cat("\nT1, nec4param: median and range over datasets of the Spearman correlation of beta",
+      "and nec over the draws of each fit\n")
+  bb[bb$truth == "T1" & bb$model == "nec4param", ] |>
+    dplyr::group_by(design, prior) |>
+    dplyr::summarise(n = dplyr::n(), n_positive = sum(cor_beta_nec > 0),
+                     median_cor = round(stats::median(cor_beta_nec), 2),
+                     min_cor = round(min(cor_beta_nec), 2),
+                     max_cor = round(max(cor_beta_nec), 2), .groups = "drop") |>
+    as.data.frame() |> print(row.names = FALSE)
+
+  cat("\nPaired with normal(0, 5) on the same dataset: median change in the posterior",
+      "median of beta of each lower-asymptote equation that receives the derived prior, the",
+      "share of datasets in which it is lower, and for nec4param the Spearman correlation over",
+      "datasets of that change with the change in the posterior median of nec\n")
+  eqs <- intersect(stacking_lower, names(betaprior_width))
+  b1 <- bb[bb$model %in% eqs, ]
+  b1$comparator <- dplyr::coalesce(sc$comparator[match(b1$scenario, sc$scenario)], b1$scenario)
+  b0 <- dplyr::select(b1[b1$prior == "normal(0, 5)", ], comparator, rep, model,
+                      beta0 = beta_q50, nec0 = nec_q50)
+  dplyr::inner_join(b1[b1$prior != "normal(0, 5)", ], b0, by = c("comparator", "rep", "model")) |>
+    dplyr::group_by(design, truth, model, prior) |>
+    dplyr::summarise(n = dplyr::n(), d_beta = round(stats::median(beta_q50 - beta0), 2),
+                     share_lower = round(mean(beta_q50 < beta0), 2),
+                     cor_d_beta_d_nec = if (all(is.na(nec_q50))) NA_real_ else
+                       round(stats::cor(beta_q50 - beta0, nec_q50 - nec0, method = "spearman"), 2),
+                     .groups = "drop") |>
+    as.data.frame() |> print(row.names = FALSE)
 }

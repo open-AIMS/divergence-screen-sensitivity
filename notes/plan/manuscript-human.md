@@ -195,7 +195,8 @@ to 96% of the runs under the derived priors, against 82% to 94% under normal(0,
 
 These results are reported in full in the manuscript, with a discussion of
 their possible reasons (RF, 4 December 2026). The reasons below were inferred
-from the collated tables, and no further fits were run to test them.
+from the collated tables and from the posterior of `beta` in the stored fits,
+which was read without refitting.
 
 Screening probably changes the estimates less under the derived priors because
 at least one equation able to level off above zero passes the screen. Six
@@ -246,26 +247,58 @@ to 34% under normal(0, 5). The T1 NEC errors under rule none follow the same
 order at both designs. The moderate prior includes the truths in its 95% range,
 but most of its probability is on shallower curves.
 
-The T2 results agree with the same explanation less closely. The T2 decline
-from 90% to 10% of the range is about as wide as the smallest gap at R15 (0.124
-against 0.125) and wider at `geo_r3_p70_log` (0.47 against 0.41), so its
-steepness may also be bounded from above by the data. Under the strict prior,
-which has 6% and 8% of its probability above the T2 truths, the median paired
-change in the T2 EC10 is −8% at R15 and −6% at `geo_r3_p70_log`. The moderate
-prior has about as much probability above the T2 truths as normal(0, 5): 27%
-and 33%, against 24% and 33%. Its changes are −5% and −2%. The change of −5% at
-R15 does not follow from the prior's probability above the truth, and its
-reason was not examined.
+The posterior of `beta` in the stored simulation fits was then summarised,
+without refitting, to test the mechanism directly (4 December 2026; 600 fits).
+Four results agree with it. First, for `nec4param` under normal(0, 5), the
+upper end of the posterior is what the prior gives once curves too shallow for
+the data are excluded. If the posterior were the prior cut off below a limit,
+the 5% quantile of each fit would predict its 95% quantile. Across the 50 T1
+datasets, the median 95% quantile was 10.5 at R15, against 10.6 predicted in
+this way, and 9.3 at `geo_r3_p70_log`, against 10.0. The lower end differs much
+less between the priors: at R15 the median 5% quantile was 2.3 under normal(0,
+5), 2.1 under the moderate prior and 1.7 under the strict prior, whereas the
+95% quantile was 10.5, 4.4 and 3.5. Second, the fitted curves are shallower
+than the truth under the derived priors. The posterior median of `beta` was
+below the true value in every T1 dataset under the strict prior at both
+designs, and in 78% and 82% under the moderate prior, against 12% and 30% under
+normal(0, 5). Paired on the same dataset, the posterior median of `beta` was
+lower under the derived prior in 90% to 100% of datasets for each of the five
+equations that level off and receive the derived prior. Third, `beta` and `nec`
+of `nec4param` were positively correlated over the draws in 299 of the 300 T1
+fits (median Spearman correlation 0.39 to 0.69 by design and prior), so a
+steeper curve went with a later threshold. Fourth, across the paired datasets,
+a larger fall in the posterior median of `beta` went with a larger fall in that
+of `nec` (Spearman correlation 0.20 to 0.68). One result is not explained by
+the ridge alone. Under normal(0, 5) the fitted curves were steeper than the
+truth in most datasets, and on the ridge a steeper curve goes with a later
+threshold, yet the NEC of `nec4param` was close to the true value (median error
+0% at R15 and −8% at `geo_r3_p70_log`). Its reason was not examined.
+
+The T2 results agree with a different form of the same explanation. The T2
+decline from 90% to 10% of the range is about as wide as the smallest gap at
+R15 (0.124 against 0.125) and wider at `geo_r3_p70_log` (0.47 against 0.41).
+Its steepness is therefore bounded by the data from above as well as from
+below. Under normal(0, 5), the median 95% quantile of `beta` of `ecxll4` was
+6.2 at R15 and 5.5 at `geo_r3_p70_log`, against about 10.6 and 10.2 if the
+posterior were the prior cut off below a limit. The fitted curves are still
+shallower under the derived priors. Paired on the same dataset, the posterior
+median of `beta` of `ecxll4` was lower under the derived prior in 82% to 100%
+of the T2 datasets. The median paired change in the T2 EC10 is −8% (strict) and
+−5% (moderate) at R15, and −6% and −2% at `geo_r3_p70_log`. When the steepness
+is bounded by the data on both sides, the posterior depends on how the prior's
+density changes across the range the data allow, not on the prior's probability
+above the truth. Across that range the density of each derived prior falls as
+the curve becomes steeper, whereas the density of normal(0, 5) is almost
+constant. This is a possible reason for the change of −5% under the moderate
+prior at R15, whose probability above the T2 truth (27%) is close to that of
+normal(0, 5) (24%).
 
 The NEC bias cannot appear in the calibration check, because there the true
 curves are drawn from the prior used in the fit. In the model-average
 simulation the T1 true curves are fixed and steeper than most curves under the
-derived priors. Two points remain untested. The posterior of `beta` in the
-simulation fits was not collated, so the shallower fitted curves are inferred
-from the estimates and were not observed directly. Each design also has a
-single T1 truth, so the dependence of the bias on the true steepness was not
-measured. A truth near the centre of the derived prior would be expected to
-show less bias.
+derived priors. One point remains untested. Each design has a single T1 truth,
+so the dependence of the bias on the true steepness was not measured. A truth
+near the centre of the derived prior would be expected to show less bias.
 
 Taken together, the results suggest that the divergent transitions under
 normal(0, 5) and the bias under the derived priors have one source. When the

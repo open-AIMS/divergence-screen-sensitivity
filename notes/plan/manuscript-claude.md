@@ -322,8 +322,7 @@ reason:
   manuscript, with a discussion of their possible reasons. How to present them
   is not a decision: the evidence is documented first, then the reasons it
   supports.
-- Evidence for the reasons (`betaprior_check.R`, tables added 2026-12-04 from
-  the collated tables; no new fits). Primary route, 50 datasets a scenario.
+- Evidence for the reasons (`betaprior_check.R`, tables added 2026-12-04 from the collated tables and `data/betaprior/betaprior_beta.rds`; no new fits). Primary route, 50 datasets a scenario.
   - Lower-asymptote equations (`stacking_lower`: `nec4param`, `ecx4param`,
     `ecxll4`, `ecxll5`, `ecxwb1`, `ecxwb2`). Share of datasets in which at
     least one passes p0125 and rule none: 0.02, 0.02, 0.00 and 0.02 under
@@ -359,22 +358,61 @@ reason:
      fitted with the derived prior is lower (paired, 88% to 100% of datasets),
      not through a change of weights; per-equation estimates do not depend on
      the averaging seeds, so resampling does not explain it.
-  3. Mechanism, inferred: the D1 ridge. The T1 decline is narrower than the
-     smallest gap, so `beta` is bounded by the data from below only and the
-     posterior above that bound follows the prior; with most prior mass below
-     the truth, the fitted curves are shallower and their thresholds earlier.
-     Consistent with the order NEC > EC10 > range EC50 of the changes, and with
-     the order of the NEC bias across priors matching the prior mass above the
-     truth (not inclusion in the 95% range).
-  4. T2 agrees less closely: its declines are about as wide as the smallest
-     gap (R15) or wider (geo); under moderate, R15's T2 EC10 change (−5) is
-     not explained by the prior mass above the truth (0.271 against 0.238).
-     Not examined.
+  3. Mechanism, tested on the posterior of `beta` (bullet below): the D1 ridge.
+     The T1 decline is narrower than the smallest gap, so `beta` is bounded by
+     the data from below only and the posterior above that bound follows the
+     prior; with most prior mass below the truth, the fitted curves are
+     shallower and their thresholds earlier. Consistent with the order NEC >
+     EC10 > range EC50 of the changes, and with the order of the NEC bias
+     across priors matching the prior mass above the truth (not inclusion in
+     the 95% range).
+  4. T2: its declines are about as wide as the smallest gap (R15) or wider
+     (geo), so `beta` is bounded by the data on both sides (`ecxll4` posterior
+     q95 under normal(0, 5) 6.21 and 5.49, against 10.56 and 10.23 for the
+     cut-off prior). The posterior medians of `beta` are still lower under the
+     derived priors (`ecxll4` lower in 0.82 to 1.00 of paired datasets).
+     Possible reason for R15's T2 EC10 change under moderate (−5, prior mass
+     above truth 0.271 against 0.238): with `beta` bounded on both sides, the
+     posterior depends on the slope of the prior density across the allowed
+     range (falling for the derived priors, nearly flat for normal(0, 5)), not
+     on the mass above the truth.
   5. The bias cannot appear in SBC, because its truths are drawn from the
      fitting prior.
-- Not tested: the posterior of `beta` in the pipeline fits is not collated
-  (it would test reason 3 directly, from the stored fits on the HPC, without
-  refitting); each design has one T1 truth, so the dependence of the bias on
+- Posterior of `beta` in the stored primary fits (2026-12-04; RF agreed to read
+  them as no fitting is needed). `hpc/betaprior-beta.R` (task file
+  `hpc/betaprior-tasks/beta.txt`, from `hpc/betaprior-beta-tasks.R`; code of
+  5d1fd8c, job 968897, 12 tasks of about 60 s and 0.5 GB) read the 400
+  betaprior fits and the comparators' datasets 1-50
+  (`priorset/fits/T*_R15_r2_p70_uninf`, `logaxis/fits/T*_geo_r3_p70_log`), and
+  wrote per fit and equation the quantiles of `beta` and `nec` on the fitted
+  axis and their Spearman correlation over the draws.
+  `analysis/betaprior_beta_collate.R` collated them to
+  `data/betaprior/betaprior_beta.rds` (8,966 rows, 600 fits); it checks
+  completeness and that every prior on `beta` equals the collated `priors`
+  (normal(0, 5) for comparators). The stored log-axis comparator fits lack
+  `ecxll5` in 16 and 18 datasets (fitted before the `ecxll5` fix); `ecxll5`
+  does not receive the derived prior. Predictions stated before the data were
+  fetched: (1) the lower tail of `nec4param`'s `beta` similar across priors and
+  the upper tail following the prior; (2) posterior medians below the truth and
+  below the paired normal(0, 5) median under the derived priors; (3) positive
+  within-fit correlation of `beta` and `nec`; (4) paired changes in `beta` and
+  `nec` positively associated; (5) `ecxll4` (T2) less prior-dependent. Results
+  (`betaprior_check.R`): (1) T1 `nec4param` median q05 / q95: R15 2.34 / 10.50
+  (normal(0, 5)), 2.10 / 4.40 (moderate), 1.73 / 3.49 (strict); geo 0.95 /
+  9.27, 0.78 / 2.87, 0.56 / 2.08. If the posterior were the prior cut off below
+  a limit, each fit's q05 gives its q95 (`q95_cut`): median 10.62 and 10.04
+  under normal(0, 5), against 10.50 and 9.27 observed. (2) Median below the
+  truth: strict 1.00 and 1.00, moderate 0.78 and 0.82, normal(0, 5) 0.12 and
+  0.30; 90% interval includes the truth in 0.60 and 0.62 (strict), 0.98 and
+  1.00 (moderate), 0.86 and 0.98 (normal(0, 5)); paired, lower under the
+  derived prior in 0.90 to 1.00 of datasets for each of `nec4param`,
+  `ecx4param`, `ecxll4`, `ecxwb1`, `ecxwb2` (median change −0.52 to −2.10). (3)
+  Positive in 299 of 300 T1 fits, median 0.39 to 0.69. (4) Spearman 0.20 to
+  0.68 (T1), 0.38 to 0.86 (T2). (5) `ecxll4` q95 under normal(0, 5) 6.21 and
+  5.49 against `q95_cut` 10.56 and 10.23. Not explained: under normal(0, 5) the
+  posterior median of `beta` exceeds the truth in 0.88 and 0.70 of T1 datasets,
+  yet `nec4param`'s NEC error is 0% and −8%; not examined.
+- Not tested: each design has one T1 truth, so the dependence of the bias on
   the true steepness is not measured.
 - Synthesis, for the discussion: the divergences under normal(0, 5) and the
   bias under the derived priors have one source: a decline between two tested
