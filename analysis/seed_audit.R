@@ -13,7 +13,9 @@
 #    of the `all` set fits those of the cell its `data_index` names, and an
 #    `all` cell or a betaprior scenario is fitted with the seeds of its
 #    comparator (`fit_index`);
-# 3. the indices and seeds recorded in every collated table in data/, and in
+# 3. no record refit (plan section 11) shares an index with a pipeline
+#    scenario;
+# 4. the indices and seeds recorded in every collated table in data/, and in
 #    any tables file named on the command line, equal those the code gives.
 # Pipeline indices and SBC cell indices are separate spaces: the same number
 # in both gives different seeds. Stops with an error if a check fails.
@@ -22,7 +24,7 @@ for (f in c("R/simulate.R", "R/rules.R", "R/part1_record.R", "R/part2_average.R"
             "R/part3_sim.R", "R/part3_run.R", "R/part2_run.R", "R/part4_sim.R",
             "R/part4_sbc.R", "R/part5_sbc.R", "R/logaxis.R", "R/dense.R",
             "R/priorset.R", "R/sbc2.R", "R/stacking.R", "R/guard.R", "R/families.R",
-            "R/betaprior.R")) {
+            "R/betaprior.R", "R/records.R")) {
   source(f)
 }
 design <- part2_read_design()
@@ -88,6 +90,9 @@ sbc <- rbind(
              n = betaprior_n_draws)
 )
 stopifnot(all(p5$cell[p5$family == "gaussian"] %in% sbc$cell))
+# Record refits: one fit per record and prior set, with no data seeds.
+rec <- records_scenarios()
+rec$scenario <- paste(rec$anon_id, rec$prior_type)
 
 cat("1. Indices\n")
 cat("pipeline scenarios:", nrow(pipe), " indices", paste(range(pipe$index), collapse = "-"),
@@ -101,6 +106,10 @@ if (anyDuplicated(pipe$index)) {
 if (anyDuplicated(sbc$cell_index)) {
   fail(paste("SBC cell indices shared:",
              paste(unique(sbc$cell_index[duplicated(sbc$cell_index)]), collapse = ", ")))
+}
+cat("record refits:", nrow(rec), " indices", paste(range(rec$index), collapse = "-"), "\n")
+if (anyDuplicated(rec$index) || length(intersect(rec$index, pipe$index))) {
+  fail("a record refit shares an index with another refit or a pipeline scenario")
 }
 if (!all(pipe$data_index %in% pipe$index[pipe$index == pipe$data_index])) {
   fail("a variant's data_index is not the index of a stored scenario")
@@ -175,6 +184,18 @@ for (s in stacking_scenarios()$scenario) {
     key = paste("stacking", s, rep(g$rep, each = nrow(rules)),
                 rep(g$route, each = nrow(rules)), rules$rule))
 }
+for (k in seq_len(nrow(rec))) {
+  r <- rec[k, ]
+  v <- unlist(lapply(1:2, function(route) {
+    records_avg_seeds(r$anon_id, r$prior_type, route, rules)
+  }))
+  rows[[length(rows) + 1L]] <- rbind(
+    data.frame(seed = r$seed, use = "record fit", key = paste("record fit", r$scenario)),
+    data.frame(seed = v, use = "record average",
+               key = paste("record average", r$scenario, rep(1:2, each = nrow(rules)),
+                           rules$rule))
+  )
+}
 for (id in sprintf("R%02d", 1:51)) {
   for (route in 1:2) {
     rows[[length(rows) + 1L]] <- data.frame(
@@ -246,6 +267,20 @@ for (f in files) {
     if (all(c("scenario", "rep", "data_seed") %in% names(t))) {
       di <- pipe$data_index[match(t$scenario, pipe$scenario)]
       n <- n + check(paste(where, "data_seed"), t$data_seed, di * 1000 + t$rep)
+    }
+    if (all(c("anon_id", "prior_type", "route", "rule", "seed") %in% names(t))) {
+      a <- t
+      a$scenario <- paste(a$anon_id, a$prior_type)
+      a$rep <- 1L
+      off <- avg_seed_mismatch(a, rec)
+      if (length(off)) {
+        fail(paste0(where, " seed: ", length(off), " of ", sum(!is.na(t$seed)),
+                    " differ from the code"))
+      }
+      n <- n + sum(!is.na(t$seed))
+    } else if (all(c("anon_id", "prior_type", "seed") %in% names(t))) {
+      n <- n + check(paste(where, "seed"), t$seed,
+                     rec$seed[match(paste(t$anon_id, t$prior_type), rec$scenario)])
     }
     ci <- if ("cell" %in% names(t)) sbc$cell_index[match(t$cell, sbc$cell)]
     if (all(c("cell", "i", "seed_data") %in% names(t))) {
