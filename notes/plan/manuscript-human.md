@@ -67,6 +67,26 @@ mean per concentration, also keep the prior on `top` that the reanalysis built
 from the reported control, because it is based on information from the source.
 The reanalysis's own fits remain as a check (specification section 11).
 
+The refit code was written and piloted on 4 December 2026, on three records
+under both prior sets: R05 (binomial), R38 (a pooled record with a Gamma
+response and the prior on `top` from the reported control) and R39 (a Gaussian
+response with censored values, three observations per concentration and the
+`all` set of 24 equations). Each refit reproduced the data, family and request
+of the reanalysis's fit, kept R38's prior on `top`, and took every other prior
+from its set. Under the record's own prior set, each equation's estimates were
+within about 10% of those of the reanalysis's fit, apart from `ecxsigm` of R39,
+whose weight was 0.00002, and `ecxll5` differed no more than the other
+equations. R39's `ecxhormebc4`, which failed to fit in the reanalysis, fitted
+under both sets. One result depends on the seed. In R38's refit at the default
+sampler settings, every decline equation failed the Rhat or
+effective-sample-size criterion, so the unscreened average kept only the flat
+equation (`ecxflat`), whose estimates are censored at the highest
+concentration; the reanalysis's fit of R38 kept five equations. After the
+failing equations were refitted, the two averages agree within 2% to 11%. The
+pilot puts the 102 production refits (51 records under two prior sets) at 35 to
+38 task-hours, against the earlier estimate of 100 to 200. The production array
+waits for your agreement.
+
 Every production run uses the `bayesnec` commit that fixes the `ecxll5` defect
 of #600 (RF, 2026-11-25). The fix changes only `ecxll5`, so the stored
 simulation results are brought to that commit by refitting `ecxll5` alone in

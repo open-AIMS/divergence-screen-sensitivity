@@ -63,8 +63,10 @@ print(do.call(rbind, lapply(split(as.data.frame(r), grp), function(d) {
 cat("\n5. Unscreened average (rule none) under the record's own set: refit / Part 1\n")
 est_avg <- c("ne_q50", "ec10_q50", "ec50_q50")
 new_avg <- merge(x$avg[x$avg$rule == "none", ], own)
-ma <- merge(new_avg[, c("anon_id", "route", est_avg)],
-            p1_avg[p1_avg$rule == "none", c("anon_id", "route", est_avg)],
+# An average of fewer passing equations can differ for that reason alone.
+keep <- c("anon_id", "route", "status", "n_pass", est_avg)
+ma <- merge(new_avg[, keep], p1_avg[p1_avg$rule == "none", keep],
             by = c("anon_id", "route"), suffixes = c("_new", "_p1"))
 for (e in est_avg) ma[[paste0("ratio_", e)]] <- ma[[paste0(e, "_new")]] / ma[[paste0(e, "_p1")]]
-print(ma, row.names = FALSE, digits = 3)
+print(ma[, c("anon_id", "route", "status_new", "status_p1", "n_pass_new", "n_pass_p1",
+             paste0("ratio_", est_avg))], row.names = FALSE, digits = 3)

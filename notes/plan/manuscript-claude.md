@@ -978,31 +978,71 @@ of `bnec()`'s prior sets (RF, 2026-11-25).
   - Fit request: each record keeps the formula (including any transformation
     of the predictor), family and link, equation set, trials and sampler
     settings of its stored primary fit (`fits/Rxx/primary.rds` on the HPC);
-    only `prior_type` changes.
+    only `prior_type` changes. The request is rebuilt from the stored fit's
+    attribute `fit_request` (formula with the named set, family as "<family>
+    <link>", data, `asymptote_observed`, `prior`); all 51 used the sampler
+    defaults (4 chains, 10,000 iterations, 8,000 warm-up), and the task stops
+    if a request sets anything else. The task checks the stored fit's SHA-256
+    against the key on the HPC, and that the refit's data, family and reporting
+    scale equal the stored fit's and the key's.
   - A prior that the reanalysis supplied for a record, such as the prior on
     `top` built from the reported control of the pooled records (one
     observation per concentration), is kept under both sets, and the set
-    supplies every other entry (RF, 2026-11-25: "that was added for a
-    reason"). Identify supplied entries by comparing the stored fit's priors
-    with `get_priors()` for its `prior_type`, and list them per record.
+    supplies every other entry (RF, 2026-11-25: "that was added for a reason").
+    Supplied entries are read from `fit_request$prior`, the record of what the
+    reanalysis passed (two records supply `b`/`top`); this replaced the
+    comparison with `get_priors()` first planned. An inspection that called
+    `get_priors()` on the brms model data, not the request's data, flagged
+    `shape` and `sigma` as well; in the pilot, each refit's priors under the
+    record's own set equal the stored fit's for every equation. Each refit's
+    entries are checked to equal `get_priors()` for its set with the supplied
+    entries in place, and the entries that differ from the stored fit's are
+    recorded per equation (`priors$differ_stored`).
   - Routes and rules as in the simulations: the default fit, and the refit
     (`adapt_delta = 0.99`, `max_treedepth = 12`, 8,000 retained draws) of each
     equation failing `check_sampling()`; all 11 rules.
   - Seeds: index 600 + record number for the default set and 660 + record
     number for the regularising set (601–711). The data are the records', so
-    only fit seeds are set.
+    only fit seeds are set: index × 1000 + 1, and the averages take
+    `part3_avg_seeds()` for dataset 1. `analysis/seed_audit.R` includes them.
+  - Code (bc6eaee, de27ba0): `R/records.R`, `hpc/records-run.R`,
+    `hpc/records-tasks.R` (`hpc/records-tasks/records.txt`, 102 tasks;
+    `pilot.txt`), run as `PART_DIR=records PFX=rc TASKDIR=hpc/records-tasks
+    hpc/part3-hpc.sh array <name> hpc/records-run.R <file> <time>`. Outputs
+    hold no data, prior values, notes or unscaled concentrations;
+    `records_collate.R` stops on any column outside a whitelist.
   - Outputs: `analysis/records_collate.R`, `analysis/records_check.R` and
     `data/records/records_tables.rds`, anonymised as `data/part1/` is (R01–R51,
     normalised concentrations). Fits stay on the HPC. The check script sets
     the reanalysis's fits (Part 1) beside the refit under the same set: they
     should differ mainly through `ecxll5`.
   - Pilot on three records (one pooled, one binomial, one Gaussian or Gamma
-    with three observations per concentration), both sets.
+    with three observations per concentration), both sets. Run 2026-12-04 (job
+    968919, test 968918; R05 binomial, R38 pooled Gamma with a supplied `top`,
+    R39 censored Gaussian with three observations per concentration and the
+    `all` set), collated to `ignore/records/pilot_tables.rds`. Every check
+    passed: data, family, seeds, priors (the set's, with R38's `top` kept),
+    column whitelist. Every stored equation was attempted; R39's `ecxhormebc4`,
+    lost in the reanalysis, fitted under both sets. Under the record's own set,
+    primary route, the equation estimates are within 0.89 to 1.10 of Part 1's,
+    except `ecxsigm` of R39 (weight 2e-5; EC10 1.42); `ecxll5` differs no more
+    than the other equations (median |log ratio| of the NEC 0.024 against
+    0.016). The unscreened averages are within 1% for R05 and R39, and within
+    0.98 to 1.11 on R38's refit route; on R38's primary route every decline
+    equation fails Rhat or ESS in the refit (minimum ESS 46 to 381), so rule
+    none keeps `ecxflat` alone and the estimates are censored at the highest
+    concentration, where Part 1 kept five equations. Peak memory 13.0 GiB.
   - After collation, recompute the record numbers in
     `notes/divergence-ruling.md` for each set; any change in the evidence for
     the 20% limit goes to RF.
-- Size: about 130 task-hours for the `ecxll5` refits (from the #600 timings)
-  and roughly 100–200 for the records, to be re-estimated from the pilots.
+- Size: about 130 task-hours for the `ecxll5` refits (from the #600 timings).
+  The records: 35 to 38 task-hours for the 102 tasks, from task seconds ≈ 43 ×
+  equations + 1.4 × the record's stored sampling seconds (primary fit plus
+  refits of failing equations, longest chain), fitted to the three pilot tasks
+  under the record's own set (uncached; R05 648 s, R38 1,057 s, R39 5,126 s);
+  the other set took 0.92 to 1.02 times as long. Longest tasks about 1.5 h
+  (R21, R39), then R16 about 1.1 h; the rest under 45 min. Proposed requests:
+  20 GiB; 3 h for R16, R21 and R39, 1.5 h for the others.
 
 ## 12. Before the production runs
 
