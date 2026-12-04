@@ -268,11 +268,30 @@ of `nec4param` were positively correlated over the draws in 299 of the 300 T1
 fits (median Spearman correlation 0.39 to 0.69 by design and prior), so a
 steeper curve went with a later threshold. Fourth, across the paired datasets,
 a larger fall in the posterior median of `beta` went with a larger fall in that
-of `nec` (Spearman correlation 0.20 to 0.68). One result is not explained by
-the ridge alone. Under normal(0, 5) the fitted curves were steeper than the
-truth in most datasets, and on the ridge a steeper curve goes with a later
-threshold, yet the NEC of `nec4param` was close to the true value (median error
-0% at R15 and −8% at `geo_r3_p70_log`). Its reason was not examined.
+of `nec` (Spearman correlation 0.20 to 0.68).
+
+One result needed a further explanation. Under normal(0, 5) the fitted curves
+were steeper than the truth in most datasets, and on the ridge a steeper curve
+goes with a later threshold. Yet the NEC of `nec4param` was close to the true
+value (median error 0% at R15 and −8% at `geo_r3_p70_log`). The posterior of
+`nec` shows why. Under normal(0, 5) it spreads across the whole gap that
+contains the true threshold: its 5% quantile is at the start of the gap and its
+95% quantile 0.90 to 0.92 of the way across. Its median therefore falls near
+the middle, 0.47 of the way across at R15 and 0.42 at `geo_r3_p70_log`. Both
+true thresholds happen to lie near the middle of their gap, 0.48 and 0.54 of
+the way across. The single-equation runs at R15's design (arm A of Part 2) show
+what happens elsewhere in the gap. They placed the true threshold at the start,
+the middle or 0.9 of the way across, with steepness k = 1, 3 or 10, where k is
+the width of the gap divided by the distance over which the curve falls by a
+factor of e (3.8 for R15's T1 curve). For k = 3 and 10, the median NEC estimate
+was about 0.19, the middle of the gap, with the threshold at the start or the
+middle, so the errors were +53% and +2%. With the threshold 0.9 of the way
+across, the estimate was again 0.19 for k = 10 (−19%), but 0.34 for k = 3
+(+44%), because that decline continues past the end of the gap. The small NEC
+error under normal(0, 5) in this analysis therefore depends on the position of
+the true threshold in the gap. Under the derived priors the posterior of `nec`
+is concentrated earlier in the gap: its median is 0.15 to 0.16 of the way
+across under the strict prior and 0.27 to 0.28 under the moderate prior.
 
 The T2 results agree with a different form of the same explanation. The T2
 decline from 90% to 10% of the range is about as wide as the smallest gap at
@@ -296,9 +315,13 @@ normal(0, 5) (24%).
 The NEC bias cannot appear in the calibration check, because there the true
 curves are drawn from the prior used in the fit. In the model-average
 simulation the T1 true curves are fixed and steeper than most curves under the
-derived priors. One point remains untested. Each design has a single T1 truth,
+derived priors. Two points remain untested. Each design has a single T1 truth,
 so the dependence of the bias on the true steepness was not measured. A truth
-near the centre of the derived prior would be expected to show less bias.
+near the centre of the derived prior would be expected to show less bias. The
+derived priors were also not run with the true threshold elsewhere in the gap.
+Because they place the threshold earlier, they would be expected to give a
+smaller error than normal(0, 5) for a threshold near the start of the gap, and
+a larger one near its end.
 
 Taken together, the results suggest that the divergent transitions under
 normal(0, 5) and the bias under the derived priors have one source. When the
@@ -310,6 +333,9 @@ steep part of the ridge has little prior probability, and the NEC estimate then
 depends on the prior's assumption about steepness. In these two designs, the
 NEC closest to the truth was obtained under normal(0, 5) without a screen or
 under the 20% rule: −1% and 0% at R15, and −10% and −9% at `geo_r3_p70_log`.
+That result depends on the true threshold being near the middle of the gap. The
+threshold is located by the data only to within the gap, and the estimate
+within the gap is determined by the prior, whichever prior is used.
 
 ### Response families and the full model set
 

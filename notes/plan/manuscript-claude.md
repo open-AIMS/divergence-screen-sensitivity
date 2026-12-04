@@ -409,16 +409,32 @@ reason:
   `ecx4param`, `ecxll4`, `ecxwb1`, `ecxwb2` (median change −0.52 to −2.10). (3)
   Positive in 299 of 300 T1 fits, median 0.39 to 0.69. (4) Spearman 0.20 to
   0.68 (T1), 0.38 to 0.86 (T2). (5) `ecxll4` q95 under normal(0, 5) 6.21 and
-  5.49 against `q95_cut` 10.56 and 10.23. Not explained: under normal(0, 5) the
-  posterior median of `beta` exceeds the truth in 0.88 and 0.70 of T1 datasets,
-  yet `nec4param`'s NEC error is 0% and −8%; not examined.
+  5.49 against `q95_cut` 10.56 and 10.23. Under normal(0, 5) the posterior
+  median of `beta` exceeds the truth in 0.88 and 0.70 of T1 datasets, yet
+  `nec4param`'s NEC error is 0% and −8%. Explanation (`betaprior_check.R`, NEC
+  position table): under normal(0, 5) the posterior of `nec` spans the gap
+  containing the true threshold (median q05 / q50 / q95 at −0.01 / 0.47 / 0.92
+  of the gap at R15, 0.00 / 0.42 / 0.90 at geo), and the true thresholds are at
+  0.48 and 0.54. Strict: 0.16 and 0.15 (median q50); moderate 0.28 and 0.27.
+  Part 2 arm A (D1, `nec4param` alone, primary, 100 datasets a cell, bd160b83):
+  the median NEC is 0.191 to 0.194 for k = 3 and 10 with the threshold at lo or
+  mid, and for k = 10 at hi; errors lo +53%, mid +2%, hi (k = 10) −19%; hi k =
+  3 gives 0.342 (+44%), its decline continuing past c2. So the small NEC error
+  under normal(0, 5) depends on the threshold being near the middle of the gap.
 - Not tested: each design has one T1 truth, so the dependence of the bias on
-  the true steepness is not measured.
+  the true steepness is not measured; nor were the derived priors run with the
+  threshold elsewhere in the gap (they place it earlier, so they would be
+  expected to do better than normal(0, 5) near the start of the gap and worse
+  near its end). RF (2026-12-04): truths of other steepness are not run unless
+  a reviewer asks. The threshold-position point was found afterwards and is
+  put to RF with the same recommendation.
 - Synthesis, for the discussion: the divergences under normal(0, 5) and the
   bias under the derived priors have one source: a decline between two tested
   concentrations, whose steepness is bounded by the data from below only. In
   these two designs the NEC closest to the truth was under normal(0, 5) with
-  rule none or p20000: −1% and 0% (R15), −10% and −9% (geo).
+  rule none or p20000: −1% and 0% (R15), −10% and −9% (geo), which depends on
+  the true threshold being near the middle of the gap; within the gap the
+  estimate is set by the prior.
 
 ## 6. Families and the full model set (`families`)
 

@@ -26,7 +26,10 @@
 #   against the truth and the prior; for T1, the correlation of `beta` and
 #   `nec` over the draws of `nec4param`; and the paired change in the
 #   posterior median of `beta` of each lower-asymptote equation that
-#   receives the derived prior.
+#   receives the derived prior; and, for T1, where the posterior of `nec`
+#   lies in the gap between tested concentrations that holds the true
+#   threshold, beside Part 2's arm A (`nec4param` alone at R15's levels with
+#   the threshold at the start, middle or 0.9 of that gap).
 # The normal(0, 5) comparators are the stored cells of geo_r3_p70_log
 # (`read_stored_cells()`, data/recfit), the default-set variants of
 # R15_r2_p70 in data/priorset (datasets 1-50), and the paired SBC runs of
@@ -384,5 +387,44 @@ if (file.exists(bb_file)) {
                      cor_d_beta_d_nec = if (all(is.na(nec_q50))) NA_real_ else
                        round(stats::cor(beta_q50 - beta0, nec_q50 - nec0, method = "spearman"), 2),
                      .groups = "drop") |>
+    as.data.frame() |> print(row.names = FALSE)
+
+  cat("\nT1, nec4param: position of the posterior of nec in the gap between tested",
+      "concentrations that holds the true threshold (0 at its start, 1 at its end, on the",
+      "fitted axis), medians over datasets of the 5%, 50% and 95% quantiles\n")
+  gp <- do.call(rbind, lapply(split(sc[sc$truth_model == "nec4param", ], ~base_cell), function(r) {
+    lv <- sort(unique(part3_levels(design, r$levels[1])))
+    g <- c(max(lv[lv <= r$truth_ne[1]]), min(lv[lv > r$truth_ne[1]]))
+    if (identical(r$x_fit[1], "log1p")) g <- log1p(g / r$offset[1])
+    data.frame(design = r$base_cell[1], lo = g[1], hi = g[2],
+               truth_position = (r$nec[1] - g[1]) / (g[2] - g[1]))
+  }))
+  n4 <- dplyr::inner_join(bb[bb$truth == "T1" & bb$model == "nec4param", ], gp, by = "design")
+  at <- function(v) (v - n4$lo) / (n4$hi - n4$lo)
+  n4$p05 <- at(n4$nec_q05)
+  n4$p50 <- at(n4$nec_q50)
+  n4$p95 <- at(n4$nec_q95)
+  n4 |>
+    dplyr::group_by(design, prior) |>
+    dplyr::summarise(n = dplyr::n(), truth_position = round(truth_position[1], 2),
+                     p05 = round(stats::median(p05), 2), p50 = round(stats::median(p50), 2),
+                     p95 = round(stats::median(p95), 2), .groups = "drop") |>
+    as.data.frame() |> print(row.names = FALSE)
+
+  cat("\nPart 2 arm A (data/part2/part2_tables.rds): nec4param alone at R15's levels (D1),",
+      "primary fits, median NEC error by the position of the true threshold in the gap",
+      "(lo at its start, mid, hi at 0.9 of it) and steepness k; R15's T1 truth has k =",
+      round(exp(design$truth$nec4param[["beta"]]) * diff(sort(design$levels[design$levels > 0])[1:2]), 1),
+      "\n")
+  p2 <- readRDS("data/part2/part2_tables.rds")
+  af <- dplyr::inner_join(p2$a_fits[p2$a_fits$model == "nec4param" & p2$a_fits$stage == "primary", ],
+                          p2$scenarios[, c("scenario", "design", "pos", "k", "truth_ne")],
+                          by = "scenario")
+  af[af$design == "D1", ] |>
+    dplyr::mutate(err = log(ifelse(ne_p_cens >= 0.5, Inf, ne_q50) / truth_ne),
+                  pos = factor(pos, c("lo", "mid", "hi"))) |>
+    dplyr::group_by(pos, k) |>
+    dplyr::summarise(n = dplyr::n(), truth_ne = truth_ne[1], ne_median = signif(stats::median(ne_q50), 3),
+                     error = pct(stats::median(err)), .groups = "drop") |>
     as.data.frame() |> print(row.names = FALSE)
 }

@@ -446,9 +446,9 @@ the NEC, EC10 and range EC50; the width of each true decline against the
 smallest gap, and the prior probability above each true beta; the posterior
 of beta in the stored fits (its quantiles against the truth and against the
 prior cut off below a limit, the within-fit correlation of beta and nec, and
-the paired change in beta). All results are reported, the T2 results and the
-result not explained (steeper fitted curves under normal(0, 5) with an NEC
-close to the truth) included. Source: betaprior_check.R, with
+the paired change in beta); the position of the posterior of nec in the gap
+that contains the true threshold, beside arm A of Part 2. All results are
+reported, the T2 results included. Source: betaprior_check.R, with
 data/betaprior/betaprior_beta.rds.
 -->
 
@@ -498,9 +498,13 @@ Contents, in this order:
    median below the truth, beta and nec correlated within each fit); T2,
    where the data bound beta on both sides and the slope of the prior
    density over that range is a possible reason for the shift; SBC unable
-   to show the bias, its truths being drawn from the fitting prior. What was
-   not explained (an NEC close to the truth under normal(0, 5) although the
-   fitted curves are steeper) and not tested (truths of other steepness). The implication: the
+   to show the bias, its truths being drawn from the fitting prior; the NEC
+   close to the truth under normal(0, 5), although the fitted curves are
+   steeper, because the posterior of nec spans the gap and the true
+   thresholds are near its middle (arm A: +53% at the start of the gap,
+   -19% near its end), so that within the gap the estimate is set by the
+   prior. What was not tested: truths of other steepness, and the derived
+   priors with the threshold elsewhere in the gap. The implication: the
    divergences under normal(0, 5) and the bias under a derived prior have one
    source, a decline between two tested concentrations. Why no package
    default is proposed.
