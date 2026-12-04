@@ -2341,15 +2341,121 @@ changes a conclusion of the article.
 </section>
 <section id="s8-design-derived-priors-on-the-steepness" class="level2">
 <h2 class="anchored" data-anchor-id="s8-design-derived-priors-on-the-steepness">S8 Design-derived priors on the steepness</h2>
-<!--
-TODO: confirm when implemented. The width of the decline of each equation as
-a constant times exp(-beta) (ln 9, ln 81, and about 3.08 for ecxwb1 and
-ecxwb2), the band for the width at each design and level, and the derived
-normal prior on beta for each equation and design; the equations kept at
-normal(0, 5). Why a fixed narrower prior was ruled out for the package
-(bayesnec #535: a log rate shifts by -log(k) when the concentration units
-change by k).
--->
+<p>In ten of the 15 equations of the <code>decline</code> set fitted at <code>R15_r2_p70</code> and <code>geo_r3_p70_log</code>, <code>beta</code> sets the width of the decline. We define this width, W, as the interval on the fitted axis over which the curve falls from 90% to 10% of its range, and for these equations W = K exp(−<code>beta</code>), where the constant K depends only on the form of the curve. For the exponential-decay equations (<code>nec3param</code>, <code>nec4param</code> and <code>ecxexp</code>) K = ln 9 (2.197), because the fraction of the range remaining is multiplied by exp(−exp(<code>beta</code>)) for each unit of the fitted axis and falls by a factor of 9 between 90% and 10%. For the equations whose decline is logistic on the fitted axis (<code>ecx4param</code>, <code>ecxll3</code> and <code>ecxll4</code>) K = ln 81 (4.394), the change in the logit of that fraction between 90% and 10%. For the Weibull equations (<code>ecxwb1</code> and <code>ecxwb2</code>, and <code>ecxwb1p3</code> and <code>ecxwb2p3</code>, their forms with the lower asymptote fixed at zero) K = ln(ln 10) − ln(−ln 0.9) (3.084). The widths found numerically from the curve functions of <code>bayesnec</code> (<code>betaprior_width_numeric()</code>) differed from these constants by less than 10<sup>−12</sup>.</p>
+<p>The prior on <code>beta</code> of each of these equations was the normal distribution whose 95% interval maps onto one band of widths for the design, from ln 9 × g/c to ln 9 × r. Here g is the smallest gap between adjacent tested concentrations and r is the tested range, both on the fitted axis, and c is 3 for the strict prior and 10 for the moderate prior. The band was set through <code>nec4param</code>, for which its limits are the widths of declines whose e-folding distance (exp(−<code>beta</code>), the interval over which the response falls by a factor of e) equals g/c and r. It was then translated to each equation through K, so that the interval for <code>beta</code> runs from ln(K / (ln 9 × r)) to ln(K c / (ln 9 × g)). The prior takes the midpoint of this interval as its mean and half its length divided by 1.96 as its standard deviation. Within one design and level the priors therefore share their standard deviation, and their means differ by the logarithm of the ratio of their constants (<a href="#tbl-s8-priors" class="quarto-xref">Table 2</a>). For example, the strict priors at <code>R15_r2_p70</code> have a standard deviation of 0.81 and means from 1.59 for the exponential-decay equations to 2.28 for the logistic equations, a difference of ln 2.</p>
+<p>The band depends on the spacing of the tested concentrations (<a href="#tbl-s8-band" class="quarto-xref">Table 1</a>). At <code>R15_r2_p70</code> the strict band spans widths over a factor of 24 and the moderate band over a factor of 80. At <code>geo_r3_p70_log</code>, whose smallest gap on the fitted axis is a larger share of its range, the factors are 21 and 70. The standard deviations of the derived priors are correspondingly between 0.78 and 1.12, against 5 under normal(0, 5).</p>
+<p>The other five equations of the <code>decline</code> set kept the priors of the default set. In <code>ecxsigm</code> and <code>ecxll5</code> the width of the decline also depends on a second shape parameter (<code>d</code> and <code>f</code>), so that no prior on <code>beta</code> alone maps onto a band of widths, and <code>beta</code> kept normal(0, 5). <code>neclin</code> and <code>ecxlin</code> decline linearly at a rate set by <code>slope</code>, and <code>ecxflat</code> has no parameter for the decline. Only the entry on <code>beta</code> was replaced, and all other entries were those of the default set at each design. The replacement (<code>betaprior_replace()</code>) stops unless an equation’s fixed prior includes one entry on <code>beta</code> and that entry is normal(0, 5).</p>
+<p>A fixed narrower prior on <code>beta</code>, such as normal(0, 2), would apply to any design without reference to its concentrations. However, it was ruled out for the package (<code>bayesnec</code> issue 535), because <code>beta</code> is the logarithm of a rate per unit of the fitted axis. When the concentrations are multiplied by u, the same curve has a <code>beta</code> lower by ln u, so a fixed prior excludes different curves in different units. For example, changing the units from mg/L to µg/L lowers <code>beta</code> by ln 1000 (6.91), or 3.5 standard deviations of normal(0, 2). The derived prior changes with the units in the same way, because on the concentration axis g and r are also multiplied by u, which lowers its mean by ln u and leaves its standard deviation unchanged. On a log axis whose offset is in the units of the concentrations, the fitted axis, and therefore the prior, does not change with the units.</p>
+<div class="cell">
+<div id="tbl-s8-band" class="cell quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-s8-band-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table 1: Band of widths of the decline (the interval over which the curve falls from 90% to 10% of its range) to which the 95% interval of each derived prior maps, by design. The band runs from ln 9 × g/c to ln 9 × r on the fitted axis.
+</figcaption>
+<div aria-describedby="tbl-s8-band-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<div class="cell-output-display">
+<table class="cell caption-top table table-sm table-striped small">
+<colgroup>
+<col style="width: 16%">
+<col style="width: 19%">
+<col style="width: 15%">
+<col style="width: 8%">
+<col style="width: 18%">
+<col style="width: 21%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Design</th>
+<th style="text-align: left;">Fitted axis</th>
+<th style="text-align: right;">Smallest gap, g</th>
+<th style="text-align: right;">Range, r</th>
+<th style="text-align: left;">Strict band (c = 3)</th>
+<th style="text-align: left;">Moderate band (c = 10)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>R15_r2_p70</code></td>
+<td style="text-align: left;">conc</td>
+<td style="text-align: right;">0.125</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: left;">0.092 to 2.20</td>
+<td style="text-align: left;">0.027 to 2.20</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>geo_r3_p70_log</code></td>
+<td style="text-align: left;">log1p(conc / 0.0625)</td>
+<td style="text-align: right;">0.405</td>
+<td style="text-align: right;">2.833</td>
+<td style="text-align: left;">0.297 to 6.23</td>
+<td style="text-align: left;">0.089 to 6.23</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</figure>
+</div>
+</div>
+<div class="cell">
+<div id="tbl-s8-priors" class="cell quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-s8-priors-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table 2: Derived priors on <code>beta</code> by equation, design and level (R15 is <code>R15_r2_p70</code> and geo is <code>geo_r3_p70_log</code>). K is the width of the decline at <code>beta</code> = 0. The equations of the decline set not listed kept the priors of the default set.
+</figcaption>
+<div aria-describedby="tbl-s8-priors-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<div class="cell-output-display">
+<table class="cell caption-top table table-sm table-striped small">
+<colgroup>
+<col style="width: 34%">
+<col style="width: 4%">
+<col style="width: 15%">
+<col style="width: 15%">
+<col style="width: 15%">
+<col style="width: 15%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Equations</th>
+<th style="text-align: right;">K</th>
+<th style="text-align: left;">R15 strict</th>
+<th style="text-align: left;">R15 moderate</th>
+<th style="text-align: left;">geo strict</th>
+<th style="text-align: left;">geo moderate</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>nec3param</code>, <code>nec4param</code>, <code>ecxexp</code></td>
+<td style="text-align: right;">2.197</td>
+<td style="text-align: left;">normal(1.59, 0.81)</td>
+<td style="text-align: left;">normal(2.19, 1.12)</td>
+<td style="text-align: left;">normal(0.48, 0.78)</td>
+<td style="text-align: left;">normal(1.08, 1.08)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>ecx4param</code>, <code>ecxll3</code>, <code>ecxll4</code></td>
+<td style="text-align: right;">4.394</td>
+<td style="text-align: left;">normal(2.28, 0.81)</td>
+<td style="text-align: left;">normal(2.88, 1.12)</td>
+<td style="text-align: left;">normal(1.17, 0.78)</td>
+<td style="text-align: left;">normal(1.78, 1.08)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>ecxwb1</code>, <code>ecxwb2</code>, <code>ecxwb1p3</code>, <code>ecxwb2p3</code></td>
+<td style="text-align: right;">3.084</td>
+<td style="text-align: left;">normal(1.93, 0.81)</td>
+<td style="text-align: left;">normal(2.53, 1.12)</td>
+<td style="text-align: left;">normal(0.82, 0.78)</td>
+<td style="text-align: left;">normal(1.42, 1.08)</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</figure>
+</div>
+</div>
 </section>
 <section id="s9-stacking-weights" class="level2">
 <h2 class="anchored" data-anchor-id="s9-stacking-weights">S9 Stacking weights</h2>
