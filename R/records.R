@@ -139,6 +139,32 @@ records_prior_check <- function(set, req, prior_type) {
   }))
 }
 
+#' Prior entries of each equation that differ from the stored fit's
+#'
+#' Compares the prior strings of each entry; no prior value is returned.
+#'
+#' @return One row per equation in both fits: `n_differ`, and `differ`, the
+#'   entries differing or present in only one fit, as "class/nlpar/dpar"
+#'   separated by ";".
+#' @noRd
+records_prior_vs_stored <- function(set, stored) {
+  tidy <- function(f) {
+    p <- as.data.frame(f$prior)
+    p <- p[nzchar(p$prior), ]
+    data.frame(key = paste(p$class, p$coef, p$group, p$resp, p$dpar, p$nlpar, sep = "|"),
+               label = paste(p$class, p$nlpar, p$dpar, sep = "/"), prior = p$prior,
+               stringsAsFactors = FALSE)
+  }
+  new <- equation_fits(set)
+  old <- equation_fits(stored)
+  do.call(rbind, lapply(intersect(names(new), names(old)), function(m) {
+    d <- merge(tidy(new[[m]]), tidy(old[[m]]), by = c("key", "label"), all = TRUE)
+    bad <- is.na(d$prior.x) | is.na(d$prior.y) | d$prior.x != d$prior.y
+    data.frame(model = m, n_differ = sum(bad), differ = paste(d$label[bad], collapse = ";"),
+               stringsAsFactors = FALSE)
+  }))
+}
+
 #' Equation names of a fit
 #' @noRd
 equation_names <- function(x) {
@@ -272,6 +298,7 @@ records_run <- function(id, prior_type, path, root, conc_scale, cores = 4,
     ),
     n_substitutions = if (is.null(rec$substitutions)) 0L else nrow(rec$substitutions),
     prior_check = records_prior_check(fit1$value, req, prior_type),
+    prior_vs_stored = records_prior_vs_stored(fit1$value, stored),
     diag_primary = diag1, refitted = ref$value$refitted,
     refit_errors = names(ref$value$errors),
     eq = bind("eq"), avg = bind("avg"),
