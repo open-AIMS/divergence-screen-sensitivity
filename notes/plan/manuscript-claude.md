@@ -313,6 +313,74 @@ reason:
   0.151 and 0.155, and inside the strict interval 0.068, 0.071, 0.043 and
   0.009. Most of the reduction therefore comes from the prior used in the
   fit, not from the narrower range of truths.
+- Overall SBC coverage of `beta` (first run, default route, rank 3 to 96,
+  0.94 expected): 0.930 to 0.960 under the derived priors (four equations,
+  two levels, 300 runs each), against 0.846 (`ecx4param`), 0.824
+  (`ecxll4`), 0.860 (`ecxwb1`) and 0.940 (`nec4param`) under normal(0, 5)
+  (500 runs each).
+- Ruling (RF, 2026-12-04): these results are reported in full in the
+  manuscript, with a discussion of their possible reasons. How to present them
+  is not a decision: the evidence is documented first, then the reasons it
+  supports.
+- Evidence for the reasons (`betaprior_check.R`, tables added 2026-12-04 from
+  the collated tables; no new fits). Primary route, 50 datasets a scenario.
+  - Lower-asymptote equations (`stacking_lower`: `nec4param`, `ecx4param`,
+    `ecxll4`, `ecxll5`, `ecxwb1`, `ecxwb2`). Share of datasets in which at
+    least one passes p0125 and rule none: 0.02, 0.02, 0.00 and 0.02 under
+    normal(0, 5) (R15 T1, R15 T2, geo T1, geo T2); 1.00 in all four under
+    strict; 0.60, 0.78, 0.64 and 0.92 under moderate. Median weight before
+    screening of those that pass: 0.59 to 0.81 (strict), 0.17 to 0.59
+    (moderate). Median T1 NEC error of `ecxexp` under normal(0, 5): +147%
+    (R15) and −69% (geo); of `nec3param`: +34% and −50%.
+  - Per-equation T1 NEC (the NSEC for an equation without a threshold),
+    paired with normal(0, 5) on the same dataset. `nec4param`:
+    100 * (exp(median log difference) − 1) = −21.3 and −12.8 (R15 strict,
+    moderate), −17.4 and −9.3 (geo); lower in 50, 49, 50 and 50 of 50
+    datasets. `ecx4param`, `ecxll4`, `ecxwb1`, `ecxwb2`: lower in 0.88 to
+    1.00 of datasets, median log changes −6 to −19 (x 100). `ecxll5`:
+    identical. `nec3param` (median weight below 1e-3) is higher. Median
+    weight of `nec4param`: 0.19 to 0.24 under every prior.
+  - Paired changes of the model average, rule none, primary (log x 100):
+    strict NEC −13, EC10 −9, range EC50 −2 (R15) and −15, −6, −1 (geo);
+    moderate −9, −5, −2 and −7, −2, 0.
+  - Width of the true decline from 90% to 10% of the range (K exp(−beta), on
+    the fitted axis) against the smallest gap: T1 0.072 against 0.125 (R15)
+    and 0.283 against 0.4055 (geo); T2 0.124 and 0.467.
+  - Prior mass above the true `beta`: T1 strict 0.012 (R15) and 0.022 (geo),
+    moderate 0.136 and 0.187, normal(0, 5) 0.247 and 0.341; T2 strict 0.057
+    and 0.084, moderate 0.271 and 0.334, normal(0, 5) 0.238 and 0.327.
+- Possible reasons, for the discussion (manuscript discussion item 5).
+  1. The screen changes the estimates less because a lower-asymptote
+     equation survives it: under normal(0, 5) all six fail p0125 in 49 or 50
+     of 50 datasets, and the weight is renormalised over equations declining
+     towards zero; under strict at least one passes in every dataset, under
+     moderate in 60% to 92%.
+  2. Without a screen the NEC is lower because the NEC or NSEC of each equation
+     fitted with the derived prior is lower (paired, 88% to 100% of datasets),
+     not through a change of weights; per-equation estimates do not depend on
+     the averaging seeds, so resampling does not explain it.
+  3. Mechanism, inferred: the D1 ridge. The T1 decline is narrower than the
+     smallest gap, so `beta` is bounded by the data from below only and the
+     posterior above that bound follows the prior; with most prior mass below
+     the truth, the fitted curves are shallower and their thresholds earlier.
+     Consistent with the order NEC > EC10 > range EC50 of the changes, and with
+     the order of the NEC bias across priors matching the prior mass above the
+     truth (not inclusion in the 95% range).
+  4. T2 agrees less closely: its declines are about as wide as the smallest
+     gap (R15) or wider (geo); under moderate, R15's T2 EC10 change (−5) is
+     not explained by the prior mass above the truth (0.271 against 0.238).
+     Not examined.
+  5. The bias cannot appear in SBC, because its truths are drawn from the
+     fitting prior.
+- Not tested: the posterior of `beta` in the pipeline fits is not collated
+  (it would test reason 3 directly, from the stored fits on the HPC, without
+  refitting); each design has one T1 truth, so the dependence of the bias on
+  the true steepness is not measured.
+- Synthesis, for the discussion: the divergences under normal(0, 5) and the
+  bias under the derived priors have one source: a decline between two tested
+  concentrations, whose steepness is bounded by the data from below only. In
+  these two designs the NEC closest to the truth was under normal(0, 5) with
+  rule none or p20000: −1% and 0% (R15), −10% and −9% (geo).
 
 ## 6. Families and the full model set (`families`)
 

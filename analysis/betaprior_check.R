@@ -5,16 +5,20 @@
 #
 # Prints
 # - the derived prior on `beta` of each equation, design and level, the
-#   position of each scenario's true `beta` in it, and the equations that keep
-#   their priors;
+#   position of each scenario's true `beta` in it with the prior mass above
+#   it and the width of its decline, and the equations that keep their
+#   priors;
 # - pipeline: the divergent share of each equation and its median weight
 #   under rule none; median weight removed and median errors (NEC first)
 #   under rules none, p0125 and p20000 on both routes; and the paired
-#   differences from normal(0, 5) on the same datasets;
+#   differences from normal(0, 5) on the same datasets; for T1, the NEC (or
+#   NSEC) error of each equation and its paired change; and the share of
+#   datasets in which an equation with a lower asymptote passes p0125;
 # - SBC: coverage of the 95% interval of `beta`, the EC10, the range EC50,
 #   the NEC and the NSEC, first run's default route by the second run's
 #   divergent share (the primary summary of plan section 3) and by its own,
-#   with Clopper-Pearson 95% intervals; the share of fits above 20%
+#   with Clopper-Pearson 95% intervals, and over all first runs; the share
+#   of fits above 20%
 #   divergent; the same share among the normal(0, 5) first runs whose true
 #   `beta` lies inside each derived prior's 95% interval; and fit errors.
 # The normal(0, 5) comparators are the stored cells of geo_r3_p70_log
@@ -33,7 +37,7 @@ args <- args[args != "--partial"]
 for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part3_sim.R",
             "R/part4_sim.R", "R/part4_sbc.R", "R/part4_score.R", "R/part5_sbc.R",
             "R/logaxis.R", "R/dense.R", "R/priorset.R", "R/sbc2.R", "R/guard.R",
-            "R/recfit.R", "R/families.R", "R/betaprior.R")) {
+            "R/recfit.R", "R/families.R", "R/betaprior.R", "R/stacking.R")) {
   source(f)
 }
 design <- part2_read_design("data/part2/design.rds")
@@ -85,12 +89,16 @@ cat("Derived priors on beta, by design and level\n")
 print(x$beta_priors[, c("design", "level", "equation", "K", "mean", "sd", "w_lo", "w_hi",
                         "gap_min", "range")], row.names = FALSE, digits = 4)
 cat("True beta of each scenario's curve, on its fitted axis, against the derived prior of its",
-    "equation (z = (beta - mean) / sd)\n")
+    "equation (z = (beta - mean) / sd), the mass of the derived prior and of normal(0, 5)",
+    "above it, and the width of the true decline from 90% to 10% (K * exp(-beta))\n")
 tb <- merge(unique(sc[, c("base_cell", "level", "truth_model", "beta")]),
-            x$beta_priors[, c("design", "level", "equation", "mean", "sd")],
+            x$beta_priors[, c("design", "level", "equation", "mean", "sd", "K", "gap_min")],
             by.x = c("base_cell", "level", "truth_model"), by.y = c("design", "level", "equation"))
 tb$z <- round((tb$beta - tb$mean) / tb$sd, 2)
 tb$inside_95 <- abs(tb$z) <= stats::qnorm(0.975)
+tb$mass_above <- round(1 - stats::pnorm(tb$z), 3)
+tb$mass_above_default <- round(1 - stats::pnorm(tb$beta, 0, 5), 3)
+tb$width <- round(tb$K * exp(-tb$beta), 3)
 print(tb, row.names = FALSE, digits = 4)
 cat("Equations of the decline set that keep their priors:",
     paste(x$unchanged, collapse = ", "), "\n")
@@ -157,6 +165,43 @@ if (NROW(avg)) {
     as.data.frame() |> print(row.names = FALSE)
 }
 
+if (NROW(eq)) {
+  cat("\nPipeline, T1, primary route: median NEC error of each equation (the NSEC where the",
+      "equation has no threshold), its paired change from normal(0, 5) in log units times 100,",
+      "the share of datasets in which it is lower, and the median weight\n")
+  tn <- lapply(Filter(Negate(is.null), list(x, st, ps)),
+               function(t) t$scenarios[, c("scenario", "truth_ne")])
+  e1 <- label(eq) |>
+    dplyr::filter(route == "primary", truth == "T1",
+                  model %in% c(stacking_lower, "nec3param", "ecxexp")) |>
+    dplyr::inner_join(dplyr::distinct(dplyr::bind_rows(tn)), by = "scenario") |>
+    dplyr::mutate(err = log(ifelse(ne_p_cens >= 0.5, Inf, ne_q50) / truth_ne))
+  e1$comparator <- dplyr::coalesce(sc$comparator[match(e1$scenario, sc$scenario)], e1$scenario)
+  e0 <- dplyr::select(e1[e1$prior == "normal(0, 5)", ], comparator, rep, model, err0 = err)
+  dplyr::inner_join(e1, e0, by = c("comparator", "rep", "model")) |>
+    dplyr::group_by(design, model, prior) |>
+    dplyr::summarise(n = dplyr::n(), error = pct(stats::median(err)),
+                     d_error = round(100 * stats::median(err - err0)),
+                     share_lower = round(mean(err < err0), 2),
+                     median_wi = signif(stats::median(wi_full), 2), .groups = "drop") |>
+    dplyr::mutate(d_error = ifelse(prior == "normal(0, 5)", NA, d_error),
+                  share_lower = ifelse(prior == "normal(0, 5)", NA, share_lower)) |>
+    as.data.frame() |> print(row.names = FALSE)
+
+  cat("\nPipeline, primary route: share of datasets in which at least one equation with a",
+      "lower asymptote passes rule p0125, and the median weight, before screening, of those",
+      "that pass\n")
+  label(eq) |>
+    dplyr::filter(route == "primary", model %in% stacking_lower) |>
+    dplyr::mutate(pass = pass_p0125 & pass_none) |>
+    dplyr::group_by(design, truth, prior, scenario, rep) |>
+    dplyr::summarise(any_pass = any(pass), w_pass = sum(wi_full[pass]), .groups = "drop") |>
+    dplyr::group_by(design, truth, prior) |>
+    dplyr::summarise(n = dplyr::n(), share_any_passes = round(mean(any_pass), 2),
+                     median_w_passing = round(stats::median(w_pass), 2), .groups = "drop") |>
+    as.data.frame() |> print(row.names = FALSE)
+}
+
 cat("\nSBC, coverage of the 95% interval, by equation and prior on beta\n")
 qty <- c("beta", "ec10", "ec50r", "nec", "nsec")
 s2 <- if (file.exists("data/sbc2/sbc2_tables.rds")) {
@@ -206,6 +251,13 @@ if (NROW(pr)) {
   show("First run, default route, by the second run's share (primary summary)",
        pr[pr$route == "primary", ], "div_second")
   show("First run, default route, by its own share", pr[pr$route == "primary", ], "div_own")
+  cat("\nFirst run, default route, all runs\n")
+  pr[pr$route == "primary" & pr$quantity %in% qty, ] |>
+    dplyr::group_by(equation, prior, quantity) |>
+    dplyr::summarise(n = dplyr::n(), cov95 = round(mean(rank >= 3 & rank <= 96), 3),
+                     .groups = "drop") |>
+    tidyr::pivot_wider(names_from = quantity, values_from = cov95) |>
+    as.data.frame() |> print(row.names = FALSE)
 }
 cat("\nShare of SBC fits above 20% divergent, by equation, prior on beta and route\n")
 if (NROW(x$sbc_diag)) {

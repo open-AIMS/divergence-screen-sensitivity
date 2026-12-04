@@ -185,10 +185,98 @@ at R15, against +177% under normal(0, 5). At `geo_r3_p70_log` it is −24% and
 −28%, against −57%. Without a screen, however, the NEC error is larger under
 both derived priors. Under rule none, which drops equations only for poor
 convergence, the T1 NEC error is −11% (strict) and −8% (moderate) at R15,
-against −1%, and −23% and −17% at `geo_r3_p70_log`, against −10%. The error
-is larger under the moderate prior although the T1 truths are inside its
-range. For T2, which has no NEC, the EC10 error under rule none is −5% and
-−2% at R15, against +2%, and −13% and −9% at `geo_r3_p70_log`, against −9%.
+against −1%, and −23% and −17% at `geo_r3_p70_log`, against −10%. The error is
+larger under the moderate prior although the T1 truths are inside its range.
+For T2, which has no NEC, the EC10 error under rule none is −5% and −2% at R15,
+against +2%, and −13% and −9% at `geo_r3_p70_log`, against −9%. In the
+calibration check, the 95% intervals of `beta` included the true value in 93%
+to 96% of the runs under the derived priors, against 82% to 94% under normal(0,
+5), where 94% is expected.
+
+These results are reported in full in the manuscript, with a discussion of
+their possible reasons (RF, 4 December 2026). The reasons below were inferred
+from the collated tables, and no further fits were run to test them.
+
+Screening probably changes the estimates less under the derived priors because
+at least one equation able to level off above zero passes the screen. Six
+equations of the decline set level off above zero, as both true curves do:
+`nec4param`, `ecx4param`, `ecxll4`, `ecxll5`, `ecxwb1` and `ecxwb2`. Under
+normal(0, 5), rule p0125 dropped all six in 49 or 50 of the 50 datasets of each
+truth at both designs. The weight was then shared among equations that decline
+towards zero, whose NEC errors are large. For example, the median T1 NEC error
+of `ecxexp` at R15 was +147%. Under the strict prior, at least one of the six
+passed rule p0125 in every dataset. Under the moderate prior, at least one
+passed in 60% to 92% of the datasets, and in the others all six were dropped as
+under normal(0, 5). This agrees with the larger effect of rule p0125 under the
+moderate prior than under the strict one.
+
+Without a screen, the NEC is lower under the derived priors because the
+estimates of each equation fitted with the derived prior are lower. The model
+weights changed little. In the T1 datasets, the NEC of `nec4param` was lower
+under the derived prior than under normal(0, 5) in 49 or 50 of the 50 paired
+datasets at each design and level, by a median of 9% to 21%. The other four
+equations that level off and receive the derived prior have no threshold. For
+them the NSEC, the concentration at which the curve falls below the lower 1%
+quantile of the control response, is used in place of the NEC in the model
+average. Their NSEC was lower in 88% to 100% of the datasets. `ecxll5` is
+fitted with normal(0, 5) at every level, and its estimates were identical. The
+median weight of `nec4param` was 0.19 to 0.24 under every prior. The estimates
+of a single equation do not depend on the resampling of the model average, so
+the different averaging seeds do not explain the change.
+
+The likely mechanism is the ridge that D1 shows. In both T1 truths, the decline
+from 90% to 10% of the range is narrower than the smallest gap between tested
+concentrations: 0.072 against 0.125 at R15, and 0.28 against 0.41 on the log
+axis of `geo_r3_p70_log`. Curves too shallow to decline within the gap do not
+fit the data. Steeper curves fit about equally well, provided their threshold
+is later in the gap. Above the shallowest curve that fits, the posterior of
+`beta` therefore depends on its prior. When most of the prior probability is on
+shallower curves, the fitted curves are shallower and their thresholds earlier.
+
+Two features of the results agree with this mechanism. First, the change is
+largest for the NEC, smaller for the EC10 and close to zero for the range EC50.
+Under the strict prior and rule none, the median paired changes of the model
+average are −12%, −9% and −2% at R15, and −14%, −6% and −1% at
+`geo_r3_p70_log`. This order is expected when a fitted curve becomes shallower
+but still passes through the responses on either side of the decline. Second,
+the size of the bias varies with the share of the prior's probability above the
+true `beta`, not whether the truth is inside the prior's 95% range. That share
+is 1% to 2% under the strict prior, 14% to 19% under the moderate prior and 25%
+to 34% under normal(0, 5). The T1 NEC errors under rule none follow the same
+order at both designs. The moderate prior includes the truths in its 95% range,
+but most of its probability is on shallower curves.
+
+The T2 results agree with the same explanation less closely. The T2 decline
+from 90% to 10% of the range is about as wide as the smallest gap at R15 (0.124
+against 0.125) and wider at `geo_r3_p70_log` (0.47 against 0.41), so its
+steepness may also be bounded from above by the data. Under the strict prior,
+which has 6% and 8% of its probability above the T2 truths, the median paired
+change in the T2 EC10 is −8% at R15 and −6% at `geo_r3_p70_log`. The moderate
+prior has about as much probability above the T2 truths as normal(0, 5): 27%
+and 33%, against 24% and 33%. Its changes are −5% and −2%. The change of −5% at
+R15 does not follow from the prior's probability above the truth, and its
+reason was not examined.
+
+The NEC bias cannot appear in the calibration check, because there the true
+curves are drawn from the prior used in the fit. In the model-average
+simulation the T1 true curves are fixed and steeper than most curves under the
+derived priors. Two points remain untested. The posterior of `beta` in the
+simulation fits was not collated, so the shallower fitted curves are inferred
+from the estimates and were not observed directly. Each design also has a
+single T1 truth, so the dependence of the bias on the true steepness was not
+measured. A truth near the centre of the derived prior would be expected to
+show less bias.
+
+Taken together, the results suggest that the divergent transitions under
+normal(0, 5) and the bias under the derived priors have one source. When the
+whole decline is between two tested concentrations, its steepness is bounded by
+the data from below but not from above. Under normal(0, 5) the posterior
+extends along the ridge to very steep curves, and sampling that part of the
+posterior produces divergent transitions. Under a design-derived prior the
+steep part of the ridge has little prior probability, and the NEC estimate then
+depends on the prior's assumption about steepness. In these two designs, the
+NEC closest to the truth was obtained under normal(0, 5) without a screen or
+under the 20% rule: −1% and 0% at R15, and −10% and −9% at `geo_r3_p70_log`.
 
 ### Response families and the full model set
 
