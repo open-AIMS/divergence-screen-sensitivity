@@ -84,8 +84,32 @@ equation (`ecxflat`), whose estimates are censored at the highest
 concentration; the reanalysis's fit of R38 kept five equations. After the
 failing equations were refitted, the two averages agree within 2% to 11%. The
 pilot puts the 102 production refits (51 records under two prior sets) at 35 to
-38 task-hours, against the earlier estimate of 100 to 200. The production array
-waits for your agreement.
+38 task-hours, against the earlier estimate of 100 to 200.
+
+The production refits ran on 10 December 2026 and took 35 task-hours. Every
+refit fitted all of its record's equations, on the data and response family of
+the reanalysis's fit, and under the record's own prior set every equation's
+priors equal those of the reanalysis's fit. An agent that wrote none of the
+code reviewed the results and found them complete and correctly collated. It
+found four faults in the checking scripts, which were fixed without changing
+any table.
+
+Under the record's own prior set, the refits reproduce the reanalysis's fits
+less closely than in the pilot. Half of the 724 equations differ by less than
+1% in the NEC or NSEC and by less than 0.4% in the EC10. However, 73
+equations, in 25 records, differ by more than 10% in at least one of the NEC
+or NSEC, the EC10 and the EC50. The differences are concentrated in poorly
+sampled fits. Of the 271 equations whose two fits both met the Rhat,
+effective-sample-size and divergence criteria, 7 differed by more than 10%,
+all in the NSEC alone; of the other 453 equations, 66 did. The unscreened
+averages of 9 of the 51 records differ by more than 10%, and in each of them
+a different set of equations passed the Rhat and effective-sample-size
+criteria than in the reanalysis's fit. Each refit changed both the seed and
+the version of `bayesnec` (from `873277eb` to the production commit), and
+these data cannot separate the two. A refit at the production commit with
+each stored fit's own seed would measure the effect of the version, and a
+refit with a second new seed would measure the effect of the seed alone.
+Neither has been run.
 
 Every production run uses the `bayesnec` commit that fixes the `ecxll5` defect
 of #600 (RF, 2026-11-25). The fix changes only `ecxll5`, so the stored

@@ -29,6 +29,8 @@ print(runs[, c("anon_id", "prior_type", "n_stored", "stored_failed", "n_attempte
 
 cat("\n3. Prior entries differing from the stored fit's\n")
 pr <- x$priors
+# aggregate() drops rows with NA; an equation absent from the stored fit has NA here.
+pr$differ_stored[is.na(pr$differ_stored)] <- "(not in the stored fit)"
 pr$same_set <- runs$same_set[match(paste(pr$anon_id, pr$prior_type),
                                    paste(runs$anon_id, runs$prior_type))]
 agg <- stats::aggregate(model ~ anon_id + prior_type + same_set + differ_stored,
@@ -61,6 +63,8 @@ print(do.call(rbind, lapply(split(as.data.frame(r), grp), function(d) {
 })), digits = 3)
 
 cat("\n5. Unscreened average (rule none) under the record's own set: refit / Part 1\n")
+cat("The averaging seeds differ. On the refit route the refits refit each equation failing\n",
+    "0.125% with adapt_delta 0.99; Part 1 takes the reanalysis's own refit stages.\n", sep = "")
 est_avg <- c("ne_q50", "ec10_q50", "ec50_q50")
 new_avg <- merge(x$avg[x$avg$rule == "none", ], own)
 # An average of fewer passing equations can differ for that reason alone.

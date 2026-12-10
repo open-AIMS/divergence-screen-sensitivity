@@ -13,8 +13,9 @@
 # Stops if an output is missing; if a refit was not made at the production
 # commit, with the seed the code gives, on the stored data and family; if an
 # equation's priors are not the set's with the record's own entries in place;
-# or if a table holds a column not known to be either a normalised
-# concentration or free of concentrations.
+# if an output is not its task's; if a table holds a column not known to be
+# either a normalised concentration or free of concentrations; or if a text
+# column holds anything but equation names and parameter labels.
 args <- commandArgs(trailingOnly = TRUE)
 task_file <- if (length(args) >= 1) args[1] else "hpc/records-tasks/records.txt"
 src <- if (length(args) >= 2) args[2] else "ignore/records"
@@ -34,7 +35,10 @@ flag <- function(id, pt, what) {
   problems <<- c(problems, paste0(id, " ", pt, ": ", what))
 }
 paste_names <- function(v) paste(sort(unique(v)), collapse = ",")
-runs <- do.call(rbind, lapply(outs, function(o) {
+runs <- do.call(rbind, Map(function(o, id, pt) {
+  if (!identical(c(o$anon_id, o$prior_type), c(id, pt)) || o$index != records_index(id, pt)) {
+    flag(id, pt, "the output is not this task's")
+  }
   if (!identical(o$session$bayesnec_sha, guard_production_commit)) {
     flag(o$anon_id, o$prior_type, "not fitted at the production commit")
   }
@@ -62,7 +66,7 @@ runs <- do.call(rbind, lapply(outs, function(o) {
     bayesnec_sha = o$session$bayesnec_sha, finished = o$session$finished,
     stringsAsFactors = FALSE
   )
-}))
+}, outs, tasks$anon_id, tasks$prior_type))
 eq <- dplyr::bind_rows(lapply(outs, `[[`, "eq"))
 avg <- dplyr::bind_rows(lapply(outs, `[[`, "avg"))
 diag <- dplyr::bind_rows(lapply(outs, function(o) {
@@ -84,12 +88,34 @@ safe <- c("anon_id", "prior_type", "route", "model", "stage", "n_div", "ndraws",
           paste0("pass_", rules$rule), "rule", "status", "n_eq", "n_pass",
           "weight_removed", "models_dropped", "seed", "draw_seed", "ne_nsec_share",
           est_cols)
-for (nm in c("eq", "avg")) {
-  unknown <- setdiff(names(get(nm)), safe)
+safe_tab <- list(
+  eq = safe, avg = safe,
+  runs = c("anon_id", "prior_type", "index", "seed", "stored_prior_type", "same_set",
+           "supplied", "asymptote_observed", "x_fit", "n_stored", "stored_failed",
+           "n_attempted", "failed", "not_stored", "not_attempted", "n_substitutions",
+           "n_refitted", "refit_errors", "n_notes", "fit_s", "refit_s", "average_s",
+           "new_programs", "bayesnec_sha", "finished"),
+  diag = c("anon_id", "prior_type", "model", "n_div", "ndraws", "max_rhat", "min_ess",
+           "wi_full", "adapt_delta", "max_treedepth", "iter", "warmup", "thin", "sample_s",
+           "div_ratio"),
+  priors = c("anon_id", "prior_type", "model", "n_entries", "n_supplied", "supplied_kept",
+             "n_other_differ", "n_differ_stored", "differ_stored")
+)
+for (nm in names(safe_tab)) {
+  unknown <- setdiff(names(get(nm)), safe_tab[[nm]])
   if (length(unknown)) problems <- c(problems, paste0(nm, ": unknown columns ", toString(unknown)))
 }
-diag_conc <- grep("^(ne|nsec|ec10|ec50|nec)", names(diag), value = TRUE)
-if (length(diag_conc)) problems <- c(problems, paste("diag: columns", toString(diag_conc)))
+# These text columns may hold only equation names and parameter labels.
+name_cols <- list(runs = c("supplied", "stored_failed", "failed", "not_stored", "not_attempted",
+                           "refit_errors"), priors = "differ_stored")
+for (nm in names(name_cols)) {
+  for (cl in name_cols[[nm]]) {
+    v <- get(nm)[[cl]]
+    if (any(!is.na(v) & !grepl("^[a-z0-9_/;,]*$", v))) {
+      problems <- c(problems, paste0(nm, "$", cl, ": text other than names"))
+    }
+  }
+}
 if (length(problems)) stop(paste(problems, collapse = "\n"), call. = FALSE)
 
 dir.create(dirname(dest), recursive = TRUE, showWarnings = FALSE)

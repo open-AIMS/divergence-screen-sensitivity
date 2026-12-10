@@ -1032,6 +1032,32 @@ of `bnec()`'s prior sets (RF, 2026-11-25).
     equation fails Rhat or ESS in the refit (minimum ESS 46 to 381), so rule
     none keeps `ecxflat` alone and the estimates are censored at the highest
     concentration, where Part 1 kept five equations. Peak memory 13.0 GiB.
+  - Production 2026-12-10 (560465d): `hpc/records-tasks/long.txt` (R16, R21;
+    3 h; array 971897) and `short.txt` (the other 46 records; 1.5 h; array
+    971898), 20 GiB, without the six pilot tasks, whose code was unchanged.
+    96 of 96 completed, longest 1 h 6 min, peak 15.8 GiB; 35.07 task-hours
+    for all 102. Collated to `data/records/records_tables.rds`; every guard
+    passed. Independent review: task coverage, seeds, commit, tables rebuilt
+    from the raw outputs, pilot rows and priors all passed. Four script
+    defects fixed, tables re-collated identical: section 3 of the check
+    dropped the 12 rows of equations absent from the stored fit; section 5
+    did not state that its averaging seeds and refit procedures differ from
+    Part 1's; the collation did not check each output against its task line,
+    and whitelisted the columns of `eq` and `avg` only (it now whitelists
+    every table and checks the name columns' text).
+  - Refit against Part 1 under the own set, primary route, 724 equations:
+    median |log ratio| 0.010 (NE), 0.003 (EC10), 0.0005 (EC50). 73
+    equations in 25 records have an estimate outside 1/1.1 to 1.1 (NE 54,
+    EC10 30, EC50 4). Where both fits have Rhat ≤ 1.01, ESS ≥ 400 and no
+    divergent transitions: 7 of 271, all in the NE alone (EC10 within 1.4%);
+    otherwise 66 of 453. `ecxll5`: 7 of 47, against 66 of 677. Unscreened
+    averages (rule none, primary route): 9 of 51 records outside 1/1.1 to
+    1.1 (R03, R07, R20, R27, R32, R33, R38, R43, R49), each with a different
+    set passing Rhat and ESS. The seed and the version (stored fits at
+    `873277eb`) changed together and are not separated. Runs that would
+    separate them, not run: on the 25 records, a refit at the production
+    commit with each stored fit's own seed (if `fit_request` records it), and
+    a refit with a second new seed.
   - After collation, recompute the record numbers in
     `notes/divergence-ruling.md` for each set; any change in the evidence for
     the 20% limit goes to RF.
