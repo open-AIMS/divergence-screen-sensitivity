@@ -1,0 +1,4 @@
+R16 uninformative
+R16 regularizing
+R21 uninformative
+R21 regularizing
