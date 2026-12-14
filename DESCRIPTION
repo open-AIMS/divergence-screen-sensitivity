@@ -15,6 +15,7 @@ Imports:
     ggplot2,
     loo,
     parallel,
+    patchwork,
     tidyr
 Suggests:
     quarto
