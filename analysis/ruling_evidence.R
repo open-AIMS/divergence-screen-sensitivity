@@ -14,8 +14,9 @@
 # is for the provisional note only (RF, 2026-11-26): it reads the stored
 # bd160b83 tables, ecxll5 included, never data/recfit, and leaves out the
 # refitted ecxll5 SBC cells and section 10. Every table and the figure are
-# given for each prior set; records take their prior set from
-# data/part3/designs.rds. Errors are medians of log(estimate / truth), printed
+# given for each prior set. The records are the refits of data/records under
+# both prior sets; `--provisional` reads Part 1's fits instead, each under the
+# record's own set (data/part3/designs.rds). Errors are medians of log(estimate / truth), printed
 # as 100 * (exp - 1). A median is taken as beyond the tested range when
 # p_cens >= 0.5.
 args <- commandArgs(trailingOnly = TRUE)
@@ -52,6 +53,12 @@ st <- if (provisional) {
 }
 have_pipe <- NROW(st$avg) > 0
 designs <- readRDS("data/part3/designs.rds")$designs
+rec_eq <- if (provisional) {
+  dplyr::bind_rows(lapply(sprintf("data/part1/R%02d.rds", 1:51), function(f) readRDS(f)$eq)) |>
+    dplyr::inner_join(dplyr::select(designs, anon_id, prior_type), by = "anon_id")
+} else {
+  readRDS("data/records/records_tables.rds")$eq
+}
 lower_asymptote <- c("nec4param", "ecx4param", "ecxll4", "ecxll5", "ecxwb1", "ecxwb2")
 pct <- function(m) round(100 * (exp(m) - 1))
 
@@ -155,11 +162,26 @@ if (have_pipe) {
                      .groups = "drop") |>
     as.data.frame() |>
     print(row.names = FALSE)
-  for (pt in sort(unique(designs$prior_type))) {
-    dz <- designs[designs$prior_type == pt, ]
-    cat("Records,", pt, "set: with an equation above 0.5:", sum(dz$best_weight > 0.5), "of",
-        nrow(dz), "; of those, records with at most 0.5 of the weight failing 0.125%:",
-        sum(dz$best_weight > 0.5 & dz$weight_failing_p0125 <= 0.5), "\n")
+  # Part 1's tables have no pass_ columns; its record weights are in designs.
+  dz_all <- if (provisional) {
+    dplyr::mutate(designs, own = TRUE)
+  } else {
+    rec_eq |>
+      dplyr::filter(route == "primary") |>
+      dplyr::left_join(dplyr::select(designs, anon_id, own_set = prior_type), by = "anon_id") |>
+      dplyr::group_by(prior_type, anon_id) |>
+      dplyr::summarise(own = own_set[1] == prior_type[1], best_weight = max(wi_full),
+                       weight_failing_p0125 = sum(wi_full[!pass_p0125]), .groups = "drop")
+  }
+  for (pt in sort(unique(dz_all$prior_type))) {
+    for (own_only in if (provisional) FALSE else c(FALSE, TRUE)) {
+      dz <- dz_all[dz_all$prior_type == pt & (dz_all$own | !own_only), ]
+      if (!nrow(dz)) next
+      cat("Records,", pt, "set,", if (own_only) "own set only:" else "all:",
+          "with an equation above 0.5:", sum(dz$best_weight > 0.5), "of",
+          nrow(dz), "; of those, records with at most 0.5 of the weight failing 0.125%:",
+          sum(dz$best_weight > 0.5 & dz$weight_failing_p0125 <= 0.5), "\n")
+    }
   }
 
   cat("\n")
@@ -397,13 +419,23 @@ if (have_pipe) {
 }
 
 cat("The 51 records after refitting\n")
-rec <- dplyr::bind_rows(lapply(sprintf("data/part1/R%02d.rds", 1:51), function(f) readRDS(f)$eq)) |>
+# `own` marks the record's own prior set, the one the reanalysis fitted.
+rec <- rec_eq |>
   dplyr::filter(route == "refit") |>
-  dplyr::inner_join(dplyr::select(designs, anon_id, prior_type), by = "anon_id") |>
-  dplyr::mutate(fail_re = (!is.na(max_rhat) & max_rhat > 1.01) | (!is.na(min_ess) & min_ess < 400),
+  dplyr::left_join(dplyr::select(designs, anon_id, own_set = prior_type), by = "anon_id") |>
+  dplyr::mutate(own = prior_type == own_set,
+                fail_re = (!is.na(max_rhat) & max_rhat > 1.01) | (!is.na(min_ess) & min_ess < 400),
                 div_only = !fail_re & div_ratio > 0.00125)
+cat("Records and prior sets with an equation failing only on divergences above 40%\n")
+old_width <- options(width = 200)
 rec |>
-  dplyr::group_by(prior_type, anon_id) |>
+  dplyr::filter(div_only, div_ratio > 0.40) |>
+  dplyr::group_by(prior_type, own, anon_id) |>
+  dplyr::summarise(w_above40 = round(sum(wi_full), 2),
+                   eq_above40 = paste(model, collapse = ","), .groups = "drop") |>
+  as.data.frame() |> print(row.names = FALSE)
+rec |>
+  dplyr::group_by(prior_type, own, anon_id) |>
   dplyr::summarise(w_div_only = sum(wi_full[div_only]),
                    w_above20 = sum(wi_full[div_only & div_ratio > 0.20]),
                    w_above40 = sum(wi_full[div_only & div_ratio > 0.40]),
@@ -413,6 +445,7 @@ rec |>
   dplyr::filter(w_div_only > 0.5) |>
   dplyr::mutate(dplyr::across(c(w_div_only, w_above20, w_above40, max_div_kept), ~ round(.x, 2))) |>
   as.data.frame() |> print(row.names = FALSE)
+options(old_width)
 
 cat("\n")
 banner()
@@ -460,22 +493,26 @@ if (have_pipe) {
 }
 cat("Records: equations failing only on divergences kept by the ruling, and the weight test's effect\n")
 rec_w <- rec |>
-  dplyr::group_by(prior_type, anon_id) |>
+  dplyr::group_by(prior_type, own, anon_id) |>
   dplyr::summarise(w_div_only = sum(wi_full[div_only]),
                    w_le20 = sum(wi_full[div_only & div_ratio <= 0.20]),
                    n_le20 = sum(div_only & div_ratio <= 0.20),
                    n_gt20 = sum(div_only & div_ratio > 0.20), .groups = "drop")
 for (pt in sort(unique(rec_w$prior_type))) {
-  r <- rec_w[rec_w$prior_type == pt, ]
-  cat(pt, "set, records", nrow(r), ": kept by the ruling:", sum(r$n_le20 > 0),
-      "; dropped by the weight test:", sum(r$n_le20 > 0 & r$w_div_only <= 0.5),
-      "; any above 20%:", sum(r$n_gt20 > 0),
-      "; above 20% and kept by the weight test:", sum(r$n_gt20 > 0 & r$w_div_only > 0.5), "\n")
+  for (own_only in if (provisional) FALSE else c(FALSE, TRUE)) {
+    r <- rec_w[rec_w$prior_type == pt & (rec_w$own | !own_only), ]
+    if (!nrow(r)) next
+    cat(pt, "set,", if (own_only) "own set only," else "all", "records", nrow(r),
+        ": kept by the ruling:", sum(r$n_le20 > 0),
+        "; dropped by the weight test:", sum(r$n_le20 > 0 & r$w_div_only <= 0.5),
+        "; any above 20%:", sum(r$n_gt20 > 0),
+        "; above 20% and kept by the weight test:", sum(r$n_gt20 > 0 & r$w_div_only > 0.5), "\n")
+  }
 }
 rec_w |> dplyr::filter(n_le20 > 0, w_div_only <= 0.5) |>
-  dplyr::group_by(prior_type) |>
+  dplyr::group_by(prior_type, own) |>
   dplyr::summarise(min = round(min(w_le20), 2), median = round(stats::median(w_le20), 2),
-                   max = round(max(w_le20), 2)) |> print()
+                   max = round(max(w_le20), 2), .groups = "drop") |> print()
 
 if (!provisional) {
   cat("\n10. The SBC of section 8 by the divergent share of a second default-route fit\n")
