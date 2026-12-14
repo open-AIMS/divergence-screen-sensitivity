@@ -12,6 +12,7 @@ format:
     fig-width: 8
     fig-height: 6
 bibliography: references.bib
+csl: etc-name-year.csl
 link-citations: true
 execute:
   echo: false
@@ -30,14 +31,15 @@ knitr:
 for (f in c("R/simulate.R", "R/rules.R", "R/part2_fit.R", "R/part3_sim.R",
             "R/part4_sim.R", "R/part4_sbc.R", "R/part4_score.R", "R/part5_sbc.R",
             "R/logaxis.R", "R/dense.R", "R/priorset.R", "R/sbc2.R", "R/stacking.R",
-            "R/guard.R", "R/recfit.R")) {
+            "R/guard.R", "R/recfit.R", "R/part2_average.R", "R/families.R", "R/betaprior.R",
+            "R/results_data.R", "R/results_plots.R")) {
   source(f)
 }
 design <- part2_read_design()
 la <- readRDS("data/logaxis/logaxis_tables.rds")
 p2 <- readRDS("data/part2/part2_tables.rds")
 check <- readRDS("data/recfit/sample_check.rds")
-# TODO: read the records from data/records/records_tables.rds once collated.
+# The records: family, design and own prior set of each.
 records <- readRDS("data/part3/designs.rds")$designs
 
 fmt <- function(x, d = 2) formatC(x, format = "f", digits = d, big.mark = ",")
@@ -50,6 +52,24 @@ code_list <- function(x) {
 }
 words <- c("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 word <- function(n) if (n %in% 1:10) words[n] else num(n)
+# Percentages: signed (+139%, −4%), plain (13%) and ranges (13–16%, −11% to +6%).
+spc <- function(x, d = 0) {
+  r <- round(x, d)
+  paste0(ifelse(r > 0, "+", ifelse(r < 0, "−", "")), formatC(abs(r), format = "f", digits = d),
+         "%")
+}
+srng <- function(x, d = 0) {
+  r <- range(round(x, d))
+  if (r[1] == r[2]) spc(r[1], d) else paste(spc(r[1], d), "to", spc(r[2], d))
+}
+nrng <- function(x, d = 0) {
+  r <- range(round(x, d))
+  if (r[1] == r[2]) fmt(r[1], d) else paste0(fmt(r[1], d), "–", fmt(r[2], d))
+}
+prng <- function(x, d = 0) paste0(nrng(x, d), "%")
+pc <- function(x, d = 0) paste0(fmt(x, d), "%")
+sboth <- function(x, d = 0) paste(spc(sort(round(x, d)), d), collapse = " and ")
+nword <- function(n) if (n == 0) "none" else word(n)
 
 # Package commits and version.
 desc <- read.dcf("DESCRIPTION")
@@ -61,7 +81,7 @@ sha_prod <- substr(guard_production_commit, 1, 8)
 sha_stored <- substr(guard_stored_commit, 1, 8)
 bn_sets <- bayesnec::models()
 
-# Rules and sampler settings.
+# Limits and sampler settings.
 rules <- part3_rules()
 lim <- stats::setNames(rules$div_max, rules$rule)
 rhat_max <- formals(passes_rule)$rhat_cutoff
@@ -82,9 +102,10 @@ chains <- s_def$ndraws / ((s_def$iter - s_def$warmup) / s_def$thin)
 ndraws <- s_def$ndraws
 pct_lim <- function(r) paste0(signif(100 * lim[[r]], 3), "%")
 
-# R15's design and the truths.
+# The uneven design and the true curves.
 lv <- design$levels
 pos <- sort(lv[lv > 0])
+gap <- pos[1:2]
 t1 <- design$truth$nec4param
 t2 <- design$truth$ecxll4
 plat <- t1[["bot"]] / t1[["top"]]
@@ -105,50 +126,27 @@ gb_excluded <- setdiff(decline, gb_eqs[[1]])
 n_all <- length(bn_sets$all)
 n_horm <- length(intersect(bn_sets$all, bn_sets$hormesis))
 
-# Model-average cells and their prior sets.
+# Model-average designs and their prior sets.
 stored <- priorset_stored(design)
 variants <- priorset_scenarios(design)
 n_ma <- unique(variants$n_datasets[variants$cell != "R15_r2_p70_uninf"])
 n_ma_r15 <- unique(variants$n_datasets[variants$cell == "R15_r2_p70_uninf"])
 stopifnot(length(n_ma) == 1L, length(n_ma_r15) == 1L)
 stored_cells <- stored[!duplicated(stored$cell), ]
-reg_cells <- stored_cells$cell[stored_cells$prior_type == "regularizing"]
-stopifnot(all(stored_cells$n_rep[stored_cells$prior_type == "regularizing"] == 2L))
 
-# Single-equation arm.
-arm_a <- sc2[sc2$arm == "A" & sc2$design == "D1", ]
-c12 <- pos[1:2]
-k_vals <- sort(unique(arm_a$k))
-hi_frac <- (unique(arm_a$nec[arm_a$pos == "hi"]) - c12[1]) / diff(c12)
-k_r15 <- truth("B_T1", "k")
-d1r3 <- d1r3_scenarios(design)
-n_a <- unique(c(d1r3$n_datasets, priorset_a_scenarios(design)$n_datasets))
-stopifnot(length(n_a) == 1L)
-
-# SBC cells, priors, true values and ranks.
+# SBC cells and coverage.
 cells <- sbc2_cells(design)
 n_sbc_eq <- length(part4_sbc_equations)
+stopifnot(n_sbc_eq == length(results_lower) + 1L)
 n_sbc_g <- unique(cells$n_draws[cells$family == "gaussian"])
 n_sbc_b <- unique(cells$n_draws[cells$family == "binomial"])
 stopifnot(length(n_sbc_g) == 1L, length(n_sbc_b) == 1L)
 bin_trials <- sort(unique(cells$trials[cells$family == "binomial"]))
 stopifnot(identical(as.integer(bin_trials), unname(as.integer(part4_trials))))
-pd_txt <- paste(deparse(body(part4_sbc_prior_draws)), collapse = " ")
-grab <- function(pat) {
-  as.numeric(sub(pat, "\\1", regmatches(pd_txt, regexpr(pat, pd_txt))))
-}
-pd <- c(chains = grab("chains = ([0-9]+)"), iter = grab("iter = ([0-9]+)"),
-        warmup = grab("warmup = ([0-9]+)"), thin = grab("by = ([0-9]+)L"))
-stopifnot(pd[["chains"]] * (pd[["iter"]] - pd[["warmup"]]) / pd[["thin"]] == n_sbc_g)
 L <- part4_sbc_L
 covered <- (0:L)[part4_cov_rank(0:L, L, 0.95)]
 cov_exp <- part4_cov_expected(0.95, L)
-chisq_min <- part4_chisq_min
-edges <- 100 * part4_div_breaks[is.finite(part4_div_breaks)]
-bins_txt <- paste0("none, up to ", edges[2], "%, ",
-                   paste0(edges[2:(length(edges) - 1)], "–", edges[3:length(edges)], "%",
-                          collapse = ", "),
-                   " and above ", edges[length(edges)], "%")
+stopifnot(min(covered) == L - max(covered))
 
 # Dense and fine designs.
 dd <- dense_derivation(design)
@@ -157,19 +155,17 @@ inside <- function(d, truth) unique(d$declines$n_inside[grepl(paste0("^", truth,
                                                               d$declines$scenario)])
 r15_sc <- part3_scenarios(design)
 r15_sc <- r15_sc[r15_sc$cell %in% c("R15_r3_p70", "R15_r3_full"), ]
-r15_inside <- unique(design_declines(r15_sc, pos, NA_real_)$n_inside)
-da <- dense_a_scenarios(design)
+r15_dec <- design_declines(r15_sc, pos, NA_real_)
+r15_inside <- unique(r15_dec$n_inside)
+t1_dec <- unique(r15_dec[grepl("^T1_", r15_dec$scenario), c("lo", "hi", "inside")])
+stopifnot(nrow(t1_dec) == 1)
 
-# Design-derived priors on beta (plan section 5), from the betaprior tables.
-bp <- readRDS("data/betaprior/betaprior_tables.rds")$beta_priors
-bp_r15 <- bp[bp$design == "R15_r2_p70" & bp$equation == "nec4param", ]
-bp_strict <- unlist(bp_r15[bp_r15$level == "strict", c("mean", "sd")])
-bp_mod <- unlist(bp_r15[bp_r15$level == "moderate", c("mean", "sd")])
-gap_min <- unique(bp_r15$gap_min)
-stopifnot(length(bp_strict) == 2, length(bp_mod) == 2, isTRUE(all.equal(gap_min, min(diff(lv)))))
-efold <- exp(-t1[["beta"]])
-stopifnot(efold < gap_min / 3, efold > gap_min / 10)
-show_normal <- function(p) paste0("normal(", fmt(p[["mean"]]), ", ", fmt(p[["sd"]]), ")")
+# Families.
+ft <- readRDS("data/families/families_tables.rds")
+n_fam <- unique(ft$scenarios$n_datasets)
+n_fam_sbc <- unique(table(ft$sbc_draws$cell))
+fam_shape <- sort(unique(ft$scenarios$shape[ft$scenarios$family == "negbinomial"]))
+stopifnot(length(n_fam) == 1, length(n_fam_sbc) == 1, length(fam_shape) == 2)
 
 # Stacking.
 stk <- stacking_scenarios()
@@ -190,332 +186,525 @@ stopifnot(all(check$sets$draws_identical), all(check$sets$nuts_identical),
           all(check$sets$loo_identical), all(check$eq$identical), !length(check$meta$problems))
 chk_ec10 <- sig(max(check$avg$ec10_q50), 1)
 
-# Table 1: the designs of the model-average arm.
-arm_of <- function(levels, n_rep) {
-  stored_cells$cell[stored_cells$levels == levels & stored_cells$n_rep == n_rep &
-                      stored_cells$plateau == "0.70" & stored_cells$family == "gaussian"]
+# Table 1: one row per design name, so that a design run with both declines has one row.
+tbl_codes <- c(results_p70, results_full)
+tbl_base <- sub("_(all|bb|nb900|nb)(?=_log$|$)", "", tbl_codes, perl = TRUE)
+stopifnot(all(tbl_base %in% stored_cells$cell))
+tbl_src <- stored_cells[match(tbl_base, stored_cells$cell), ]
+tbl_family <- ifelse(tbl_src$family == "binomial", paste0("Binomial, ", tbl_src$trials, " trials"),
+                     c(gaussian = "Gaussian", gamma = "Gamma", binomial = "")[tbl_src$family])
+fam_cells <- ft$scenarios[!duplicated(ft$scenarios$cell), ]
+for (i in which(grepl("_(bb|nb900|nb)_", tbl_codes))) {
+  f <- fam_cells[fam_cells$cell == paste0(tbl_codes[i], "_uninf"), ]
+  stopifnot(nrow(f) == 1)
+  tbl_family[i] <- if (f$family == "beta_binomial") {
+    paste0("Beta-binomial, ", f$trials, " trials, precision ", f$phi)
+  } else {
+    paste0("Negative binomial, shape ", f$shape)
+  }
 }
-single_cells <- c(arm_of("R15", design$n_rep), arm_of("R15", unique(d1r3$n_rep)),
-                  arm_of("dense", unique(da$n_rep)))
-sbc_base <- sub("_(reg|uninf)$", "", cells$design)
-sbc_base[grepl("^binfull_t[0-9]+_log1p$", sbc_base)] <- "binfull_r1_full_log"
-stopifnot(all(sbc_base %in% stored_cells$cell))
-sbc_sets <- tapply(cells$prior_type, sbc_base, function(p) {
-  if (length(unique(p)) == 2L) "both sets" else
-    c(regularizing = "regularising set", uninformative = "default set")[[unique(p)]]
-})
-tbl_designs <- with(stored_cells, data.frame(
-  Design = paste0("`", cell, "`"),
-  `Positive concentrations` = vapply(levels, function(id) {
+tbl_designs <- data.frame(
+  label = unname(results_design_labels[tbl_codes]),
+  conc = vapply(tbl_src$levels, function(id) {
     x <- part3_levels(design, id)
-    paste0(sum(x > 0), " (", sig(min(x[x > 0]), 3), ")")
+    x <- x[x > 0]
+    paste0(length(x), " (", sig(min(x), 3), "–1)")
   }, ""),
-  Observations = n_rep,
-  Plateau = ifelse(plateau == "full", "none", plateau),
-  Family = ifelse(family == "binomial", paste0("binomial, ", trials, " trials"),
-                  c(gaussian = "Gaussian", gamma = "Gamma")[family]),
-  Axis = ifelse(x_fit == "log1p", paste0("log1p (", sig(offset, 3), ")"), "concentration"),
-  `First prior set` = c(regularizing = "regularising", uninformative = "default")[prior_type],
-  `Other arms` = vapply(cell, function(cl) {
-    a <- c(if (cl %in% single_cells) "single equation",
-           if (cl %in% names(sbc_sets)) paste0("SBC (", sbc_sets[[cl]], ")"))
-    if (length(a)) paste(a, collapse = "; ") else ""
-  }, ""),
-  check.names = FALSE, stringsAsFactors = FALSE
-))
+  family = tbl_family,
+  decline = ifelse(tbl_codes %in% results_p70, "partial", "complete"),
+  axis = ifelse(tbl_src$x_fit == "log1p", paste0("log1p(conc / ", sig(tbl_src$offset, 2), ")"),
+                "concentration")
+) |>
+  dplyr::group_by(label) |>
+  dplyr::summarise(n = dplyr::n_distinct(conc, family, axis), conc = dplyr::first(conc),
+                   family = dplyr::first(family), axis = dplyr::first(axis),
+                   decline = paste(sort(unique(decline), decreasing = TRUE), collapse = " and "),
+                   .groups = "drop") |>
+  dplyr::arrange(match(label, unique(results_design_labels)))
+stopifnot(all(tbl_designs$n == 1))
+tbl_designs <- data.frame(
+  Design = tbl_designs$label, `Positive concentrations` = tbl_designs$conc,
+  Family = tbl_designs$family,
+  `True decline` = paste0(toupper(substr(tbl_designs$decline, 1, 1)), substring(tbl_designs$decline, 2)),
+  `Fitted axis` = tbl_designs$axis, check.names = FALSE
+)
+```
+
+```{r}
+#| label: results-data
+# The summaries of R/results_data.R, from the collated tables.
+avg <- results_averages(design)
+cells <- results_cells(avg)
+by_lim <- results_by_limit(results_estimates(avg))
+eqs <- results_equations(design)
+pr <- results_sbc()
+fx <- results_sbc(families = TRUE)
+rec <- results_records()
+rec_eq <- readRDS("data/records/records_tables.rds")$eq
+agree <- results_records_agreement()
+stk <- results_stacking()
+bpr <- results_betaprior(design)
+ex <- readRDS("data/examples/example_fits.rds")
+dr <- readRDS("data/examples/example_draws.rds")
+cl <- cells[cells$route == "refit", ]
+p70_noisy <- "geo_r3_p70_nb_log"
+own <- records[, c("anon_id", "prior_type")]
+re_own <- merge(rec_eq, own)
+n_by_cell <- with(avg[avg$route == "refit" & avg$rule == "none" & avg$truth == "T1", ],
+                  table(design, prior_type))
+stopifnot(all(n_by_cell["R15_r2_p70", ] == n_ma_r15),
+          all(n_by_cell[rownames(n_by_cell) != "R15_r2_p70", ] == n_ma))
 ```
 
 ## Abstract
 
-<!--
-At most 300 words (ET&C original article), unstructured. Drafted last, once
-the results are in. It states: the question (whether screening bayesnec model
-averages on divergent transitions at the default of 0.125% of retained draws
-biases the NEC, NSEC, EC10 and EC50); what was done (simulated designs with
-known curves under both prior sets, the eleven rules after the refit,
-simulation-based calibration grouped by an independent run's divergent share,
-the dense and fine designs, two further families and the full model set, a
-design-derived prior on beta, and the 51 records); the three findings of the
-argument in manuscript-human.md (the 0.125% screen removes the equations that
-can describe a response levelling off above zero and overestimates the range
-EC50; the EC estimates of a divergent equation remain calibrated up to about
-20% divergent although beta does not; the 20% rule after the refit gives
-estimates close to those without a divergence screen); and the recommendation.
-Every number inline from the check scripts' tables.
--->
+```{r}
+#| label: abstract-values
+p70_main <- setdiff(results_p70, c("fine_r3_p70", p70_noisy))
+ab_w <- cl$weight[cl$rule == "p0125" & cl$design %in% p70_main]
+ab_ec50 <- max(cl$ec50r[cl$rule == "p0125" & cl$design %in% c("R15_r2_p70", "R15_r3_p70", "R15_r2_p70_all")])
+ab_off <- by_lim$off[by_lim$route == "refit" & by_lim$est == "ne" &
+                       by_lim$rule %in% c("p5000", "p10000", "p20000", "none")]
+ab_off0 <- by_lim$off[by_lim$route == "refit" & by_lim$est == "ne" & by_lim$rule == "p0125"]
+ab_rc <- results_records_changed(rec)
+ab_rec <- dplyr::n_distinct(ab_rc$anon_id[ab_rc$route == "refit" & ab_rc$rule == "p20000" & ab_rc$changed])
+```
+
+The R package `bayesnec` averages Bayesian fits of concentration–response equations, and its development version excludes from the average any equation with more than 0.125% of its posterior draws divergent. We measured how this exclusion changes the model-averaged no-effect concentration (NEC), no-significant-effect concentration (NSEC), EC10 and EC50. Data were simulated from a threshold curve and a smooth curve at `r dplyr::n_distinct(avg$design)` designs, and fitted to the `decline` set of equations under both of the package's prior sets. Eleven limits on the divergent share, from zero to 20% and no limit, were applied before and after refitting failing equations at a higher `adapt_delta`. We also ran simulation-based calibration of seven equations, grouped by the divergent share of an independent fit, and applied the limits to `r nrow(records)` records. Where the true curve levelled off above zero, the equations able to describe that shape diverged in almost all fits, and the default limit removed `r prng(ab_w)` of the weight and overestimated the EC50 by up to `r pc(ab_ec50)` at one design. After the refit, all limits from 5% to no limit gave similar averages, with the NEC or NSEC off by more than 25% in `r prng(ab_off)` of datasets, against `r pc(ab_off0)` at the default limit. In the calibration of single equations, the EC10, EC50 and NSEC were close to calibrated in fits up to 20% divergent, and above that their coverage declined gradually under the default prior set, whereas the steepness parameter was miscalibrated in divergent fits. We recommend refitting failing equations and then excluding only those that fail convergence criteria or are more than 20% divergent, a precaution within the range of 10–25% that the evidence supports. Applied to the records, the 20% limit changed an estimate by more than 10% in `r word(ab_rec)` of the `r nrow(records)`.
+
 
 ## Introduction
 
-<!--
-Contents, in this order (sources from notes/literature_review.md, "Points
-for the introduction and discussion", points 1-13):
-1. Model averaging of concentration-response fits in bayesnec (fisher2024jss,
-   fisher2023) and its use in guideline derivation; published bayesnec
-   analyses that excluded equations for divergent transitions, by judgement or
-   by a count of 10, without reporting the counts (flores2021, brinkman2023,
-   nice2026).
-2. What a divergent transition is and why it is a warning: Stan gives no
-   acceptable number or proportion; a divergence shows that a bias may exist
-   but not its size (betancourt2017, standiagnostics, gelman2023).
-3. Evidence on bias in divergent fits: talts2018, sailynoja2026 (calibration
-   averaged over the prior can hide data-specific miscalibration), shao2018
-   (divergences frequent in BMD models of three or more parameters, weakly
-   related to bias).
-4. Why concentration-response designs diverge: a decline within one gap
-   between concentrations bounds the steepness from below but not above
-   (oecd2006, raue2009, stan2025ug, ghosh2018); threshold models are hard for
-   gradient-based samplers (cox1987, fong2017); derived quantities can be well
-   determined when parameters are not (gutenkunst2007, oecd2026a).
-5. Why excluding equations from a pseudo-BMA average can bias it: weight given
-   to a shape depends on how many similar equations represent it (yao2018);
-   studies of exclusion by fit (ringblom2014, yoshii2020).
-6. The questions: how the 0.125% screen changes the model-averaged NEC, NSEC,
-   EC10 and EC50; whether divergent fits are calibrated; and which rule to
-   use. State the motivating record R15 in one sentence.
-No result of this study is stated here.
--->
+Model averaging of concentration–response (CR) curves fits a set of candidate equations to the same data and combines their estimates of toxicity in proportion to the support for each equation, so that the uncertainty about the shape of the response is included in the uncertainty of the estimate [@fisher2024jss]. The R package `bayesnec` fits these equations in a Bayesian framework through `brms` and Stan [@fisher2024jss], and returns model-averaged estimates of the no-effect concentration (NEC), the no-significant-effect concentration [NSEC, @fisher2023] and effect concentrations (ECx). Such estimates are used in the derivation of water quality guideline values [@warne2025]. Each equation is fitted by Hamiltonian Monte Carlo, and for some equations and designs many iterations of the sampler end in a divergent transition, i.e. a failure of its numerical integration [@betancourt2017].
 
-## Methods
+A divergent transition shows that the sampler may not have explored part of the posterior, and therefore that its estimates may be biased, but not how large that bias is [@betancourt2017; @standiagnostics]. Stan's documentation gives no acceptable number or proportion of divergent transitions, and the developers recommend a simulation study where concerns remain [@standiagnostics; @gelman2023]. Published analyses with `bayesnec` have excluded equations with divergent transitions from the model average, by judgement or by a count of 10, and none gave the counts or the weight excluded in the main text [@flores2021; @brinkman2023; @nice2026]. The functions `check_sampling()` and `screen_models()` of the current development version of `bayesnec` make this exclusion systematic: an equation is dropped from the average, and the weights recomputed over those that remain, when more than 0.125% of its retained draws (10 of the 8,000 kept by default) are divergent.
+
+The evidence on bias in divergent fits is limited. Simulation-based calibration (SBC) detected bias from divergent fits in a funnel-shaped posterior [@talts2018]. However, in a hierarchical model with 12% of fits divergent, calibration averaged over the prior appeared correct, and the bias was found only conditional on particular data [@sailynoja2026]. In the one dose–response study we found that examined the question, divergent transitions were frequent in benchmark dose models with three or more parameters and were related to the design, but were not strongly correlated with the bias of the benchmark dose [@shao2018].
+
+```{r}
+#| label: intro-values
+ex_div <- vapply(dr$examples, function(e) 100 * e$div_ratio, 0)
+ex_beta_div <- vapply(dr$examples, function(e) stats::median(e$draws$beta[e$draws$divergent]), 0)
+ex_beta_all <- vapply(dr$examples, function(e) stats::median(e$draws$beta), 0)
+ex_in_gap <- vapply(dr$examples, function(e) {
+  100 * mean(e$draws$location > gap[1] & e$draws$location < gap[2])
+}, 0)
+stopifnot(setequal(names(dr$examples), c("ecxll4", "nec4param")))
+ex_rho <- with(dr$examples$nec4param$draws, stats::cor(beta, location, method = "spearman"))
+stopifnot(ex_rho > 0.3)
+```
+
+In our experience, divergent transitions in `bayesnec` are frequent in the equations that have a lower asymptote, which can describe a response that levels off above zero. When the decline of such a response falls mostly between two adjacent tested concentrations, the data bound the steepness of the curve from below but not from above [@oecd2006; @raue2009], so that any sufficiently steep curve through that gap fits the data about equally well. @fig-example shows two such fits to data simulated at a design with only one tested concentration inside the decline (see Materials and methods): `ecxll4`, a smooth decline, and `nec4param`, which is constant up to a threshold and declines exponentially above it. In both fits most draws of the location of the decline (`ec50` or `nec`) fell inside the gap between `r gap[1]` and `r gap[2]` (`r prng(ex_in_gap)` of draws), whereas the steepness parameter `beta` ranged from shallow to very steep curves (Figure [-@fig-example]B, D), and in the fit of `nec4param` the steeper curves had later thresholds (Spearman correlation `r fmt(ex_rho, 2)`). The divergent transitions, `r pc(ex_div[["ecxll4"]])` of the draws of `ecxll4` and `r pc(ex_div[["nec4param"]], 1)` of those of `nec4param`, arose mostly at the steep end, with a median `beta` of `r nrng(ex_beta_div, 1)` against `r nrng(ex_beta_all, 1)` over all draws. In the analogous case of separation in logistic regression, the posterior depends on the tail of the prior, and samplers struggle where the prior is very broad [@stan2025ug; @ghosh2018]. However, a derived quantity can be well determined when the parameters are not [@gutenkunst2007]; for example, the EC50 can be located when the slope cannot be estimated [@oecd2006; @oecd2026a], so that a divergent fit might still give a useful toxicity estimate.
+
+```{r}
+#| label: fig-example
+#| fig-cap: "Fits of `ecxll4` (A, B) and `nec4param` (C, D) at the sampler defaults of `bnec()`, each to one dataset simulated from the smooth or the threshold curve at the uneven design with two replicates, under the default prior set. A and C show 100 posterior curves from draws that ended in a divergent transition (violet) and 200 from the other draws (grey), with the true curve (dotted) and the data, divided by the true control mean. B and D show the location of the decline and `beta` for all 8,000 draws, with the true values (dotted). The shading marks the gap between the tested concentrations 0.125 and 0.25."
+#| fig-width: 9
+#| fig-height: 8
+fig_example_draws(dr, design)
+```
+
+Excluding equations can also change a model average for a reason unrelated to the sampler. Pseudo-BMA weights give a curve shape more weight the more equations of similar shape the candidate set contains [@yao2018], so excluding a group of similar equations can change the average more than the loss of any one of them would suggest. Simulation studies of the exclusion of benchmark dose models by their fit found that exclusion did not reduce the error of the estimates [@ringblom2014; @yoshii2020].
+
+Here we asked how screening a `bayesnec` model average on divergent transitions changes the model-averaged NEC, NSEC, EC10 and EC50, whether the toxicity estimates of divergent fits are calibrated, and what limit, if any, a user should apply.
+
+## Materials and methods
 
 ### Outline of the study
 
-We simulated data from concentration–response curves with known toxicity values, fitted them as a user of `bnec()` would [@fisher2024jss], and measured how screening the fits on their divergent transitions [@betancourt2017] changes the estimated NEC, NSEC, EC10 and EC50. The simulations had three arms: model averages of the `decline` set of equations (the model-average arm), fits of `nec4param` on its own (the single-equation arm), and simulation-based calibration (SBC) of single equations. The rules were also applied to `r nrow(records)` records from a separate reanalysis, anonymised as R01 to R`r nrow(records)`. <!-- TODO: RF to confirm how the source of the records is described --> Concentrations were divided by the highest tested concentration of each design or record.
+We simulated data from concentration–response curves with known toxicity values, fitted them as a user of `bnec()` would [@fisher2024jss], and measured how excluding equations on their divergent transitions [@betancourt2017] changes the estimated NEC, NSEC, EC10 and EC50. The simulations had two parts: model averages of the `decline` set of equations, and SBC of single equations. The limits were also applied to `r nrow(records)` records from a separate reanalysis, anonymised as R01 to R`r nrow(records)`. <!-- TODO: RF to confirm how the source of the records is described --> Concentrations were divided by the highest tested concentration of each design or record.
 
-### Divergence rules and the refit
+### Divergence limits and the refit
 
-A rule fails an equation fit when its largest Rhat exceeds `r rhat_max`, its smallest effective sample size (ESS) is below `r ess_min` [@vehtari2021], or its divergent share (the share of its retained draws that are divergent) exceeds the rule's limit, each read with `check_sampling()`. We applied `r nrow(rules)` rules, `r word(sum(is.finite(lim)))` limits from zero to `r pct_lim("p20000")` and one without a limit (Supplementary section S1), to the stored diagnostics after fitting, so that one set of fits served all the rules. Results are given for three of them: no limit (`none`, i.e. Rhat and ESS only), the `bayesnec` default of `r pct_lim("p0125")` (`p0125`, `r num(lim[["p0125"]] * ndraws)` of `r num(ndraws)` draws) and the limit of `r pct_lim("p20000")` proposed here (`p20000`, `r num(lim[["p20000"]] * ndraws)` draws).
+An equation fit fails a limit when its largest Rhat exceeds `r rhat_max` or its smallest effective sample size (ESS) is below `r ess_min`, the thresholds recommended by @vehtari2021, or when its divergent share (the share of its retained draws that are divergent) exceeds the limit, each read with `check_sampling()`. We applied `r nrow(rules)` limits, `r word(sum(is.finite(lim)))` from zero to `r pct_lim("p20000")` and one without a limit on the divergent share (Supplementary section S1), to the stored diagnostics after fitting, so that one set of fits served all the limits. Most results are given for three of them: no limit, under which only Rhat and ESS can fail a fit; the `bayesnec` default of `r pct_lim("p0125")` (`r num(lim[["p0125"]] * ndraws)` of `r num(ndraws)` draws); and the limit of `r pct_lim("p20000")` (`r num(lim[["p20000"]] * ndraws)` draws) recommended here.
 
-Each equation was first fitted at the sampler defaults of `bnec()` (`r word(chains)` chains of `r num(s_def$iter)` iterations, `r num(s_def$warmup)` of them warm-up, `adapt_delta` `r s_def$adapt_delta` and `max_treedepth` `r s_def$max_treedepth`, giving `r num(ndraws)` retained draws). Each equation failing the `r pct_lim("p0125")` rule was then refitted once with `update()` at `adapt_delta` `r s_ref$adapt_delta` and `max_treedepth` `r s_ref$max_treedepth`, with `r num(s_ref$iter)` iterations (`r num(s_ref$warmup)` warm-up) thinned by `r word(s_ref$thin)`, as in the reanalysis. Results are given for the first fits (the primary route) and for the refit route, in which each refit replaced its first fit; the rule under study is the `r pct_lim("p20000")` limit after the refit.
+Each equation was first fitted at the sampler defaults of `bnec()` (`r word(chains)` chains of `r num(s_def$iter)` iterations, `r num(s_def$warmup)` of them warm-up, `adapt_delta` `r s_def$adapt_delta` and `max_treedepth` `r s_def$max_treedepth`, giving `r num(ndraws)` retained draws). Each equation failing the `r pct_lim("p0125")` limit was then refitted once with `update()` at `adapt_delta` `r s_ref$adapt_delta` and `max_treedepth` `r s_ref$max_treedepth`, with `r num(s_ref$iter)` iterations (`r num(s_ref$warmup)` warm-up) thinned by `r word(s_ref$thin)`, as in the reanalysis. Results are given with the refit, in which each refit replaced its first fit, unless they are stated to be without it.
 
 ### Simulated designs
 
-The designs were built from R15, the record whose fits prompted this study, and from the designs most common among the records (@tbl-designs). R15 has a Gaussian response measured at a control and `r word(length(pos))` concentrations (`r paste(pos, collapse = ", ")`), with `r word(design$n_rep)` observations at each, and its response levels off at about `r fmt(plat)` of the control mean. The other levels are a control and a geometric series of ratio `r part3_geo$ratio` (`geo`, `r word(part3_geo$n_conc)` levels in all, the most common among the records), the levels shared by several binomial (`binfull`) and several Gamma (`gamlog`) records, and the `dense` and `fine` designs described below. Most designs differ from another in one factor (the levels, the replication, the lower plateau of the true curves or the response family). Each response used the identity link, as the corresponding records did.
+The simulated designs differ in the spacing of their concentrations, the number of replicates at each, the shape of the decline of the true curves and the response family (@tbl-designs), and most differ from another design in one of these. The uneven design is that of one of the records, a Gaussian response measured at a control and `r word(length(pos))` concentrations (`r paste(pos, collapse = ", ")`). The geometric design has a control and `r word(part3_geo$n_conc - 1)` concentrations at a ratio of `r part3_geo$ratio`, the spacing most common among the records. The wide design and the geometric binomial design with one replicate take their concentrations from groups of Gamma and binomial records, and the dense and fine designs are described below. Each response used the identity link, as the corresponding records did.
 
-Each design was fitted on the axis that the rule of the reanalysis chooses (`fit_axis()`): against `log1p(conc / offset)` where the gaps between successive positive concentrations have a smaller coefficient of variation on the log scale than on the concentration scale, and against concentration otherwise (Supplementary section S2). R15's levels were therefore fitted against concentration and the other designs on the log axis, and estimates were returned to concentration before scoring. The axis is part of the fitting protocol, so no comparison between axes is made.
+Each design was fitted on the axis that the reanalysis chose with `fit_axis()`: against `log1p(conc / offset)` where the gaps between successive positive concentrations have a smaller coefficient of variation on the log scale than on the concentration scale, and against concentration otherwise (Supplementary section S2). The uneven design was therefore fitted against concentration and the other designs on the log axis, and estimates were returned to concentration before scoring.
 
 ```{r}
 #| label: tbl-designs
-#| tbl-cap: "Designs of the model-average arm. A design is named by its levels, its observations per concentration (`r1` to `r3`), the lower plateau of its true curves (`p70` for 0.70 of the control mean, `full` for a decline to zero), a family other than Gaussian (`gam`, `bin`) and the log axis (`log`). Positive concentrations gives their number, with the lowest in parentheses (the highest is 1); the axis gives the offset of `log1p(conc / offset)`. Each design was first fitted under the prior set shown and then under the other set. The single-equation and SBC arms run at these designs are listed under other arms."
-knitr::kable(tbl_designs, align = "lllllllll", row.names = FALSE)
+#| tbl-cap: "Simulated designs. A design is named by the spacing of its concentrations, its replicates per concentration and its response family where that is not Gaussian; two designs were also fitted to all 24 equations of `bnec()`. Positive concentrations gives their number and range. True decline gives whether the true curves level off at 0.70 of the control mean (partial) or decline to zero (complete), and the fitted axis gives the offset of the log axis. Every design was fitted under both prior sets."
+knitr::kable(tbl_designs, align = "lllll", row.names = FALSE)
 ```
-
-<!-- TODO: confirm when implemented. Rows for the negative binomial and beta-binomial designs and for the `all` set are added when the families code exists. This table may be replaced by the planned figure of the designs (plan section 9). -->
 
 ### True curves
 
-The true curves are the posterior medians of two of R15's fits in the reanalysis, both made at the sampler defaults under the `r r15_set` set: `nec4param` (T1, constant up to a threshold at `r fmt(t1[["nec"]], 3)` and declining exponentially above it) and `ecxll4` (T2, a smooth decline with its EC50 at `r fmt(t2[["ec50"]], 3)`). Both level off at `r fmt(plat)` of the control mean, and at the full-decline designs `bot` was set to zero. On the log axis, the threshold or EC50 was kept at the same concentration and `beta` was set so that the EC10 is unchanged; the binomial and Gamma truths are given in Supplementary section S2.
+The true curves are the posterior medians of two fits to the record whose design is the uneven design, made in the reanalysis at the sampler defaults under the `r r15_set` set. The threshold curve is the fit of `nec4param`, constant up to a threshold at `r fmt(t1[["nec"]], 3)` and declining exponentially above it, and the smooth curve is the fit of `ecxll4`, with its EC50 at `r fmt(t2[["ec50"]], 3)`. Both level off at `r fmt(plat)` of the control mean (a partial decline), and at the designs with a complete decline `bot` was set to zero. On the log axis, the threshold or EC50 was kept at the same concentration and `beta` was set so that the EC10 is unchanged; the binomial and Gamma truths are given in Supplementary section S2.
 
-The true EC10 is that of `ecx()` with `type = "absolute"`, measured from the control mean towards zero (`r fmt(truth("B_T1", "truth_ec10"), 3)` for T1 and `r fmt(truth("B_T2", "truth_ec10"), 3)` for T2). A curve levelling off at `r fmt(plat)` of its control never falls to half of it, so we scored the range EC50 (`type = "range"`, measured from the control towards the lowest mean the curve predicts over the tested range; `r fmt(truth("B_T1", "truth_ec50r"), 3)` and `r fmt(truth("B_T2", "truth_ec50r"), 3)`). The true NEC is the threshold of T1, whereas T2 has none. The NSEC (the concentration at which the curve falls below the lower 1% quantile of the posterior of the control mean) [@fisher2023] has no fixed true value, because its reference depends on the posterior, and it was scored only in the SBC.
+@fig-true shows both curves at 12 of the designs, with the first simulated dataset of the threshold curve at each. The threshold curve falls from 90% to 10% of its range between `r fmt(t1_dec$lo, 3)` and `r fmt(t1_dec$hi, 3)`, so that only one concentration of the uneven design (`r t1_dec$inside`) is inside its decline (Figure [-@fig-true]A–C). The negative binomial data with the records' dispersion are visibly noisier than those of the other families (Figure [-@fig-true]J).
+
+```{r}
+#| label: fig-true
+#| fig-cap: "The threshold curve (solid) and the smooth curve (dashed), with the first simulated dataset of the threshold curve (points), at 12 designs. Responses are divided by the true control mean, and by the trials of a binomial or beta-binomial design. The shading marks the concentrations over which the threshold curve falls from 90% to 10% of its range."
+#| fig-width: 8.5
+#| fig-height: 10.5
+fig_true_curves(design)
+```
+
+The true EC10 is that of `ecx()` with its default `type = "absolute"`, at which the curve has fallen 10% of the way from the control mean towards zero (`r fmt(truth("B_T1", "truth_ec10"), 3)` for the threshold curve and `r fmt(truth("B_T2", "truth_ec10"), 3)` for the smooth curve). A curve that levels off at `r fmt(plat)` of its control never falls to half of it, so it has no EC50 of this type. We therefore scored the EC50 of `type = "range"`, the concentration at which the curve has fallen halfway from the control mean to the lowest mean it predicts over the tested range (`r fmt(truth("B_T1", "truth_ec50r"), 3)` and `r fmt(truth("B_T2", "truth_ec50r"), 3)`), and EC50 refers to this quantity hereafter. The true NEC is the threshold of the threshold curve, and the smooth curve has none. The NSEC, the concentration at which the curve falls below the lower 1% quantile of the posterior of the control mean [@fisher2023], has no fixed true value, because it depends on the posterior, and it was scored only in the SBC.
 
 ### Prior sets
 
-`bnec()` offers a default set of priors (`prior_type = "uninformative"`) and a regularising set (`"regularizing"`). The regularising set centres the priors on `top` and `bot` on the data and narrows them, and it narrows those on `nec`, `ec50` and the shape exponents `d` and `f` (Supplementary section S3). However, both sets give `beta`, the logarithm of the rate of decline, a normal(0, 5) prior. Each design was first fitted under the set that the rule of the reanalysis chose for it (the regularising set at the `r word(length(reg_cells))` designs with two observations per concentration, and the default set otherwise), and then under the other set, with the truths, datasets, sampler settings, routes and rules unchanged. The priors of each design and set were fixed with `get_priors()` from one further simulated dataset. A conclusion is stated as general only where the results under each prior set support it separately.
+`bnec()` offers a default set of priors (`prior_type = "uninformative"`) and a regularising set (`"regularizing"`). The regularising set centres the priors on `top` and `bot` on the data and narrows them, and it narrows those on `nec`, `ec50` and the shape exponents `d` and `f` (Supplementary section S3). However, both sets give `beta`, the logarithm of the rate of decline, a normal(0, 5) prior. Each design was fitted under both sets, with the truths, datasets, sampler settings and limits unchanged, and the priors of each design and set were fixed with `get_priors()` from one further simulated dataset. A conclusion is stated as general only where the results under each prior set support it separately.
 
 ### Model averages
 
-In the model-average arm, each dataset was fitted to the `r length(decline)` equations of the `decline` set, or to `r length(decline) - length(gb_excluded)` for the Gamma and binomial responses, for which `bnec()` excludes `r code_list(gb_excluded)`. Each truth was simulated `r n_ma` times at each design (`r n_ma_r15` at `R15_r2_p70`). The average under a rule was recomputed over the equations passing it, with the default weights of `bnec()`, by a route that reproduces `amend()` (Supplementary section S1). These are pseudo-BMA weights with the Bayesian bootstrap [@yao2018], computed from the expected log pointwise predictive density (elpd) estimated by Pareto-smoothed importance-sampling leave-one-out cross-validation [@vehtari2017]. The weight removed by a rule is the sum of the unscreened weights of the equations it drops. The no-effect estimate of an average is the N(S)EC returned by `nec()`, which mixes the `nec` parameter of the equations that have one with the NSEC of the other equations, in proportion to their weights [@fisher2023], and it was scored against the true NEC of T1.
-
-### Single-equation fits
-
-To locate the source of the divergent transitions, `nec4param` was fitted on its own at R15's levels, with the true threshold at the lowest positive concentration c1 (`r c12[1]`), midway to the second (c2, `r c12[2]`), or `r hi_frac` of the way to it. The steepness was set through k = exp(`beta`)(c2 − c1), the number of intervals between c1 and c2 over which the remaining decline falls by a factor of e, at k = `r paste(k_vals[-length(k_vals)], collapse = ", ")` or `r k_vals[length(k_vals)]` (R15's own fit gives `r fmt(k_r15, 1)`). Each of these `r word(nrow(arm_a))` truths was simulated `r n_a` times with two observations per concentration (D1, R15's design) and with three (D1_r3), under both prior sets.
+Each dataset was fitted to the `r length(decline)` equations of the `decline` set, or to `r length(decline) - length(gb_excluded)` for the Gamma and binomial responses, for which `bnec()` excludes `r code_list(gb_excluded)`. Each curve was simulated `r n_ma` times at each design (`r n_ma_r15` at the uneven design with two replicates). The average under a limit was recomputed over the equations passing it, with the default weights of `bnec()`, by a route that reproduces `amend()` (Supplementary section S1). These are pseudo-BMA weights with the Bayesian bootstrap [@yao2018], computed from the expected log pointwise predictive density (elpd) estimated by Pareto-smoothed importance-sampling leave-one-out cross-validation [@vehtari2017]. The weight removed by a limit is the sum of the unscreened weights of the equations it excludes. For four combinations of curve, design and prior set, the dataset whose errors under no limit, the 20% limit and the default limit were closest to the medians of its combination was kept as an example (@fig-fits-average), and @fig-example shows the first fits of `ecxll4` and `nec4param` to the two examples at the uneven design with two replicates. Six equations of the `decline` set have a lower asymptote, so that they can describe a response levelling off above zero (`r code_list(results_lower)`), and we call them the lower-asymptote equations. The no-effect estimate of an average is the N(S)EC returned by `nec()`, which mixes the `nec` parameter of the equations that have one with the NSEC of the other equations, in proportion to their weights [@fisher2023], and it was scored against the true NEC of the threshold curve.
 
 ### Simulation-based calibration
 
-SBC draws true parameter values from the prior, simulates a dataset from each draw and fits the model with that prior; for a correct sampler, the rank of each true value among the posterior draws is uniform [@talts2018]. We applied it to `r word(n_sbc_eq)` equations, each fitted on its own: the `r word(length(stacking_lower))` equations of the `decline` set with a lower asymptote, which can describe a curve levelling off above zero (`r code_list(stacking_lower)`), and `ecxexp`, which seldom diverges, as a reference. Each combination of equation and design received `r n_sbc_g` prior draws at `R15_r2_p70` and `geo_r3_p70_log` under both prior sets, and at `geo_r3_full_log` and the dense design under the default set. At `binfull`, `r word(length(part5_bin_equations))` equations (`r code_list(part5_bin_equations)`) received `r n_sbc_b` draws each, with `r bin_trials[1]` and with `r bin_trials[2]` trials, under the default set. Priors were fixed as in the model-average arm, with an added prior on the Gaussian residual standard deviation (Supplementary section S4). Fits failing the `r pct_lim("p0125")` rule were refitted, and both fits were ranked.
+SBC draws true parameter values from the prior, simulates a dataset from each draw and fits the model to it under the same prior [@talts2018]. If the sampler is correct, the rank of the true value among the posterior draws of a fit is uniformly distributed. We applied SBC to `r word(n_sbc_eq)` equations, each fitted on its own: the six lower-asymptote equations and, for comparison, `ecxexp`, which has no lower asymptote. Each combination of equation and design received `r n_sbc_g` prior draws at the uneven design with two replicates and the geometric design with three under both prior sets, and at the geometric design with a complete decline and the dense design under the default set. At the binomial design with one replicate, `r word(length(part5_bin_equations))` equations (`r code_list(part5_bin_equations)`) received `r n_sbc_b` draws each, with `r bin_trials[1]` and with `r bin_trials[2]` trials, under the default set. Priors were fixed as for the model averages, with an added prior on the Gaussian residual standard deviation (Supplementary section S4).
 
-We ranked each parameter, the EC10, the range EC50, the NEC of `nec4param` and `nec3param`, and the NSEC among L = `r L` posterior draws. The NSEC depends on the data through its reference, but it remains a valid test quantity because, given the data, the true parameters and the posterior draws are exchangeable [@modrak2025]. The truth is inside the central 95% interval when its rank is `r min(covered)` to `r max(covered)` of 0 to `r L`, which uniform ranks give with probability `r fmt(cov_exp)`. Uniformity was also tested with a chi-square test over `r word(part4_chisq_bins)` bins of ranks where a group had at least `r chisq_min` fits, and with the simultaneous bands of the ECDF difference [@sailynoja2022]. No group of fits was chosen using the true values, which would make the ranks non-uniform even for a correct sampler.
+Calibration was summarised by coverage, the share of fits whose 95% interval contained the true value, for the EC10, EC50 and NSEC and for `beta`. Each fit was thinned to `r L` posterior draws, and the truth was counted as inside the interval when at least `r word(min(covered))` draws lay on each side of it, which a correct sampler gives with probability `r fmt(cov_exp)`. The NSEC depends on the data through its reference, but it remains a valid test quantity because, given the data, the true parameters and the posterior draws are exchangeable [@modrak2025].
 
-### Calibration grouped by an independent fit
-
-A fit's own divergent share comes from the run whose draws are ranked, which could bias the ranks within a group of fits. Each SBC dataset was therefore fitted a second time at the default sampler settings with a different seed, and the ranks of the first fit were grouped by the divergent share of the second (`r bins_txt`). Given the data, the second sampler is independent of the draws of the first fit, so this grouping keeps those ranks uniform for a correct sampler [@modrak2025]. Coverage in each group is given with a Clopper–Pearson 95% interval [@clopper1934], for each prior set separately, beside the grouping by each fit's own share. <!-- TODO: confirm when implemented: sbc2 is not yet collated. -->
+Grouping fits by their own divergent share could bias their coverage even for a correct sampler, because the share comes from the run that produced the draws. Each SBC dataset was therefore fitted a second time at the default sampler settings with a different seed, and the first fits were grouped by the divergent share of the second. Given the data, the second sampler is independent of the draws of the first fit, so this grouping does not bias their coverage [@modrak2025]. Coverage in each group is given with a Clopper–Pearson 95% interval [@clopper1934].
 
 ### Dense and fine designs
 
-Two further designs place more concentrations inside the declines of the true curves, to determine how far the effects of screening depend on a sparse design (Supplementary section S6). The dense design has a control and `r dense_n_conc` concentrations in a geometric series ending at 1 with a ratio of `r dense_ratio`, three observations at each. This ratio puts `r word(inside(dd, "T1"))` level inside the 10–90% decline of each T1 truth and `r word(inside(dd, "T2"))` inside each T2 decline, against `r word(r15_inside)` in each at R15's levels, the most that a ratio between `r min(dd$scan$ratio)` and `r max(dd$scan$ratio)` allows. The fine design is a best case, as if a range-finding test had located the decline, with a control and `r fine_n_conc` concentrations at a ratio of `r fine_ratio`, which puts `r word(inside(fd, "T1"))` levels inside each T1 decline and `r word(inside(fd, "T2"))` inside each T2 decline. The dense design was run in the three arms and the fine design in the model-average arm only, because the single-equation truths are defined relative to the gap of each design that contains R15's threshold. The comparators are R15's levels with three observations (`R15_r3_p70`, `R15_r3_full` and D1_r3) and, for the SBC, `R15_r2_p70` under the default set, each within one prior set. <!-- TODO: confirm when implemented: the dense and fine designs are not yet collated. -->
+Two further designs place more concentrations inside the declines of the true curves, to determine how far the effects of screening depend on a sparse design (Supplementary section S5). The dense design has a control and `r dense_n_conc` concentrations in a geometric series ending at 1 with a ratio of `r dense_ratio`, with three replicates. This ratio puts `r word(inside(dd, "T1"))` concentration inside the 10–90% decline of each threshold curve and `r word(inside(dd, "T2"))` inside each smooth decline, against `r word(r15_inside)` at the uneven design, the most that a ratio between `r min(dd$scan$ratio)` and `r max(dd$scan$ratio)` allows. The fine design is a best case, as if a range-finding test had located the decline, with a control and `r fine_n_conc` concentrations at a ratio of `r fine_ratio`, which puts `r word(inside(fd, "T1"))` inside each threshold decline and `r word(inside(fd, "T2"))` inside each smooth decline. Both designs were used for the model averages and the dense design also for SBC, and both are compared with the uneven design with three replicates.
 
-### Response families and the full model set
+### Response families and the full equation set
 
-Negative binomial and beta-binomial responses, which `r word(sum(records$family == "negbinomial"))` and `r word(sum(records$family == "beta_binomial"))` of the records use, were simulated at the analogue of `geo_r3_p70_log`, with the dispersion set to the median over the records of each family. They were run in the model-average arm (50 datasets per truth) and in SBC (the seven equations, 200 draws each). <!-- TODO: confirm when implemented --> The `all` set of `r n_all` equations, the default of `bnec()`, which includes `r word(n_horm)` hormesis equations, was run in the model-average arm at `R15_r2_p70` and `geo_r3_p70_log` (50 datasets per truth). <!-- TODO: confirm when implemented --> These cells were run under both prior sets. Beta and Poisson responses, which no record uses, were not simulated.
+Negative binomial and beta-binomial responses, which `r word(sum(records$family == "negbinomial"))` and `r word(sum(records$family == "beta_binomial"))` of the records use, were simulated at the geometric design with three replicates, with the dispersion set to the median over the records of each family. They were fitted as model averages (`r n_fam` datasets per curve) and in SBC (the seven equations, `r n_fam_sbc` draws each). The negative binomial design with the records' dispersion (shape `r fam_shape[1]`, the noisy negative binomial design) gave much noisier data than the other families, so a further negative binomial design with a shape of `r fam_shape[2]` was added for the model averages. The `all` set of `r n_all` equations, the default of `bnec()`, which includes `r word(n_horm)` hormesis equations, was fitted to the datasets of the uneven design with two replicates and the geometric design with three, so that only the equation set differed. Beta and Poisson responses, which no record uses, were not simulated (Supplementary section S6).
 
 ### Design-derived priors on the steepness
 
-The normal(0, 5) prior on `beta` allows curves far steeper than a design can resolve. However, a fixed narrower prior would exclude different curves in different concentration units, because `beta` changes by −log(u) when the concentrations are multiplied by u (`bayesnec` issue 535). We therefore derived the prior from each design. For each equation whose `beta` sets the width of the decline from 90% to 10% of its range (a constant times exp(−`beta`); Supplementary section S8), the prior on `beta` was the normal distribution whose 95% interval gives widths from ln 9 × g/c to ln 9 × r, where g is the smallest gap between tested concentrations, r is the tested range, and c is 3 (strict) or 10 (moderate). For `nec4param` at R15's design this gives `r show_normal(bp_strict)` and `r show_normal(bp_mod)`, so that R15's T1 curve, which declines by a factor of e over `r fmt(efold, 3)`, is outside the strict 95% range and inside the moderate one. Both levels were run under the default set in the model-average arm at `R15_r2_p70` and `geo_r3_p70_log` (50 datasets per truth), and in SBC of four equations at `geo_r3_p70_log` (300 draws each). This is a sensitivity analysis and proposes no default for the package.
+The normal(0, 5) prior on `beta` allows curves far steeper than a design can resolve. However, a fixed narrower prior would exclude different curves in different concentration units, because `beta` changes by −log(u) when the concentrations are multiplied by u. We therefore derived the prior on `beta` from each design (Supplementary section S7), as the normal distribution whose 95% interval gives widths of the decline from 90% to 10% of its range between ln 9 × g/c and ln 9 × r. Here g is the smallest gap between tested concentrations, r is the tested range, and c is 3 (strict) or 10 (moderate). Both levels were fitted under the default set as model averages at the uneven design with two replicates and the geometric design with three (50 datasets per curve), without the refit. This is a sensitivity analysis and proposes no default for the package.
 
 ### Stacking weights
 
-Pseudo-BMA weights give a curve shape more weight the more equations of similar shape a set contains, whereas stacking weights do not [@yao2018]. The stored sets at `R15_r2_p70` and `geo_r3_p70_log` (`r num(n_stack)` datasets) were therefore weighted again with `loo::stacking_weights()` from the pointwise elpd of the pseudo-BMA weights, and averaged under each rule over the equations retained. <!-- TODO: confirm when implemented: stacking is not yet collated. -->
+Pseudo-BMA weights give a curve shape more weight the more equations of similar shape a set contains, whereas stacking weights do not [@yao2018]. The fits at the uneven design with two replicates under the regularising set and the geometric design with three under the default set (`r num(n_stack)` datasets) were therefore weighted again with `loo::stacking_weights()` from the pointwise elpd of the pseudo-BMA weights, and averaged under each limit over the equations retained.
 
-### Records and their refits
+### Records
 
-The `r nrow(records)` records (`r rec_fam_txt`) were refitted under both prior sets at the production commit of `bayesnec` (see Software and package versions). Each kept the formula, family, link, equation set, trials and sampler settings of its fit in the reanalysis, and any prior entry that the reanalysis had supplied, such as a prior on `top` built from a reported control, so that only the prior set changed. The routes and rules were those of the simulations, and the fits of the reanalysis served only as a check. <!-- TODO: confirm when implemented: the record refits are not yet run. -->
-
-### Posterior calibration on records
-
-SBC averaged over the prior can miss a miscalibration that arises only for particular data [@sailynoja2026]. We therefore applied their posterior SBC to about six records that keep equations failing only on divergent transitions under the `r pct_lim("p20000")` limit, with at least 0.3 of the weight on those equations (Supplementary section S11). About 100 fits were made for each record, prior set and equation that was 0.125–20% divergent after the refit. <!-- TODO: confirm when implemented -->
+The `r nrow(records)` records (`r rec_fam_txt`) were fitted again under both prior sets at the production commit of `bayesnec` (see Software and package versions). Each kept the formula, family, link, equation set, trials and sampler settings of its fit in the reanalysis, and any prior entry that the reanalysis had supplied, such as a prior on `top` built from a reported control, so that only the prior set changed. The limits and the refit were those of the simulations. Results are given under each record's own prior set, the set that the reanalysis chose for it. As a check, each equation's NEC or NSEC, EC10 and EC50 from our first fits were compared with those of the reanalysis (Supplementary section S8).
 
 ### Scoring
 
-The error of an estimate is the median over datasets of log(q50 / truth), where q50 is the posterior median, given as the percentage 100 × [exp(error) − 1]; a median among censored draws (`p_cens` ≥ 0.5, i.e. at least half the draws beyond the tested range) is beyond that range. Coverage is the share of datasets whose 95% credible interval contained the truth. No summary was computed on a subset of datasets chosen by a function of the truth.
+The error of an estimate is log(q50 / truth), where q50 is the posterior median, given as the percentage 100 × [exp(error) − 1], and the median error of a design is the median over its datasets. Where at least half the draws of an estimate were beyond the tested range, its posterior median was taken as beyond that range. Coverage is the share of datasets whose 95% credible interval contained the truth. To compare the limits, we also counted the datasets whose estimate was off by more than 25% (a ratio of the posterior median to the truth above 1.25 or below 1/1.25), and the records whose model-averaged estimate under a limit changed by more than 10% from its value with no limit (a ratio above 1.1 or below 1/1.1). No summary was computed on a subset of datasets chosen by a function of the truth.
 
 ### Software and package versions
 
-The fits were made with `bayesnec` `r bn$Version` [@fisher2024jss], `brms` 2.23.0 [@burkner2017], CmdStan 2.39.0 [@carpenter2017] through `cmdstanr` 0.9.0 [@gabry2025] and `loo` 2.10.1 [@vehtari2017; @vehtari2026], in R 4.6.1 [@rcoreteam2026]. <!-- TODO: confirm when implemented: versions to be read from the session records of the production runs. --> All results were computed at `bayesnec` commit `r sha_prod`, which corrects the curve of `ecxll5` (`bayesnec` issue 600). Results first made at commit `r sha_stored` were brought to that commit by refitting `ecxll5` in each stored dataset with its original seed and priors and recomputing the averages. When `r word(nrow(check$runs))` stored datasets were refitted in full, the `r num(nrow(check$sets))` fits of the other equations had identical draws, and the averages assembled with the refitted `ecxll5` were within `r chk_ec10` of the full refits for the EC10 (Supplementary section S12). <!-- TODO: confirm when implemented: the check against the version released to CRAN, if it differs. -->
+The fits were made with `bayesnec` `r bn$Version` [@fisher2024jss], `brms` 2.23.0 [@burkner2017], CmdStan 2.39.0 [@carpenter2017] through `cmdstanr` 0.9.0 [@gabry2025] and `loo` 2.10.1 [@vehtari2017; @vehtari2026], in R 4.6.1 [@rcoreteam2026]. <!-- TODO: confirm when implemented: versions to be read from the session records of the production runs. --> All results were computed at `bayesnec` commit `r sha_prod`, which corrects the curve of `ecxll5` (`bayesnec` issue 600). Results first made at commit `r sha_stored` were brought to that commit by refitting `ecxll5` in each stored dataset with its original seed and priors and recomputing the averages. When `r word(nrow(check$runs))` stored datasets were refitted in full, the `r num(nrow(check$sets))` fits of the other equations had identical draws, and the averages assembled with the refitted `ecxll5` were within `r chk_ec10` of the full refits for the EC10 (Supplementary section S9). <!-- TODO: confirm when implemented: the check against the version released to CRAN, if it differs. -->
 
 ### Computing
 
-The fits were made on a high-performance computing cluster, in a Singularity container that fixes R, CmdStan and every package except `bayesnec`. <!-- TODO: RF to confirm; name the cluster on the title page for anonymised review --> No two scenarios or SBC cells share a seed, each collation script refuses an output that differs from the current definitions, and the numbers in this article are computed from the collated tables when it is rendered (Supplementary section S13).
+The fits were made on a high-performance computing cluster, in a Singularity container that fixes R, CmdStan and every package except `bayesnec`. <!-- TODO: RF to confirm; name the cluster on the title page for anonymised review --> No two combinations of curve, design and prior set, and no two SBC cells, share a seed, each collation script refuses an output that differs from the current definitions, and the numbers in this article are computed from the collated tables when it is rendered (Supplementary section S10).
 
 ### Use of AI tools
 
-The analysis code, cluster scripts, collation and check scripts, the literature review and the first drafts of the compendium's reports and of this article were written with Claude Code (Anthropic), a command-line agent that edits and runs code, using the model Claude Opus 5.5 (`claude-opus-5-5`), from 20 to 26 November 2026. <!-- TODO: RF to confirm the tool, model version and period of use --> The authors set the questions and the scope and ruled on each choice that depended on scientific intent (e.g. the rule under study, the designs, the prior sets and the package commit), and each ruling is recorded with its date in the plans kept in the compendium. Before the production runs of each analysis, an agent session that had written none of its code reviewed the specification and the code against each other, and its findings were resolved. In addition, the collation scripts compare each output with the definitions in the code. <!-- TODO: RF to confirm --> The authors reviewed the specifications, the results and this text, and a record of each request and decision can be provided to the editor (Supplementary section S14). <!-- TODO: RF to confirm the authors' own checking, and screen the prompt log against the anonymisation rules before release -->
+The analysis code, cluster scripts, collation and check scripts, the literature review and the first drafts of the compendium's reports and of this article were written with Claude Code (Anthropic), a command-line agent that edits and runs code, using the model Claude Opus 5.5 (`claude-opus-5-5`), from 20 November to 14 December 2026. <!-- TODO: RF to confirm the tool, model version and period of use --> The authors set the questions and the scope and ruled on each choice that depended on scientific intent (e.g. the limit under study, the designs, the prior sets and the package commit), and each ruling is recorded with its date in the plans kept in the compendium. Before the production runs of each analysis, an agent session that had written none of its code reviewed the specification and the code against each other, and its findings were resolved. <!-- TODO: RF to confirm --> The authors reviewed the specifications, the results and this text, and a record of each request and decision can be provided to the editor (Supplementary section S11). <!-- TODO: RF to confirm the authors' own checking, and screen the prompt log against the anonymisation rules before release -->
 
 ## Results
 
 ### Divergent transitions by equation
 
-<!--
-Which equations diverge: divergent shares of each equation of the decline set
-by design, prior set and route (default fits and after the refit), and the
-share of fits above 0.125%, 5% and 20%; the six lower-asymptote equations at
-the plateau designs against ecxexp and the equations declining to zero.
-Source: the eq tables of data/recfit, data/priorset, data/dense.
--->
+```{r}
+#| label: res-equations
+first <- eqs[eqs$route == "primary", ]
+refit <- eqs[eqs$route == "refit", ]
+p70_sparse <- setdiff(results_p70, "fine_r3_p70")
+low1 <- first[first$design %in% p70_sparse & first$model %in% results_lower, ]
+oth1 <- first[first$design %in% p70_sparse & first$model %in% setdiff(decline, results_lower), ]
+low_r <- refit[refit$design %in% p70_sparse & refit$model %in% results_lower, ]
+low_ecx <- setdiff(results_lower, "nec4param")
+gt20 <- function(d) 100 * tapply(d$div_ratio > lim[["p20000"]], d$model, mean)[low_ecx]
+fail <- function(d) 100 * mean(d$div_ratio > lim[["p0125"]])
+oth_fail <- 100 * tapply(oth1$div_ratio > lim[["p0125"]], oth1$model, mean)
+stopifnot(sum(low1$div_ratio[low1$model == "nec4param"] > lim[["p20000"]]) == 0)
+by_design <- function(d, ds) {
+  d <- d[d$design == ds & d$model %in% results_lower, ]
+  list(med = 100 * tapply(d$div_ratio, d$model, stats::median)[low_ecx],
+       gt20 = gt20(d))
+}
+fine1 <- by_design(first, "fine_r3_p70")
+for (ps in c("uninformative", "regularizing")) {
+  dn <- first[first$prior_type == ps, ]
+  stopifnot(all(by_design(dn, "dense_r3_p70")$med > by_design(dn, "R15_r3_p70")$med))
+}
+```
+
+At the `r word(length(p70_sparse))` designs with a partial decline other than the fine design, `r pc(fail(low1))` of the first fits of the six lower-asymptote equations were more than `r pct_lim("p0125")` divergent (Figure [-@fig-share]A, D). The five ECx equations among them were more than 20% divergent in `r prng(gt20(low1))` of their fits, whereas no fit of `nec4param` was. The other equations of the `decline` set were seldom more than 20% divergent (`r pc(100 * mean(oth1$div_ratio > lim[["p20000"]]), 1)` of their fits), although the share of their fits more than `r pct_lim("p0125")` divergent ranged from `r pc(min(oth_fail))` (`r names(which.min(oth_fail))`) to `r pc(max(oth_fail))` (`r names(which.max(oth_fail))`). The refit reduced the share of the lower-asymptote ECx fits above 20% to `r prng(gt20(low_r))`, although `r pc(fail(low_r))` of all lower-asymptote fits were still more than `r pct_lim("p0125")` divergent.
+
+More concentrations appear to reduce the divergent transitions only where several fall inside the decline of the true curve, at least for these two curves. At the dense design, which places one concentration inside each decline of the threshold curve, each of the five lower-asymptote ECx equations had a higher median divergent share than at the uneven design with three replicates, under both prior sets (Figure [-@fig-share]A, B, D, E). At the fine design, with three concentrations inside each decline of the threshold curve, the median divergent shares of the five lower-asymptote ECx equations were at most `r pc(max(fine1$med), 1)` and no more than `r pc(max(fine1$gt20))` of their fits were above 20% (Figure [-@fig-share]C, F).
+
+```{r}
+#| label: fig-share
+#| fig-cap: "Share of the first fits of each equation in five bands of divergent share, at the uneven (A, D), dense (B, E) and fine (C, F) designs, each with three replicates and a partial decline, under the default (A–C) and regularising (D–F) prior sets. The fits of both curves are pooled (100 fits per equation, design and prior set), and the six lower-asymptote equations are above the horizontal line. The default limit of 0.125% fails a fit in the three darker bands, and the limit of 20% in the two darkest."
+#| fig-width: 9
+#| fig-height: 7.5
+fig_divergent_share(eqs)
+```
 
 ### Screening and the model average
 
-<!--
-The effect of screening on the model average at every design, both routes and
-both prior sets: weight removed by p0125 and p20000, and the errors and
-coverage of the N(S)EC, EC10 and range EC50 under none, p0125 and p20000.
-Planned figure: weight removed and range EC50 error by rule. The binomial
-design with one observation per concentration is described in general terms,
-as a case where the design and the priors bias the estimate. A conclusion is
-general only where each prior set supports it. Source: dense_check.R,
-priorset_check.R, ruling_evidence.R (final, from data/recfit).
--->
+```{r}
+#| label: res-average
+r15 <- c("R15_r2_p70", "R15_r3_p70", "R15_r2_p70_all")
+geo_like <- setdiff(p70_main, r15)
+full_main <- setdiff(results_full, "binfull_r1_full_log")
+v <- function(col, rule, designs, truth = c("T1", "T2"), set = c("uninformative", "regularizing")) {
+  cl[[col]][cl$rule == rule & cl$design %in% designs & cl$truth %in% truth & cl$prior_type %in% set]
+}
+# Paired comparison of each limit with no limit, by design, curve, prior set and estimate.
+paired <- cl |>
+  dplyr::filter(rule %in% c("none", "p0125", "p20000")) |>
+  tidyr::pivot_longer(c(ne, ec10, ec50r), names_to = "est") |>
+  dplyr::filter(!(truth == "T2" & est == "ne")) |>
+  dplyr::select(design, truth, prior_type, rule, est, value) |>
+  tidyr::pivot_wider(names_from = rule, values_from = value) |>
+  dplyr::mutate(d20 = abs(p20000 - none), d0125 = abs(p0125 - none),
+                gap = abs(none) - abs(p0125))
+n_pairs <- nrow(paired)
+# Combinations whose median error is further from zero with no limit than with the default limit.
+none_worse <- paired[paired$gap > 5, ]
+def_worse <- paired[paired$gap < -5, ]
+nw_err <- none_worse$none[none_worse$design != p70_noisy]
+sbc_bin <- results_coverage(pr[pr$route == "primary" & grepl("^binfull", pr$cell) &
+                                 pr$quantity %in% c("ec10", "ec50r"), ], quantity)
+off20 <- paired[paired$d20 > 5, ]
+stopifnot(nrow(off20) == 4, all(off20$truth == "T1"),
+          sum(off20$design == p70_noisy & off20$est == "ne") == 2)
+o20 <- function(ds, e, set) {
+  r <- off20[off20$design == ds & off20$est == e & off20$prior_type == set & off20$truth == "T1", ]
+  stopifnot(nrow(r) == 1)
+  paste0(spc(r$p20000), " against ", spc(r$none))
+}
+bin1 <- cl[cl$design == "binfull_r1_full_log" & cl$prior_type == "uninformative", ]
+bv <- function(col, rule, tr = "T1") bin1[[col]][bin1$rule == rule & bin1$truth == tr]
+stopifnot(bv("ec10", "none") > 0, bv("ne", "none") > 0, bv("ec10", "none", "T2") > 0,
+          abs(bv("ec10", "p20000") - bv("ec10", "none")) <= 5,
+          abs(bv("ne", "p20000") - bv("ne", "none")) <= 5,
+          abs(bv("ec10", "p20000", "T2") - bv("ec10", "none", "T2")) <= 5,
+          bv("ec10", "p20000") > abs(bv("ec10", "p0125")), bv("ne", "p20000") > abs(bv("ne", "p0125")),
+          bv("ec10", "p20000", "T2") > abs(bv("ec10", "p0125", "T2")),
+          all(v("ec50r", "p0125", r15) > 0), all(v("ec10", "p0125", r15) > 0),
+          length(v("ec10", "p0125", r15)) == 12)
+st <- stk[stk$route == "refit", ]
+sv <- function(col, rule, cell, method) {
+  st[[col]][st$rule == rule & st$cell == cell & st$method == method & st$truth == "T1"]
+}
+```
 
-### Origin of the divergent transitions
+Where the true curve levelled off above zero, the default limit removed most of the weight of the model average (Figure [-@fig-average]A). At these designs, other than the fine design and the noisy negative binomial design, the median weight removed was `r prng(v("weight", "p0125", p70_main))` for each design, curve and prior set (Supplementary Figures S1, S2), largely because the lower-asymptote equations received almost all the weight before screening and diverged in most fits. The weights were then recomputed over the equations that remained, mostly equations whose curves decline towards zero, and the errors, pooled over designs, became larger and more variable than without a limit (Figure [-@fig-average]C, E, G). The direction of the bias depended on the design: for example, at the uneven designs the default limit overestimated the EC50 by `r prng(v("ec50r", "p0125", r15))` and the EC10 by `r prng(v("ec10", "p0125", r15))` for both curves under both prior sets, whereas at the geometric, wide and dense designs it underestimated the N(S)EC of the threshold curve by `r prng(-v("ne", "p0125", geo_like, "T1"))` (Supplementary Figure S1).
 
-<!--
-The single-equation arm at D1 and D1_r3: divergent shares by position of the
-threshold and steepness k, the share failing each rule, and the error of
-nec4param's estimates; the ridge between nec and beta within the gap between
-c1 and c2. Planned figure: the D1 ridge (ignore/coordinator/arm_a_explainer.R).
--->
+The 20% limit removed up to `r pc(max(v("weight", "p20000", results_p70)))` of the weight at these designs, but its errors were close to those without a limit (Figure [-@fig-average]A, C, E, G). Of the `r n_pairs` combinations of design, curve, prior set and estimate, the median error with the 20% limit was within 5 percentage points of that without a limit in `r n_pairs - nrow(off20)`, against `r sum(paired$d0125 <= 5)` with the default limit. Without a limit, the median error was more than 5 percentage points further from zero than with the default limit in `r nrow(none_worse)` combinations, `r sum(none_worse$design %in% results_full)` of them at designs with a complete decline, and the error without a limit was then at most `r spc(max(abs(nw_err)))` outside the noisy negative binomial design. The default limit gave the error further from zero in `r nrow(def_worse)` combinations, by up to `r fmt(max(-def_worse$gap), 0)` percentage points. The exceptions to the agreement between the 20% limit and no limit were all for the threshold curve: the N(S)EC at the wide design under the default set (`r o20("gamlog_r3_p70", "ne", "uninformative")`), the EC50 at the beta-binomial design under the default set (`r o20("geo_r3_p70_bb_log", "ec50r", "uninformative")`), and the N(S)EC at the noisy negative binomial design under each prior set, which gave large errors under all three limits (see Response families, the full equation set and the prior on the steepness).
+
+Where the true curve declined to zero, the limits changed the estimates less (Figure [-@fig-average]B, D, F, H), possibly because the equations that pass the default limit can also describe such a decline. At these designs, other than the binomial design with one replicate, the default limit underestimated the N(S)EC by up to `r pc(-min(v("ne", "p0125", full_main, "T1")))`, and its EC50 errors ranged from `r srng(v("ec50r", "p0125", full_main))`. At the binomial design with one replicate, keeping the divergent equations overestimated the estimates under the default set: without a limit the EC10 errors were `r spc(bv("ec10", "none"))` for the threshold curve and `r spc(bv("ec10", "none", "T2"))` for the smooth curve, and the N(S)EC error was `r spc(bv("ne", "none"))`, against `r spc(bv("ec10", "p0125"))`, `r spc(bv("ec10", "p0125", "T2"))` and `r spc(bv("ne", "p0125"))` with the default limit. The 20% limit gave errors within 5 percentage points of those without a limit. The SBC fits at this design were close to calibrated, with a coverage of `r pc(sbc_bin$cov[sbc_bin$quantity == "ec10"], 1)` for the EC10 and `r pc(sbc_bin$cov[sbc_bin$quantity == "ec50r"], 1)` for the EC50, which suggests that the overestimate comes from one replicate per concentration under these priors [@efsa2022], not from the sampler.
+
+```{r}
+#| label: fig-average
+#| fig-cap: "Weight removed (A, B) and errors of the N(S)EC (C, D), EC10 (E, F) and EC50 (G, H) of the model averages with the refit, at the designs with a partial decline (A, C, E, G) and a complete decline (B, D, F, H). Each box pools the datasets of all designs and both prior sets for one curve: boxes span the quartiles, the bar marks the median, and the whiskers span the 5th to 95th percentiles. The N(S)EC is scored for the threshold curve only. Supplementary Figures S1 and S2 give the median of each design."
+#| fig-width: 8
+#| fig-height: 10
+fig_average_box(avg)
+```
+
+```{r}
+#| label: res-examples
+xa <- ex$averages
+lowdiv <- function(a) 100 * range(a$eq$div_ratio[a$eq$lower_asymptote])
+est_of <- function(a, rule, q) a$estimates[[paste0(q, "_q50")]][a$estimates$rule == rule]
+a1 <- xa[["T1_R15_r2_p70_uninf"]]
+drop20 <- function(a) a$eq[!a$eq$pass_p20000, ]
+stopifnot(all(!a1$eq$pass_p0125[a1$eq$lower_asymptote]), nrow(drop20(a1)) == 1)
+w_low1 <- sum(a1$eq$wi_full[a1$eq$lower_asymptote])
+```
+
+The fits to one dataset in each of four combinations of curve and design suggest how this happened (@fig-fits-average). For the threshold curve at the uneven design with two replicates under the default set, the six lower-asymptote equations received `r fmt(w_low1, 3)` of the weight before screening, and their curves follow the data down to the lower plateau (Figure [-@fig-fits-average]A). After the refit, `r pc(lowdiv(a1)[1], 2)` to `r pc(lowdiv(a1)[2])` of their draws were divergent, so the default limit removed all six. The equations that remained decline across the whole tested range, and so does their average, whose N(S)EC was `r fmt(est_of(a1, "p0125", "ne"))` and EC50 `r fmt(est_of(a1, "p0125", "ec50r"))`, against true values of `r fmt(a1$truth_est[["ne"]], 3)` and `r fmt(a1$truth_est[["ec50r"]], 3)` (Figure [-@fig-fits-average]B). The 20% limit removed only `r drop20(a1)$model` (`r pc(100 * drop20(a1)$div_ratio)` divergent), and its estimates were close to those without a limit. For the smooth curve at that design, the default limit also removed all six lower-asymptote equations, and its average also declined across the whole tested range (Figure [-@fig-fits-average]C, D). At the geometric design with three replicates under the regularising set, the equations remaining after the default limit decline from the lowest concentrations, which may explain why the N(S)EC was underestimated at the geometric designs (Figure [-@fig-fits-average]E, F). Where the threshold curve declined to zero at the uneven design with two replicates, the EC50 changed little, although the N(S)EC was lower with the default limit (Figure [-@fig-fits-average]G, H).
+
+```{r}
+#| label: fig-fits-average
+#| fig-cap: "Fits to one dataset in each of four combinations of curve, design and prior set, with the refit. A, C, E and G show the posterior median curve of each equation, grey where it passes both limits, violet where the default limit removes it, and dashed violet where the 20% limit also removes it. B, D, F and H show the model average under each limit, with its posterior median (lines) and 95% interval (bands), and above it the N(S)EC and EC50 of each average with their 95% intervals, the black tick marking the true value. The dotted line is the true curve and the points are the data, both divided by the true control mean."
+#| fig-width: 10
+#| fig-height: 12
+fig_fits_average(ex)
+```
+
+The bias with the default limit did not appear to depend on the pseudo-BMA weights. With stacking weights, which do not depend on how many equations share a shape, the default limit still overestimated the EC50 of the threshold curve at the uneven and geometric designs, by `r spc(sv("ec50r", "p0125", "R15_r2_p70", "stacking"))` and `r spc(sv("ec50r", "p0125", "geo_r3_p70_log", "stacking"))`, against `r spc(sv("ec50r", "p0125", "R15_r2_p70", "pseudobma"))` and `r spc(sv("ec50r", "p0125", "geo_r3_p70_log", "pseudobma"))` with pseudo-BMA weights (Supplementary Figure S3).
+
+### Estimates across the divergence limits
+
+```{r}
+#| label: res-limits
+bl <- function(route, est, rule, col) {
+  by_lim[[col]][by_lim$route == route & by_lim$est == est & by_lim$rule %in% rule]
+}
+hi_lims <- c("p5000", "p10000", "p20000", "none")
+lw <- function(route, rule) stats::median(cells$weight[cells$route == route & cells$rule == rule])
+rw <- function(route, rule) 100 * stats::median(rec$weight_removed[rec$route == route & rec$rule == rule])
+rc <- results_records_changed(rec)
+rch <- function(rule, est) sum(rc$changed[rc$route == "refit" & rc$rule == rule & rc$est == est])
+stopifnot(rw("refit", "p20000") == 0)
+# The ordering of the limits under other thresholds for an estimate that is off.
+alt <- lapply(c(1.1, 1.5), function(t) {
+  b <- results_by_limit(results_estimates(avg, off_by = t))
+  b <- b[b$route == "refit", ]
+  hi <- b[b$rule %in% hi_lims, ]
+  list(spread = max(tapply(hi$off, hi$est, function(x) diff(range(x)))),
+       low_worse = all(vapply(split(b, b$est), function(d) {
+         min(d$off[d$rule %in% c("p0125", "p1000", "p2000")]) > max(d$off[d$rule %in% hi_lims])
+       }, TRUE)))
+})
+stopifnot(all(vapply(alt, `[[`, TRUE, "low_worse")))
+off_prim <- bl("primary", "ne", c("p10000", "p20000", "none"), "off")
+```
+
+Over all designs, curves and prior sets (`r num(bl("refit", "ne", "none", "n"))` datasets of the threshold curve for the N(S)EC, and `r num(bl("refit", "ec10", "none", "n"))` of both curves for the EC10 and EC50), the share of datasets with an estimate off by more than 25% fell as the limit rose to 5%, and changed little from 5% to no limit (Figure [-@fig-limits]A). For the N(S)EC it was `r pc(bl("refit", "ne", "p0125", "off"))` at the default limit and `r prng(bl("refit", "ne", hi_lims, "off"), 1)` from 5% to no limit. The 95% interval of the N(S)EC contained the truth in `r pc(bl("refit", "ne", "p0125", "covered"))` of datasets at the default limit and in `r prng(bl("refit", "ne", hi_lims, "covered"), 1)` from 5% to no limit, and the intervals of the EC10 and EC50 changed less (Figure [-@fig-limits]B). This ordering does not appear to depend on the threshold of 25%: with thresholds of 10% and 50%, the limits of 2% and below again gave more estimates off than any limit of 5% or more, and from 5% to no limit the shares differed by no more than `r fmt(max(vapply(alt, "[[", 0, "spread")), 1)` percentage points. Without the refit, the shares fell more slowly, and the N(S)EC was off by more than 25% in `r pc(bl("primary", "ne", "p5000", "off"))` of datasets at 5%, against `r prng(off_prim)` from 10% to no limit.
+
+The weight removed, by contrast, fell over the whole range of limits (Figure [-@fig-limits]D). With the refit, the median over the simulated designs fell from `r pc(lw("refit", "p0125"))` at the default limit to `r pc(lw("refit", "p20000"))` at 20%, and in the records from `r pc(rw("refit", "p0125"))` to zero at 20%. The number of records with an estimate changed by more than 10% also fell over the whole range (Figure [-@fig-limits]C), to `r nword(rch("p20000", "ne"))` for the N(S)EC, `r nword(rch("p20000", "ec10"))` for the EC10 and `r nword(rch("p20000", "ec50r"))` for the EC50 at 20%.
+
+```{r}
+#| label: fig-limits
+#| fig-cap: "Four measures against the divergence limit, with (solid lines) and without (dashed lines) the refit: (A) the share of simulated datasets whose estimate is off by more than 25%; (B) the share whose 95% interval contains the truth; (C) the share of the 51 records whose estimate changes by more than 10% from its value with no limit; and (D) the median weight removed over the simulated designs (black) and the records (grey). The N(S)EC is scored for the threshold curve and the EC10 and EC50 for both curves. The grey bands mark the default limit of 0.125% and the limit of 20%."
+#| fig-width: 9
+#| fig-height: 7
+fig_limits_summary(cells, by_lim, rec)
+```
 
 ### Calibration of divergent fits
 
-<!--
-sbc2: coverage of the EC10, range EC50, NEC, NSEC and beta of the first fits
-by the second fit's divergent share, with Clopper-Pearson intervals, for each
-prior set; the own-run grouping beside it. Planned figure: coverage by
-divergent share. The 20% limit is taken from this result. ecxsigm d ranks
-reported as including the overflow. Source: sbc2_check.R.
--->
+```{r}
+#| label: res-sbc
+sb <- pr[pr$route == "primary", ]
+cov_by <- function(d, breaks, ...) {
+  d |>
+    dplyr::mutate(bin = cut(div_second, breaks)) |>
+    results_coverage(..., bin)
+}
+bins <- levels(cut(0, part4_div_breaks))
+upto20 <- bins[1:6]
+cb <- cov_by(sb[sb$quantity %in% c("ec10", "ec50r", "nsec", "beta"), ], part4_div_breaks,
+             prior_type, quantity)
+cbv <- function(set, q, b, col = "cov") cb[[col]][cb$prior_type == set & cb$quantity %in% q & cb$bin %in% b]
+stopifnot(all(cbv("uninformative", c("ec10", "ec50r"), bins[7], "hi") < 100 * cov_exp),
+          cbv("uninformative", "nsec", bins[7]) < min(cbv("uninformative", "nsec", upto20)),
+          cbv("regularizing", "nsec", bins[7]) >= min(cbv("regularizing", "nsec", upto20)))
+beta5 <- sb[sb$quantity == "beta" & sb$div_second > 0.05, ]
+fine_br <- c(-Inf, 0, 0.02, 0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.40, 0.60, Inf)
+cf <- cov_by(sb[sb$quantity %in% c("ec10", "ec50r"), ], fine_br, prior_type)
+fb <- levels(cut(0, fine_br))
+cfv <- function(set, b, col = "cov") cf[[col]][cf$prior_type == set & cf$bin %in% b]
+# The count families: ecxexp against the six lower-asymptote equations.
+fp <- fx[fx$route == "primary", ]
+xe <- fp[fp$equation == "ecxexp" & fp$quantity == "ec10", ]
+xe_gt20 <- 100 * tapply(xe$div_first > lim[["p20000"]], paste(xe$family, xe$prior_type), mean)
+xe_band <- cut(xe$div_second, c(-Inf, 0.1, 0.25, 0.4, Inf))
+fx_cov <- cov_by(fp[fp$quantity %in% c("ec10", "ec50r"), ] |>
+                   dplyr::mutate(eqs = ifelse(equation == "ecxexp", "ecxexp", "lower")),
+                 c(-Inf, 0.05, 0.2, 0.4, Inf), family, prior_type, quantity, eqs)
+fxv <- function(e, b) fx_cov$cov[fx_cov$eqs == e & fx_cov$bin == b]
+fbands <- levels(cut(0, c(-Inf, 0.05, 0.2, 0.4, Inf)))
+xe24 <- fp[fp$equation == "ecxexp" & fp$quantity %in% c("ec10", "ec50r") &
+             fp$div_second > 0.2 & fp$div_second <= 0.4, ]
+below <- 100 * tapply(xe24$rank < min(covered), paste(xe24$family, xe24$prior_type, xe24$quantity), mean)
+# The weight of ecxexp before screening, in the simulated averages and the records.
+xe_avg <- 100 * max(eqs$div_ratio[eqs$model == "ecxexp"])
+stopifnot(xe_avg < 100 * lim[["p20000"]], all(c("geo_r3_p70_nb_log", "geo_r3_p70_bb_log") %in% eqs$design))
+xw_sim <- 100 * refit$wi_full[refit$model == "ecxexp" & refit$design %in% results_p70]
+xw_rec <- 100 * re_own$wi_full[re_own$model == "ecxexp" & re_own$route == "refit"]
+```
 
-### Dense and fine designs
+Up to 20% divergent, the EC estimates of the first SBC fits were close to calibrated when grouped by the divergent share of a second fit to each dataset (Figure [-@fig-sbc]A, B, E, F). Under the default set, the coverage of the EC10 and EC50 was `r prng(cbv("uninformative", c("ec10", "ec50r"), upto20), 1)` in the bands up to 20%, against the `r fmt(100 * cov_exp, 0)`% expected. Above 20% it was lower, `r prng(cbv("uninformative", c("ec10", "ec50r"), bins[7]), 1)` at 20–40% and `r prng(cbv("uninformative", c("ec10", "ec50r"), bins[8]), 1)` above 40%, and the Clopper–Pearson intervals at 20–40% excluded `r fmt(100 * cov_exp, 0)`%, so the intervals of the EC estimates may be slightly too narrow above 20%. The coverage of the NSEC was `r prng(cbv("uninformative", "nsec", upto20), 1)` up to 20% under the default set and `r prng(cbv("regularizing", "nsec", upto20), 1)` under the regularising set, and it was lower above 20% only under the default set (Figure [-@fig-sbc]C, G). Under the regularising set, the coverage of the EC estimates was `r prng(cbv("regularizing", c("ec10", "ec50r"), upto20), 1)` up to 20% and `r prng(cbv("regularizing", c("ec10", "ec50r"), bins[7]), 1)` at 20–40%.
 
-<!--
-The dense and fine designs against R15's levels with three observations
-(R15_r2_* beside them), within each prior set: divergent shares by equation,
-weight removed by p0125, errors under none, p0125 and p20000, the share of
-fits above 20%; for the dense design, SBC coverage by divergent share against
-R15_r2_p70_uninf. Planned figure: dense against sparse. Source: dense_check.R.
--->
+The steepness `beta`, by contrast, was not calibrated in divergent fits (Figure [-@fig-sbc]D, H). At 20–40% its coverage was `r pc(cbv("uninformative", "beta", bins[7]))` under the default set and `r pc(cbv("regularizing", "beta", bins[7]))` under the regularising set. In the fits more than 5% divergent, the true `beta` was above the 95% interval in `r pc(100 * mean(beta5$rank > max(covered)))` of cases and below it in `r pc(100 * mean(beta5$rank < min(covered)), 1)`, which suggests that the intervals of `beta` in divergent fits miss the steepest curves.
 
-### Response families and the full model set
+To determine whether the calibration of the EC estimates changes abruptly at some divergent share, we grouped these fits into finer bands, with the EC10 and EC50 pooled. Under the default set the coverage was `r pc(cfv("uninformative", fb[1]), 1)` in fits with no divergent transitions, `r prng(cfv("uninformative", fb[2:6]), 1)` in the bands from 0 to 20%, `r prng(cfv("uninformative", fb[7:9]), 1)` in those from 20% to 40%, and `r prng(cfv("uninformative", fb[10:11]), 1)` above 40%. The Clopper–Pearson intervals at 15–20% (`r nrng(c(cfv("uninformative", fb[6], "lo"), cfv("uninformative", fb[6], "hi")), 1)`%) and 20–25% (`r nrng(c(cfv("uninformative", fb[7], "lo"), cfv("uninformative", fb[7], "hi")), 1)`%) overlap, so the decline appears gradual. Under the regularising set the coverage was `r prng(cfv("regularizing", fb)[cf$n[cf$prior_type == "regularizing"] > 200], 1)` in each band holding more than 200 fits, with no trend.
 
-<!--
-Negative binomial and beta-binomial at the geo_r3_p70_log analogue, and the
-all set at R15_r2_p70 and geo_r3_p70_log, both prior sets: weight removed,
-errors, weight given to the hormesis equations; SBC coverage by divergent
-share. Detail to the supplement unless it changes a conclusion.
--->
+```{r}
+#| label: fig-sbc
+#| fig-cap: "Coverage of the 95% intervals of the EC10 (A, E), EC50 (B, F), NSEC (C, G) and `beta` (D, H) in the first SBC fits under the default (A–D) and regularising (E–H) prior sets, grouped by the divergent share of a second fit to the same dataset, with Clopper–Pearson 95% intervals (bars). The dashed line is the 94% expected with 99 posterior draws, the shaded bands are those above 20%, and the numbers give the fits in each band. Each row pools the designs fitted under that prior set."
+#| fig-width: 10
+#| fig-height: 6.5
+fig_sbc_by_share(pr)
+```
 
-### Design-derived priors on the steepness
+In the negative binomial and beta-binomial cells, `ecxexp` was calibrated differently from the lower-asymptote equations. In these cells `r prng(xe_gt20)` of the first fits of `ecxexp` were more than 20% divergent, and `r num(sum(xe_band %in% levels(xe_band)[c(1, 3)]))` of its `r num(nrow(xe))` fits were either less than 10% or 25–40% divergent by their second fit. Grouped at 20–40%, the EC10 and EC50 intervals of `ecxexp` contained the truth in `r prng(fxv("ecxexp", fbands[3]))` of fits, with the truth below the interval in `r prng(below)`, so its estimates tended to be too high (Supplementary Figure S4). The six lower-asymptote equations had coverage of `r prng(fxv("lower", fbands[3]))` in that band. However, `ecxexp` cannot describe a response that levels off above zero, and it received little weight before screening: a median of `r pc(stats::median(xw_sim), 2)` (95th percentile `r pc(stats::quantile(xw_sim, 0.95), 1)`) in the simulated averages with a partial decline, and a median of `r pc(stats::median(xw_rec), 2)` in the records. No fit of `ecxexp` in the simulated model averages, including those of the count families, was more than `r pc(xe_avg, 1)` divergent.
 
-<!--
-Strict and moderate priors against the default prior at R15_r2_p70 and
-geo_r3_p70_log, default set: the NEC first, then divergent shares, weight
-removed by p0125, errors under none, p0125 and p20000, and beta and EC
-coverage by divergent share and over all runs. Then the evidence for the
-possible reasons given in the discussion: the share of datasets in which an
-equation with a lower asymptote passes p0125; the paired change in each
-equation's NEC or NSEC, and its weight; the order of the paired changes of
-the NEC, EC10 and range EC50; the width of each true decline against the
-smallest gap, and the prior probability above each true beta; the posterior
-of beta in the stored fits (its quantiles against the truth and against the
-prior cut off below a limit, the within-fit correlation of beta and nec, and
-the paired change in beta); the position of the posterior of nec in the gap
-that contains the true threshold, beside arm A of Part 2. All results are
-reported, the T2 results included. Source: betaprior_check.R, with
-data/betaprior/betaprior_beta.rds.
--->
+### Response families, the full equation set and the prior on the steepness
 
-### Posterior calibration on records
+```{r}
+#| label: res-families
+nb <- cl[cl$design == p70_noisy & cl$truth == "T1" & cl$rule == "none", ]
+nb900 <- cl[cl$design == "geo_r3_p70_nb900_log" & cl$truth == "T1" & cl$rule == "none", ]
+fsc <- families_scenarios(design)
+cv_of <- function(cell) unique(round(families_control_cv(fsc[grepl(paste0("_", cell, "_"), fsc$scenario) &
+                                                                 fsc$prior_type == "uninformative", ]), 2))
+alls <- paired |>
+  dplyr::filter(design %in% c("R15_r2_p70", "R15_r2_p70_all", "geo_r3_p70_log", "geo_r3_p70_all_log")) |>
+  dplyr::mutate(base = sub("_all", "", design), set = ifelse(grepl("_all", design), "all", "decline")) |>
+  tidyr::pivot_longer(c(none, p0125, p20000), names_to = "rule") |>
+  dplyr::select(base, truth, prior_type, est, rule, set, value) |>
+  tidyr::pivot_wider(names_from = set, values_from = value)
+bp_t1 <- bpr |>
+  dplyr::filter(truth == "T1", route == "primary", rule %in% c("none", "p0125")) |>
+  dplyr::group_by(design, prior, rule) |>
+  dplyr::summarise(ne = results_pct(stats::median(e_ne)), w = 100 * stats::median(weight_removed),
+                   .groups = "drop")
+bpv <- function(ds, p, rule, col = "ne") bp_t1[[col]][bp_t1$design == ds & bp_t1$prior == p & bp_t1$rule == rule]
+```
 
-<!--
-Coverage by record, equation and prior set, beside the prior-averaged SBC of
-the calibration section.
--->
+The negative binomial design with the records' dispersion had a coefficient of variation of `r cv_of("nb")` at the control mean, against `r cv_of("nb900")` with a shape of 900. Without a limit its N(S)EC error was `r spc(nb$ne[nb$prior_type == "uninformative"])` under the default set and `r spc(nb$ne[nb$prior_type == "regularizing"])` under the regularising set, whereas its EC10 and EC50 errors were `r srng(c(nb$ec10, nb$ec50r))`. With a shape of 900 the N(S)EC error was `r srng(nb900$ne)`, close to those of the other families, so the error appears to come from the noise of the data, not from the negative binomial family (Supplementary Figure S1). Fitting the `r n_all`-equation `all` set changed the median errors without a limit and with the 20% limit by no more than `r fmt(max(abs(alls$all - alls$decline)[alls$rule != "p0125"]), 0)` percentage points from those of the `decline` set fitted to the same datasets.
 
-### The records under the rules
+The priors on `beta` derived from the design reduced the effect of screening, but they also changed the estimates without a screen (Supplementary Figure S5). Without the refit, the default limit removed a median of `r pc(bpv("R15_r2_p70", "strict", "p0125", "w"))` of the weight at the uneven design under the strict prior and `r pc(bpv("R15_r2_p70", "moderate", "p0125", "w"))` under the moderate prior, against `r pc(bpv("R15_r2_p70", "normal(0, 5)", "p0125", "w"))` under normal(0, 5). With the default limit, the N(S)EC error of the threshold curve at the uneven design was `r spc(bpv("R15_r2_p70", "strict", "p0125"))` (strict) and `r spc(bpv("R15_r2_p70", "moderate", "p0125"))` (moderate), against `r spc(bpv("R15_r2_p70", "normal(0, 5)", "p0125"))` under normal(0, 5), and at the geometric design it was `r spc(bpv("geo_r3_p70_log", "strict", "p0125"))` and `r spc(bpv("geo_r3_p70_log", "moderate", "p0125"))`, against `r spc(bpv("geo_r3_p70_log", "normal(0, 5)", "p0125"))`. However, without a limit the N(S)EC was underestimated more under the derived priors: `r spc(bpv("R15_r2_p70", "strict", "none"))` and `r spc(bpv("R15_r2_p70", "moderate", "none"))` at the uneven design, against `r spc(bpv("R15_r2_p70", "normal(0, 5)", "none"))`, and `r spc(bpv("geo_r3_p70_log", "strict", "none"))` and `r spc(bpv("geo_r3_p70_log", "moderate", "none"))` at the geometric design, against `r spc(bpv("geo_r3_p70_log", "normal(0, 5)", "none"))`.
 
-<!--
-The 51 records refitted under each prior set: the weight removed by p0125 and
-p20000, the change in the model-averaged N(S)EC, EC10 and EC50 between rules,
-the records with equations above 20%; the reanalysis's own fits as a check
-(they should differ mainly through ecxll5). Planned figure: the records under
-the rules. Source: records_check.R.
--->
+### The records
+
+```{r}
+#| label: res-records
+rr <- rec[rec$route == "refit", ]
+rwr <- function(rule) rr$weight_removed[rr$rule == rule]
+rchg <- results_records_changed(rec, 0.1)
+nch <- function(d, rule, e) sum(d$changed[d$route == "refit" & d$rule == rule & d$est == e])
+ch20 <- rchg[rchg$route == "refit" & rchg$rule == "p20000" & rchg$changed, ]
+ch20_size <- rr |>
+  dplyr::filter(anon_id %in% ch20$anon_id, rule %in% c("none", "p20000")) |>
+  dplyr::group_by(anon_id) |>
+  dplyr::summarise(ec10 = 100 * (ec10_q50[rule == "p20000"] / ec10_q50[rule == "none"] - 1),
+                   ec50r = 100 * (ec50r_q50[rule == "p20000"] / ec50r_q50[rule == "none"] - 1))
+rp <- re_own[re_own$route == "primary" & re_own$model %in% results_lower, ]
+re <- re_own[re_own$route == "refit", ]
+re20 <- re[re$div_ratio > lim[["p20000"]], ]
+re20_ok <- re20[re20$max_rhat <= rhat_max & re20$min_ess >= ess_min, ]
+ag <- agree
+```
+
+In the first fits of the records under their own prior sets, `r pc(100 * mean(rp$div_ratio > lim[["p0125"]]))` of the fits of the lower-asymptote equations were more than `r pct_lim("p0125")` divergent and `r pc(100 * mean(rp$div_ratio > lim[["p20000"]]))` were more than 20% divergent. With the refit, the default limit removed a median of `r pc(100 * stats::median(rwr("p0125")))` of the weight of the records' averages, more than half in `r sum(rwr("p0125") > 0.5)` records and more than 90% in `r word(sum(rwr("p0125") > 0.9))` (Figure [-@fig-records]A). It changed the model-averaged N(S)EC by more than 10% in `r nch(rchg, "p0125", "ne")` records, the EC10 in `r nch(rchg, "p0125", "ec10")` and the EC50 in `r nch(rchg, "p0125", "ec50r")` (Figure [-@fig-records]B–D). The 20% limit removed no weight in `r sum(rwr("p20000") == 0)` records, and it changed an estimate by more than 10% in `r word(dplyr::n_distinct(ch20$anon_id))` records (`r paste(sort(unique(ch20$anon_id)), collapse = ", ")`), by `r prng(abs(unlist(ch20_size[, c("ec10", "ec50r")]))[abs(unlist(ch20_size[, c("ec10", "ec50r")])) > 10])`.
+
+```{r}
+#| label: fig-records
+#| fig-cap: "The 51 records under their own prior set, with the refit: (A) the weight removed with no limit, the 20% limit and the default limit of 0.125%, and the change in the model-averaged N(S)EC (B), EC10 (C) and EC50 (D) from its value with no limit. Records are grouped by family and ordered by the weight removed by the default limit, and the dotted lines mark changes of 10%."
+#| fig-width: 10
+#| fig-height: 12
+fig_records(rec)
+```
+
+After the refit, `r nrow(re20)` equation fits in `r word(dplyr::n_distinct(re20$anon_id))` records were more than 20% divergent. Of these, `r word(nrow(re20) - nrow(re20_ok))` also failed the Rhat or ESS criteria, and `r nrow(re20_ok[re20_ok$model %in% results_lower, ])` of the other `r nrow(re20_ok)` were lower-asymptote equations. No fit of `ecxexp` in the records was more than `r pc(100 * max(re$div_ratio[re$model == "ecxexp"]), 2)` divergent, so none is likely to resemble its miscalibrated fits in the count families.
+
+Our first fits of the records were also compared with the reanalysis's fits, equation by equation. The median difference was `r pc(100 * (exp(stats::median(ag$lr_ne)) - 1), 1)` in the NEC or NSEC and `r pc(100 * (exp(stats::median(ag$lr_ec10)) - 1), 1)` in the EC10. However, `r sum(ag$differ)` of the `r nrow(ag)` equations, in `r dplyr::n_distinct(ag$anon_id[ag$differ])` records, differed by more than 10% in at least one estimate. Of the `r sum(ag$converged)` equations whose two fits both converged without divergent transitions, `r word(sum(ag$differ & ag$converged))` differed, against `r sum(ag$differ & !ag$converged)` of the other `r sum(!ag$converged)`, so the differences appear to be concentrated in poorly sampled fits. Each of our fits changed both the seed and the version of `bayesnec`, so these data cannot separate the two.
 
 ## Discussion
 
-<!--
-Contents, in this order:
-1. The three steps of the argument (manuscript-human.md), each with its
-   evidence and the prior sets whose results support it.
-2. Mechanism: a decline within one gap bounds beta from below only; pseudo-BMA
-   gives the levelling-off shape most of the weight because several equations
-   can draw it (yao2018), so dropping them transfers the weight to equations
-   declining to zero. Stacking as a check of that explanation.
-3. Calibration of derived quantities while beta is miscalibrated
-   (gutenkunst2007, oecd2006 para 278, oecd2026a para 260); what the posterior
-   SBC on records adds (sailynoja2026, socolar2023).
-4. Design: what the dense and fine designs show; guidance favouring more
-   concentrations over replicates (oecd2006, oecd2026b, canada2005,
-   warne2025, fisher2024ieam).
-5. The beta prior. The evidence first: divergences almost removed, beta
-   calibrated in SBC, screening changes the estimates much less, and without
-   a screen the NEC and EC10 are lower. Then the possible reasons, each with
-   its evidence: an equation with a lower asymptote passes the screen; the
-   estimates of each equation fitted with the derived prior are lower, while
-   the weights change little; the ridge of item 2, by which the data bound
-   beta from below only, so that above that bound the posterior follows the
-   prior (the order NEC, EC10, range EC50 of the changes, the bias ordered
-   by the prior probability above the truth, and the posterior of beta in
-   the fits: its upper tail matching the prior cut off below a limit, its
-   median below the truth, beta and nec correlated within each fit); T2,
-   where the data bound beta on both sides and the slope of the prior
-   density over that range is a possible reason for the shift; SBC unable
-   to show the bias, its truths being drawn from the fitting prior; the NEC
-   close to the truth under normal(0, 5), although the fitted curves are
-   steeper, because the posterior of nec spans the gap and the true
-   thresholds are near its middle (arm A: +53% at the start of the gap,
-   -19% near its end), so that within the gap the estimate is set by the
-   prior. What was not tested: truths of other steepness, and the derived
-   priors with the threshold elsewhere in the gap. The implication: the
-   divergences under normal(0, 5) and the bias under a derived prior have one
-   source, a decline between two tested concentrations. Why no package
-   default is proposed.
-6. Comparison with benchmark dose practice and exclusion by fit (usepa2012,
-   efsa2022, ringblom2014, yoshii2020, shao2018).
-7. Recommendation for users and for bayesnec (the package keeps 0.125% until
-   peer review); reporting of divergent shares and weight removed.
-8. Limitations: two true curves from one record; simulated families and
-   equation sets; SBC averages over priors broader than the records; the
-   binomial one-observation design.
--->
+At the default limit of `r pct_lim("p0125")`, excluding equations with divergent transitions from a `bayesnec` model average biased the estimates wherever the true curve levelled off above zero, under both prior sets, because the equations able to describe that shape (e.g. `ecxll4` and `nec4param`) diverged in almost all fits and the screen left an average of equations whose curves decline towards zero. After the refit, all limits from 5% to no limit gave similar averages. Keeping equations with divergent transitions gave the larger median error in some combinations of design and curve, mostly where the curve declined to zero, but by much less than the default limit did where the curve levelled off above zero. Divergent fits did have miscalibrated steepness parameters and slightly narrow EC intervals, and `ecxexp` with count data was badly miscalibrated when 25–40% divergent, although no such fit occurred in the simulated averages or in the records.
+
+The bias at the default limit appears to have two sources that act together, at least at these designs. First, at these designs the decline of the true curve falls within one gap between tested concentrations, so the data bound the steepness from below only [@oecd2006; @raue2009], and the posterior of `beta` appears to follow the broad normal(0, 5) prior towards very steep curves, where the divergent transitions of the two fits in @fig-example arose. Second, the pseudo-BMA weights gave almost all the weight to the lower-asymptote equations, because several of them describe the levelling-off shape [@yao2018], so that, once they were removed as a group, the average was formed from equations of a different shape. The second source does not appear to be specific to pseudo-BMA weights, because with stacking weights the default limit still overestimated the EC50 at the uneven design by a similar amount. The bias therefore appears to come from removing the only equations that describe the data, not from the weighting method.
+
+The calibration results suggest that, as has been found for other models, a derived quantity can be well determined when a parameter is not [@gutenkunst2007; @oecd2006; @oecd2026a]. The EC10, EC50 and NSEC of divergent fits were close to calibrated up to 20% divergent, whereas the coverage of `beta` fell to `r pc(cbv("uninformative", "beta", bins[7]))` at 20–40% under the default set, with the truth mostly above the interval. Above 20% the coverage of the EC10 and EC50 declined gradually, by `r word(round(cfv("uninformative", fb[1]) - max(cfv("uninformative", fb[10:11]))))` percentage points from fits without divergent transitions to those above 40% under the default set, and we found no divergent share at which it changed abruptly. A limit on divergent transitions therefore could not be located from where calibration breaks down, at least in these SBC cells. The miscalibration of `ecxexp` with count data is the strongest evidence for keeping a limit: its fits fell into two groups, almost all either less than 10% or 25–40% divergent, and those of the second group had intervals that contained the truth about half the time. However, this evidence comes from one equation that cannot describe a decline levelling off above zero and that received a median of `r pc(stats::median(xw_rec), 2)` of the weight in the records, so it bears on few model averages.
+
+The evidence suggests a lower bound on the limit but does not locate an upper one. Limits below 5% made the averages worse with the refit, and without the refit limits below about 10% did, because more fits remained above those limits (Figure [-@fig-limits]A). From 5% to no limit the simulated averages were about equally accurate, whereas the weight removed and the number of records whose estimates changed by more than 10% both fell (Figure [-@fig-limits]C, D). A limit between about 10% and 25% would exclude the miscalibrated fits of `ecxexp` while remaining above the range that made the averages worse. We use 20% within that range as a precaution, although these data do not distinguish it from 15% or 25%.
+
+The dense and fine designs suggest that the divergent transitions come mainly from the design, i.e. from how many tested concentrations fall inside the decline. Adding concentrations did not reduce them unless several concentrations fell inside the decline, as at the fine design. This is consistent with guidance for ECx estimation that favours more concentrations over more replicates [@oecd2006; @oecd2026b; @canada2005; @warne2025; @fisher2024ieam]. Priors on `beta` derived from the design reduced the weight removed by the default limit and its effect on the estimates, but without a screen they lowered the N(S)EC, possibly because, where the data bound the steepness from below only, a shallower curve goes with an earlier threshold, as in the fit of `nec4param` in Figure [-@fig-example]D, so that the prior on `beta` sets where the NEC falls within the gap. We therefore do not propose a derived prior as a default.
+
+Benchmark dose guidance either selects one model after excluding those that fit poorly [@usepa2012] or averages over all models while noting convergence problems [@efsa2022], and simulation studies found that exclusion by fit did not reduce the error of the estimates [@ringblom2014; @yoshii2020]. Our results suggest that this finding extends to exclusion on a sampler diagnostic: in these simulations, excluding equations at the default limit gave the larger median error far more often, and by more, than keeping the divergent fits did. They are also consistent with the finding that divergent transitions in dose–response models are frequent and only weakly related to bias in the estimate of interest [@shao2018].
+
+We recommend that users of `bayesnec` refit each equation that fails the default limit at a higher `adapt_delta` and then exclude only equations that fail the Rhat or effective sample size criteria or are more than 20% divergent, and that the divergent share and the weight removed for each equation be reported. Curve parameters such as `beta` from divergent fits should not be interpreted, because their intervals may exclude the steepest curves consistent with the data.
+
+This study has several limitations. Both true curves were taken from one record, and the simulations covered five response families, two equation sets and `r dplyr::n_distinct(avg$design)` designs, so not every record's design and family is represented. The SBC averaged over priors broader than the posteriors of the records, and calibration averaged over the prior can hide a miscalibration that arises only for particular data [@sailynoja2026]. We did not run posterior calibration conditional on the records [@sailynoja2026; @socolar2023], although no fit of `ecxexp` in the records resembled the miscalibrated fits in the count families. In addition, our fits of the records differed from the reanalysis's fits by more than 10% in `r sum(ag$differ)` equations, mostly poorly sampled fits, and because each of our fits changed both the seed and the package version, these data cannot separate the two. Finally, at the binomial design with one replicate, keeping the divergent equations, with no limit or with the 20% limit, overestimated the N(S)EC and EC10 under the default set by more than the default limit did, although the SBC fits at this design were close to calibrated, so a limit on the divergent share does not protect against every bias of the average.
 
 ## Data and code availability
 

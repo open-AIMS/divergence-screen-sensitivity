@@ -12,19 +12,64 @@ The manuscript is one Quarto document in scientific-publication format,
 rendered to HTML, and it replaces the Part reports. Its code reads only the
 collated tables in `data/`, so it renders without refitting anything.
 
-Its argument has three steps:
+Its argument has three steps. RF revised the second and third on 14 December
+2026, after the results of every analysis were in and showed no break in
+calibration at 20% (`notes/results-to-date.md`):
 1. Screening a `bayesnec` model average on divergent transitions at the current
    default (0.125% of retained draws) removes the equations that can describe a
-   response levelling off above zero, and the model-averaged EC50 is then
-   overestimated by up to about 120%.
-2. The EC10, EC50, NEC and NSEC of a divergent equation remain calibrated up to
-   about 20% of its draws divergent, although its curve parameters, such as the
-   steepness `beta`, do not.
-3. A rule that refits failing equations and then drops only those failing Rhat
-   or effective sample size, or more than 20% divergent, gives estimates close
-   to those without any divergence screen.
+   response levelling off above zero, and the model-averaged estimates are then
+   biased: the range EC50 by up to about +140% and the N(S)EC by −57% to
+   +190%.
+2. After the refit, every limit from 5% to no limit gave about the same
+   model-averaged N(S)EC, EC10 and EC50, and limits below 5% gave worse ones.
+   Keeping equations with divergent transitions did give the larger median
+   error in 19 of the 200 combinations of design, curve, prior set and
+   estimate, 15 of them where the curve declines to zero and none by more than
+   20 percentage points outside the noisy negative binomial design; the default
+   limit gave the larger error in 116, by up to 189 points. An earlier draft
+   said that keeping them never made an average worse, which was wrong.
+   Divergent fits have miscalibrated curve parameters, such as the steepness
+   `beta`, and slightly narrow single-equation EC intervals, whose
+   coverage falls gradually with the divergent share. `ecxexp` with count data
+   was badly miscalibrated when 25–40% divergent, although no such fit occurred
+   in the simulated averages or the records.
+3. The article recommends refitting failing equations and then dropping only
+   those failing Rhat or effective sample size, or more than 20% divergent. The
+   20% limit is a precaution against fits such as those of `ecxexp`, and the
+   article states that the evidence supports a limit between about 10% and 25%
+   without singling out 20% (RF, 2026-12-14).
 
 The reanalysis of the 51 records shows what the rule does to real data.
+
+RF reviewed the draft article on 14 December 2026, and the revision decided
+the following:
+- The article reports only what its Discussion uses. The fits of `nec4param`
+  on its own, the per-design curves against every limit, the calibration in
+  bands between limits, the breakdown of the records by family and the
+  mechanism proposed for the `ecxexp` fits are left out of both the article
+  and the supplement.
+- The text uses no internal codes. Designs are named by the spacing of their
+  concentrations (uneven, geometric, wide, dense, fine), their replicates and
+  their family, as in "Geometric, 3 replicates, binomial"; the two true curves
+  are the threshold curve and the smooth curve; the limits are "no limit",
+  "the 20% limit" and "the default limit".
+- Every figure panel has a letter, the text cites the panel ("Figure 4C"), and
+  a number already shown in a figure is not repeated in the text unless the
+  argument needs it. No section opens with a summary of its results.
+- The Introduction has a new paragraph and figure on why equations with a
+  lower asymptote diverge: when the decline falls mostly between two tested
+  concentrations, the data bound the steepness from below only. The figure
+  shows the divergent draws of `ecxll4` and `nec4param`, so that the problem
+  does not read as one of the NEC.
+- The averages by design are shown as box plots in the article, with the
+  medians by design in the supplement.
+- `ecxexp` is not over-interpreted: the article states that it received a
+  median of 0.03% of the weight before screening, in the simulations and in
+  the records.
+- The EC50 is the range EC50 of `ecx()`, defined once in the Methods, because
+  a curve that levels off at 0.70 of the control has no absolute EC50.
+- References follow the journal's style, with the first author and "et al."
+  in the text.
 
 The target journal is *Environmental Toxicology and Chemistry* (RF,
 2026-11-24; options in `notes/journal_options.md`). Its original articles are
@@ -42,8 +87,8 @@ geometric designs, which had been fitted against concentration, are being
 refitted on the log axis now (specification section 2).
 
 The `bayesnec` default stays at 0.125% until the manuscript has been through
-peer review (RF, 2026-11-24). The manuscript proposes the 20% rule; the package
-does not adopt it yet.
+peer review (RF, 2026-11-24). The manuscript proposes the 20% rule, as a
+precaution (RF, 2026-12-14); the package does not adopt it yet.
 
 Every simulated design is fitted under both of `bnec()`'s prior sets, the
 default (`"uninformative"`) set and the regularising set (RF, 2026-11-25).
@@ -160,13 +205,13 @@ figure in the manuscript is then taken from it (section 3).
 
 ### Calibration for data like the records
 
-Calibration averaged over the prior can hide problems for particular datasets.
-Posterior calibration (Säilynoja et al. 2026) tests the fits conditional on
-observed data. It is run on about six records that keep divergent equations
-under the 20% rule, chosen to cover the response families and designs, for each
-of their divergent equations (section 4), under both prior sets. It is done
-when each record, equation and prior set has about 100 posterior-calibration
-fits and its coverage is reported beside the prior-averaged result.
+Posterior calibration (Säilynoja et al. 2026), which tests fits conditional on
+observed data, was planned for about six records. RF ruled on 14 December 2026
+that it will not be run, with the refit of 25 records under a second seed,
+because neither would change the article's conclusion. The records hold no fit
+of `ecxexp` above 0.09% divergent, and the choice between the 20% limit and no
+limit changes an estimate by more than 10% in three records (R07, R33 and R49).
+The omission is stated in the article as a limitation.
 
 ### A tighter prior on the steepness
 
@@ -481,24 +526,22 @@ items, in full in specification section 12:
 
 ## Order of work
 
-1. The log-axis refit finishes; its results are checked independently and the
-   numbers in `notes/divergence-ruling.md` are updated, separately for each
-   prior set. The update is provisional until the `ecxll5` refits and the
-   second calibration runs are in, so that the first batch need not wait for
-   them (RF, 2026-11-26).
-2. #600 is fixed in `bayesnec`. The stored results are brought to that commit
-   by refitting `ecxll5`, after the sample check.
-3. First batch: the dense and fine designs, the second calibration runs, the
-   stacking check, and the runs under the second prior set. Each is built,
-   piloted and reviewed before its production run is submitted.
-4. Second batch: the families and the full model set, then the `beta` prior
-   sensitivity, through the same steps.
-5. Third batch: the records under both prior sets, then posterior calibration
-   on the records, after a pilot on one record confirms the method.
-6. While the HPC runs, the Methods and the Results that will not change are
-   drafted. The Introduction and Discussion follow once all results are in.
-7. The prose check, then your review of the full draft.
+All production runs are complete, and no further fitting will be done (RF,
+2026-12-14). The remaining work turns `notes/results-to-date.md` into the
+article, in this order.
 
-Each batch is checked independently before its numbers enter the draft, as
-Parts 1–5 were. At the rate the cluster has given so far, the runs take about
-two weeks of cluster time.
+1. The summaries that the results note took from the check scripts are moved
+   into functions in `R/`, so that the article computes every number and draws
+   every figure from the collated tables, as its rules require. The figure
+   scripts in `analysis/` then call the same functions. This is done when the
+   note's figures are reproduced from those functions.
+2. The Methods are brought up to date: the analyses described as planned are
+   described as run, the posterior calibration on records is removed, and the
+   scoring of each dataset (an estimate off by more than 25%, an interval
+   containing the truth) is added.
+3. The Results are written in the order of the specification (section 9),
+   with the comparison across all eleven limits as its own section, and the
+   Discussion, Introduction and Abstract follow.
+4. The supplement takes the displays that do not fit the journal's limit of 12
+   figures and tables.
+5. The prose check, a render, and then your review of the full draft.

@@ -129,6 +129,10 @@ ranked draws given the data.
 
 ## 4. Posterior SBC on records (`postsbc`)
 
+Not run (RF, 2026-12-14): no further fitting, as for the second-seed refit of
+the 25 records (section 11). The article states the omission as a limitation.
+The specification below is kept as the record of what was planned.
+
 Purpose: test calibration conditional on observed data (Säilynoja et al. 2026,
 `sailynoja2026` in the shared library; read the journal version for the
 procedure and follow it).
@@ -789,32 +793,87 @@ made in implementing it, each with its reason:
   availability, references from the shared library via
   `analysis/references.bib`. Supplementary material as
   `analysis/manuscript_supplement.qmd`.
-- Reads the collated tables `data/logaxis/logaxis_tables.rds` and
-  `data/part2/part2_tables.rds`, R15's design (`data/part2/design.rds`), the
-  records' designs (`data/part3/designs.rds`, until
-  `data/records/records_tables.rds` of section 11 is collated), the sample
-  check of the `ecxll5` refits (`data/recfit/sample_check.rds`), the two
-  `bayesnec` commits in `DESCRIPTION`, and the version, commit and model sets
-  of the installed `bayesnec`. Its functions and constants come from the files
-  in `R/` that its setup chunk sources, among them the divergent-share bins
-  and the chi-square minimum and bins of the SBC summaries
-  (`R/part4_score.R`). It reads no other file and takes no value from a
-  script in `analysis/`. The only values parsed from code are the sampler
-  settings of the SBC prior draws (chains, iterations, warm-up and thinning),
-  from the body of `part4_sbc_prior_draws()`. Numbers are computed from these,
-  never typed.
-- Results order: which equations diverge; the effect of screening on the model
-  average (all designs, both routes); where divergences come from (D1); the
-  calibration of divergent fits (`sbc2`); the dense design; the families and
-  the full set; the `beta` prior; posterior SBC on records; the records under
-  the rules. Stacking and the families' detail go to the supplement unless they
-  change a conclusion.
+- Reads the collated tables of each analysis in `data/` (`logaxis`, `part2`,
+  `recfit`, `dense`, `priorset`, `sbc2`, `families`, `betaprior`, `stacking`
+  and `records`, each `<name>_tables.rds`), R15's design
+  (`data/part2/design.rds`), the records' designs (`data/part3/designs.rds`),
+  the reanalysis's fits of the records summarised in `data/part1/Rxx.rds`, the
+  sample check of the `ecxll5` refits (`data/recfit/sample_check.rds`), the
+  example fits (`data/examples/example_fits.rds`, written by
+  `analysis/example_fits.R`), the draws of two first fits for Figure 1
+  (`data/examples/example_draws.rds`, written by `analysis/example_draws.R`
+  from the local copies in `ignore/examples/fits/`), the citation style
+  (`analysis/etc-name-year.csl`), the two `bayesnec` commits in `DESCRIPTION`, and
+  the version, commit and model sets of the installed `bayesnec`. Its
+  functions and constants come from the files in `R/` that its setup chunk
+  sources, among them the summaries and figures of `R/results_data.R` and
+  `R/results_plots.R`, and the divergent-share bins and coverage ranks of the
+  SBC summaries (`R/part4_score.R`). It reads no other file and takes no value
+  from a script in `analysis/`. Numbers are computed from these, never typed.
+- Results order (revised after RF's review, 2026-12-14): which equations
+  diverge (with the dense and fine designs); the effect of screening on the
+  model average (box plots pooled by decline and curve, example fits, one
+  stacking sentence); every limit on one axis (share off by more than 25%,
+  share of intervals containing the truth, records changed by more than 10%,
+  weight removed); the calibration of divergent fits (`sbc2`, with the finer
+  bands and the `ecxexp` clusters of the count families, set against the weight
+  `ecxexp` receives); the families, the full set and the `beta` prior; the
+  records. Left out of the article and the supplement (RF, 2026-12-14: report
+  only what the Discussion uses): the single-equation arm (D1, D1_r3, the NEC
+  error by threshold position and its draws), SBC coverage in bands between
+  limits, the per-design curves against every limit, the records by family,
+  the `step_share` mechanism of `ecxexp`, the chi-square and ECDF tests, and
+  the SBC of the derived priors.
+- Text conventions (RF, 2026-12-14): no internal codes (R15, T1, T2, rule
+  codes, routes, design codes). Design names come from `results_design_labels`
+  in `R/results_data.R` (layout, replicates, family where not Gaussian; the
+  decline shape is a separate factor, `results_decline_of()`); curves are
+  "threshold curve" and "smooth curve" (`results_curve_labels`); limits are
+  "no limit", "20%" and "0.125% (default)" (`results_rule_labels`). Every
+  panel is lettered with `fig_tag()`, and the text cites it as
+  `Figure [-@fig-x]B`. No summary paragraph opens a section, and a number shown
+  in a figure is repeated only where the argument needs it. "EC50" is the range
+  EC50, defined once in the Methods.
+- Citation style: `analysis/etc-name-year.csl`, the CSE name-year parent of the
+  journal's dependent style, with name and given-name disambiguation turned off
+  so that citations read "Fisher et al. 2024a".
+- The Discussion's statement on keeping divergent equations is computed in the
+  Results (`none_worse`, `def_worse` in the `res-average` chunk): no limit gave
+  a median error more than 5 points further from zero than the default limit
+  in 19 of 200 combinations, the default limit in 116.
+- Argument and recommendation (RF, 2026-12-14): after the refit, limits from
+  5% to no limit gave about the same averages, and keeping divergent equations
+  gave the larger median error in far fewer combinations, and by less, than the
+  default limit did (an earlier draft said it never did, which was wrong); the 20% limit is recommended as a
+  precaution against fits such as `ecxexp` with count data at 25–40%
+  divergent; the evidence supports about 10–25% and does not single out 20%;
+  limits below 5% made the averages worse.
+- Displays (9 in the article): Figure 1 the draws of two first fits
+  (`fig_example_draws()`, Introduction); Table 1 the designs, one row per name;
+  Figure 2 the true curves; Figure 3 divergent share by equation
+  (`fig_divergent_share()`, uneven, dense and fine designs by prior set);
+  Figure 4 the averages as box plots (`fig_average_box()`, patchwork); Figure 5
+  example fits of the averages; Figure 6 four measures against the limit
+  (`fig_limits_summary()`); Figure 7 SBC coverage of the EC10, EC50, NSEC and
+  `beta` by prior set (`fig_sbc_by_share()`); Figure 8 the records.
+  Supplement, section S12: Figures S1 and S2 the medians by design for each
+  curve, S3 stacking, S4 the count families by equation, S5 the `beta` prior.
+  The supplement numbers its figures and tables in the caption and labels the
+  chunks without the `fig-` or `tbl-` prefix, because Quarto's own numbering
+  gives "Figure S 1". Supplement sections: S1 limits and averaging route, S2
+  designs and truths, S3 priors, S4 SBC with the second fits, S5 dense and
+  fine, S6 families and the full set, S7 derived priors (written), S8 records,
+  S9 `ecxll5` refits, S10 seeds and computing, S11 AI use. S1–S6 and S8–S10 are
+  outlines still to write from the code; none needs a run.
+- Computation (RF's rule above, unchanged): the summaries are functions in
+  `R/` (one file per topic, prefixed `results_`), called by the article and by
+  `analysis/results_figures.R` and `analysis/example_figures.R`; the article
+  draws its figures by calling them. `data/examples/example_fits.rds` is a
+  collated table for this purpose. Values that `example_fits.rds` rebuilds
+  need loo 2.10.1 and posterior 1.7.0; the article only reads the file.
 - Every simulation result is given for both prior sets. A conclusion is
   stated as general only where the results of each set separately support it;
   where the sets differ, the difference is reported as a result.
-- Figures planned: the designs; weight removed and EC50 error by rule; the D1
-  ridge (from `ignore/coordinator/arm_a_explainer.R`); coverage by divergent
-  share; dense against sparse; the records under the rules.
 - Prose: `CLAUDE.md` section 12; load the `scientific-voice` skill before
   drafting and run the `prose-check` skill before calling a section finished.
 - `ecxsigm` is left as it is (RF, 2026-11-25). On a fitted predictor above 1,

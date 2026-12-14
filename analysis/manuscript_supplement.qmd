@@ -8,6 +8,7 @@ format:
     toc: true
     number-sections: false
 bibliography: references.bib
+csl: etc-name-year.csl
 link-citations: true
 execute:
   echo: false
@@ -19,12 +20,13 @@ knitr:
 ---
 
 <!--
-Contains the detail that the article's limit of 8,000 words, 40 references and
-12 figures and tables cannot take (plan section 9). Like the article, it reads
-only the collated tables in data/ and the code in R/, and every number is
-computed when it is rendered. Section numbers are cited from the Methods of
-analysis/manuscript.qmd; renumbering a section means editing those citations.
-Supplementary material is hosted by the publisher or a partner such as Dryad.
+Keep here only the detail that the article's methods cite and that its
+findings rest on. Like the article, this file reads only the collated tables
+in data/ and the code in R/, and every number is computed when it is
+rendered. analysis/manuscript.qmd cites sections and figures by number, so
+renumbering one means editing those citations. Write each figure and table
+number into its caption and give its chunk a label without the fig- or tbl-
+prefix, so that Quarto does not number it a second time.
 -->
 
 ```{r}
@@ -32,14 +34,20 @@ Supplementary material is hosted by the publisher or a partner such as Dryad.
 #| include: false
 # Every number is computed here from the code in R/ and the collated tables in
 # data/. Paths are relative to the compendium root.
-source("R/betaprior.R")
+for (f in c("R/simulate.R", "R/rules.R", "R/part2_average.R", "R/part2_fit.R", "R/part3_sim.R",
+            "R/part4_sim.R", "R/part4_sbc.R", "R/part4_score.R", "R/part5_sbc.R",
+            "R/logaxis.R", "R/dense.R", "R/priorset.R", "R/sbc2.R", "R/stacking.R",
+            "R/guard.R", "R/recfit.R", "R/families.R", "R/betaprior.R",
+            "R/results_data.R", "R/results_plots.R")) {
+  source(f)
+}
+design <- part2_read_design()
 suppressPackageStartupMessages(library(bayesnec))
 fmt <- function(x, d = 2) formatC(x, format = "f", digits = d, big.mark = ",")
-code <- function(x) paste0("`", x, "`")
 words <- c("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 word <- function(n) if (n %in% 1:10) words[n] else format(n)
 
-# S8: derived priors on beta.
+# S7: derived priors on beta.
 bp <- readRDS("data/betaprior/betaprior_tables.rds")
 bpt <- bp$beta_priors
 k_exp <- log(9)
@@ -53,6 +61,8 @@ bp_row <- function(d, l, eq = "nec4param") {
 }
 d_r15 <- "R15_r2_p70"
 d_geo <- "geo_r3_p70_log"
+d_name <- c(R15_r2_p70 = "the uneven design with two replicates",
+            geo_r3_p70_log = "the geometric design with three replicates")
 axis_of <- unique(bp$scenarios[, c("base_cell", "x_fit", "offset")])
 geo_offset <- axis_of$offset[axis_of$base_cell == d_geo]
 stopifnot(length(geo_offset) == 1, axis_of$x_fit[axis_of$base_cell == d_r15] == "recorded")
@@ -61,26 +71,26 @@ show_normal <- function(r) paste0("normal(", fmt(r$mean), ", ", fmt(r$sd), ")")
 # Within a design and level the priors share their sd.
 stopifnot(all(tapply(bpt$sd, paste(bpt$design, bpt$level),
                      function(v) diff(range(v)) < 1e-12)))
-tbl_s8_band <- do.call(rbind, lapply(c(d_r15, d_geo), function(d) {
+tbl_s7_band <- do.call(rbind, lapply(c(d_r15, d_geo), function(d) {
   s <- bp_row(d, "strict")
   m <- bp_row(d, "moderate")
   data.frame(
-    Design = code(d),
-    `Fitted axis` = if (d == d_geo) paste0("log1p(conc / ", geo_offset, ")") else "conc",
+    Design = results_design_labels[[d]],
+    `Fitted axis` = if (d == d_geo) paste0("log1p(conc / ", geo_offset, ")") else "concentration",
     `Smallest gap, g` = fmt(s$gap_min, 3), `Range, r` = fmt(s$range, 3),
     `Strict band (c = 3)` = paste(fmt(s$w_lo, 3), "to", fmt(s$w_hi, 2)),
     `Moderate band (c = 10)` = paste(fmt(m$w_lo, 3), "to", fmt(m$w_hi, 2)),
     check.names = FALSE
   )
 }))
-tbl_s8_priors <- do.call(rbind, lapply(c(k_exp, k_log, k_wb), function(k) {
+tbl_s7_priors <- do.call(rbind, lapply(c(k_exp, k_log, k_wb), function(k) {
   eqs <- unique(bpt$equation[abs(bpt$K - k) < 1e-12])
   cell <- function(d, l) show_normal(bpt[bpt$design == d & bpt$level == l &
                                             bpt$equation == eqs[1], ])
   data.frame(
-    Equations = paste(code(eqs), collapse = ", "), K = fmt(k, 3),
-    `R15 strict` = cell(d_r15, "strict"), `R15 moderate` = cell(d_r15, "moderate"),
-    `geo strict` = cell(d_geo, "strict"), `geo moderate` = cell(d_geo, "moderate"),
+    Equations = paste(paste0("`", eqs, "`"), collapse = ", "), K = fmt(k, 3),
+    `Uneven, strict` = cell(d_r15, "strict"), `Uneven, moderate` = cell(d_r15, "moderate"),
+    `Geometric, strict` = cell(d_geo, "strict"), `Geometric, moderate` = cell(d_geo, "moderate"),
     check.names = FALSE
   )
 }))
@@ -88,178 +98,130 @@ unchanged <- bp$unchanged
 stopifnot(setequal(unchanged, c("ecxsigm", "ecxll5", "neclin", "ecxlin", "ecxflat")))
 ```
 
-## S1 Divergence rules and the averaging route
+## S1 Divergence limits and the averaging route
 
 <!--
-The eleven rules of part3_rules() as a table (rule code, limit as a share and
-as draws of 8,000), with the Rhat and ESS criteria. The averaging route and
-its equivalence with amend() followed by ecx(), nsec() and nec() on three
-records and two rules (notes/equivalence.md), and the range EC50 check
-(notes/part2_equivalence.md). The seeds of the bootstrap weights of each rule
-(5e8 + 1e5 index + 100 dataset + 10 route + rule, with the added rules offset
-by 50), and the treatment of a rule under which no equation passes.
+To write; no runs needed. The eleven limits of part3_rules() as a table
+(limit as a share and as draws of 8,000), with the Rhat and ESS criteria. The
+averaging route and its equivalence with amend() followed by ecx(), nsec()
+and nec() on three records and two limits (notes/equivalence.md), and the
+range EC50 check (notes/part2_equivalence.md). The treatment of a limit under
+which no equation passes.
 -->
 
 ## S2 Designs, axes and true curves
 
 <!--
-For each design: levels, observations, family, trials, the coefficients of
-variation of fit_axis() on both scales, the rule's offset and the offset
-fitted (logaxis_designs(); the binfull offset of 0.083 and the gamlog offset
-of 1.6e-4 come from the records, rounded). For each scenario: top, bot, beta,
-nec or ec50 on the fitted axis, sigma or shape, and the true NEC, EC10, range
-EC50 and absolute EC50 on concentration. The two roots in beta of the log-axis
-ecxll4 truths and why the steeper is taken (logaxis_beta()). The Gamma shape,
-(top / sigma)^2, and the scaling of the binomial truths to a control of 0.95.
+To write; no runs needed. For each design: concentrations, replicates,
+family, trials, the coefficients of variation of fit_axis() on both scales,
+and the offset fitted (logaxis_designs(); the offsets of the wide design and
+the geometric binomial design with one replicate come from the records,
+rounded). For each true curve and design: top, bot, beta, nec or ec50 on the
+fitted axis, sigma or shape, and the true NEC, EC10 and EC50 on concentration.
+The two roots in beta of the log-axis ecxll4 truths and why the steeper is
+taken (logaxis_beta()). The Gamma shape, (top / sigma)^2, and the scaling of
+the binomial truths to a control of 0.95.
 -->
 
 ## S3 Priors by design and prior set
 
 <!--
-The priors fixed from dataset 0 for each design and set (get_priors()), with
-the differences between the sets in full: the centring and spread of top and
-bot (0.4 times the default spread, floored at the standard error of the mean
-at that end of the range and capped at the default width), the spread of nec
-and ec50, normal(0, 1) on d and f, and the group-level scales (no simulated
-design has a group-level term). The regularising entries built for the
-binomial variants (binfull_r1_full_log_reg, geo_r3_p70_bin_log_reg), which
-the reanalysis never used for binomial records. The sigma prior of the SBC
-cells and why the brms default was not used.
+To write; no runs needed. The priors fixed from one further dataset for each
+design and set (get_priors()), with the differences between the sets: the
+centring and spread of top and bot, the spread of nec and ec50, and
+normal(0, 1) on d and f. The regularising entries built for the binomial
+designs, which the reanalysis never used for binomial records. The sigma
+prior of the SBC cells and why the brms default was not used.
 -->
 
-## S4 Simulation-based calibration procedure
+## S4 Simulation-based calibration
 
 <!--
-The cells (equation, design, prior set, cell index, draws) from
-sbc2_cells(). The priors of each cell; the prior draws (sample_prior =
-"only", every eighth of 4,000 draws, bulk ESS of the prior draws); the shares
-of drawn curves that are flat, rising, or steeper than the narrowest gap can
-resolve. Ranks: the 99 thinned draws, tie-breaking of censored values, the
-truth of the EC10 and range EC50 by bayesnec's own grid search, the NSEC
-reference and the check of the rebuilt NSEC draws against nsec(). Coverage
-from the rank, the chi-square test, the ECDF bands and their size under
-uniform ranks. The ecxll5 fit failures and why dropping them keeps the ranks
-uniform. The overflow of x^exp(d) in ecxsigm on the binomial log axis
-(follow-up to bayesnec #600), and why ecxsigm is left as it is.
+To write; no runs needed. The cells (equation, design, prior set, draws) of
+sbc2_cells() and their priors; the prior draws (sample_prior = "only", every
+eighth of 4,000 draws). The 99 thinned draws, ties among censored values, the
+true EC10 and EC50 from bayesnec's own grid search, and the NSEC reference.
+Coverage from the rank. The ecxll5 fit failures and why dropping them leaves
+the coverage unbiased. The second fits: their seeds (the first fit's seed
++ 7e8) and the checks that their data and true values equal the first fit's.
 -->
 
-## S5 Second fits of the calibration datasets
+## S5 Dense and fine designs
 
 <!--
-The argument that grouping by an independent fit's divergent share keeps the
-ranks uniform; the seeds (first fit's seed + 7e8); checks that the rebuilt
-data and true values equal the first fit's; the agreement between the two
-fits' divergent shares (Spearman correlation, shares above 20%); the
-first-fit ranks grouped by their own share, and the second fits' ranks
-grouped by the first fit's share. The ecxll5 cells whose first and second
-fits both come from the refits of the stored cells.
+To write; no runs needed. dense_derivation() and fine_derivation(): the scan
+of ratios, the concentrations inside the 10–90% decline of each true curve at
+each ratio, and the chosen ratios as the middle of the feasible runs. The
+concentrations, offsets and truths of both designs.
 -->
 
-## S6 Derivation of the dense and fine designs
+## S6 Response families and the full equation set
 
 <!--
-dense_derivation() and fine_derivation(): the scan of ratios, the levels
-inside the 10-90% decline of each truth at each ratio, the chosen ratios as
-the middle of the feasible runs, and why three levels inside every decline
-cannot be had at a ratio of 1.5-1.7 with these truths. The levels, offsets
-and truths of both designs, and the single-equation truths of the dense
-design. The fine pilot at a ratio of 1.164, set aside unused.
+To write; no runs needed. The negative binomial and beta-binomial designs:
+the dispersion from the median of the records of each family, on the
+normalised scale, and the equations bnec() does not fit to each family. The
+all set: its 24 equations.
 -->
 
-## S7 Response families and the full model set
+## S7 Design-derived priors on the steepness
 
-<!--
-TODO: confirm when implemented. The negative binomial and beta-binomial
-designs: dispersion from the median of the records of each family, on the
-normalised scale; the equations bnec() does not fit to each family. The all
-set: its 24 equations, and the weight given to the hormesis equations. The
-detail of the results by design, rule and prior set goes here unless it
-changes a conclusion of the article.
--->
+In `r word(length(betaprior_width))` of the `r length(betaprior_width) + length(unchanged)` equations of the `decline` set fitted at `r d_name[[d_r15]]` and `r d_name[[d_geo]]`, `beta` sets the width of the decline. We define this width, W, as the interval on the fitted axis over which the curve falls from 90% to 10% of its range, and for these equations W = K exp(−`beta`), where the constant K depends only on the form of the curve. For the exponential-decay equations (`nec3param`, `nec4param` and `ecxexp`) K = ln 9 (`r fmt(k_exp, 3)`), because the fraction of the range remaining is multiplied by exp(−exp(`beta`)) for each unit of the fitted axis and falls by a factor of 9 between 90% and 10%. For the equations whose decline is logistic on the fitted axis (`ecx4param`, `ecxll3` and `ecxll4`) K = ln 81 (`r fmt(k_log, 3)`), the change in the logit of that fraction between 90% and 10%. For the Weibull equations (`ecxwb1` and `ecxwb2`, and `ecxwb1p3` and `ecxwb2p3`, their forms with the lower asymptote fixed at zero) K = ln(ln 10) − ln(−ln 0.9) (`r fmt(k_wb, 3)`). The widths found numerically from the curve functions of `bayesnec` (`betaprior_width_numeric()`) differed from these constants by less than 10^−12^.
 
-## S8 Design-derived priors on the steepness
+The prior on `beta` of each of these equations was the normal distribution whose 95% interval maps onto one band of widths for the design, from ln 9 × g/c to ln 9 × r. Here g is the smallest gap between adjacent tested concentrations and r is the tested range, both on the fitted axis, and c is 3 for the strict prior and 10 for the moderate prior. The band was set through `nec4param`, for which its limits are the widths of declines whose e-folding distance (exp(−`beta`), the interval over which the response falls by a factor of e) equals g/c and r. It was then translated to each equation through K, so that the interval for `beta` runs from ln(K / (ln 9 × r)) to ln(K c / (ln 9 × g)). The prior takes the midpoint of this interval as its mean and half its length divided by 1.96 as its standard deviation. Within one design and level the priors therefore share their standard deviation, and their means differ by the logarithm of the ratio of their constants (Table S2). For example, the strict priors at `r d_name[[d_r15]]` have a standard deviation of `r fmt(bp_row(d_r15, "strict")$sd)` and means from `r fmt(bp_row(d_r15, "strict")$mean)` for the exponential-decay equations to `r fmt(bp_row(d_r15, "strict", "ecx4param")$mean)` for the logistic equations, a difference of ln 2.
 
-In `r word(length(betaprior_width))` of the `r length(betaprior_width) + length(unchanged)` equations of the `decline` set fitted at `r code(d_r15)` and `r code(d_geo)`, `beta` sets the width of the decline. We define this width, W, as the interval on the fitted axis over which the curve falls from 90% to 10% of its range, and for these equations W = K exp(−`beta`), where the constant K depends only on the form of the curve. For the exponential-decay equations (`nec3param`, `nec4param` and `ecxexp`) K = ln 9 (`r fmt(k_exp, 3)`), because the fraction of the range remaining is multiplied by exp(−exp(`beta`)) for each unit of the fitted axis and falls by a factor of 9 between 90% and 10%. For the equations whose decline is logistic on the fitted axis (`ecx4param`, `ecxll3` and `ecxll4`) K = ln 81 (`r fmt(k_log, 3)`), the change in the logit of that fraction between 90% and 10%. For the Weibull equations (`ecxwb1` and `ecxwb2`, and `ecxwb1p3` and `ecxwb2p3`, their forms with the lower asymptote fixed at zero) K = ln(ln 10) − ln(−ln 0.9) (`r fmt(k_wb, 3)`). The widths found numerically from the curve functions of `bayesnec` (`betaprior_width_numeric()`) differed from these constants by less than 10^−12^.
-
-The prior on `beta` of each of these equations was the normal distribution whose 95% interval maps onto one band of widths for the design, from ln 9 × g/c to ln 9 × r. Here g is the smallest gap between adjacent tested concentrations and r is the tested range, both on the fitted axis, and c is 3 for the strict prior and 10 for the moderate prior. The band was set through `nec4param`, for which its limits are the widths of declines whose e-folding distance (exp(−`beta`), the interval over which the response falls by a factor of e) equals g/c and r. It was then translated to each equation through K, so that the interval for `beta` runs from ln(K / (ln 9 × r)) to ln(K c / (ln 9 × g)). The prior takes the midpoint of this interval as its mean and half its length divided by 1.96 as its standard deviation. Within one design and level the priors therefore share their standard deviation, and their means differ by the logarithm of the ratio of their constants (@tbl-s8-priors). For example, the strict priors at `r code(d_r15)` have a standard deviation of `r fmt(bp_row(d_r15, "strict")$sd)` and means from `r fmt(bp_row(d_r15, "strict")$mean)` for the exponential-decay equations to `r fmt(bp_row(d_r15, "strict", "ecx4param")$mean)` for the logistic equations, a difference of ln 2.
-
-The band depends on the spacing of the tested concentrations (@tbl-s8-band). At `r code(d_r15)` the strict band spans widths over a factor of `r fmt(span(d_r15, "strict"), 0)` and the moderate band over a factor of `r fmt(span(d_r15, "moderate"), 0)`. At `r code(d_geo)`, whose smallest gap on the fitted axis is a larger share of its range, the factors are `r fmt(span(d_geo, "strict"), 0)` and `r fmt(span(d_geo, "moderate"), 0)`. The standard deviations of the derived priors are correspondingly between `r fmt(min(bpt$sd))` and `r fmt(max(bpt$sd))`, against 5 under normal(0, 5).
+The band depends on the spacing of the tested concentrations (Table S1). At `r d_name[[d_r15]]` the strict band spans widths over a factor of `r fmt(span(d_r15, "strict"), 0)` and the moderate band over a factor of `r fmt(span(d_r15, "moderate"), 0)`. At `r d_name[[d_geo]]`, whose smallest gap on the fitted axis is a larger share of its range, the factors are `r fmt(span(d_geo, "strict"), 0)` and `r fmt(span(d_geo, "moderate"), 0)`. The standard deviations of the derived priors are correspondingly between `r fmt(min(bpt$sd))` and `r fmt(max(bpt$sd))`, against 5 under normal(0, 5).
 
 The other `r word(length(unchanged))` equations of the `decline` set kept the priors of the default set. In `ecxsigm` and `ecxll5` the width of the decline also depends on a second shape parameter (`d` and `f`), so that no prior on `beta` alone maps onto a band of widths, and `beta` kept normal(0, 5). `neclin` and `ecxlin` decline linearly at a rate set by `slope`, and `ecxflat` has no parameter for the decline. Only the entry on `beta` was replaced, and all other entries were those of the default set at each design. The replacement (`betaprior_replace()`) stops unless an equation's fixed prior includes one entry on `beta` and that entry is normal(0, 5).
 
 A fixed narrower prior on `beta`, such as normal(0, 2), would apply to any design without reference to its concentrations. However, it was ruled out for the package (`bayesnec` issue 535), because `beta` is the logarithm of a rate per unit of the fitted axis. When the concentrations are multiplied by u, the same curve has a `beta` lower by ln u, so a fixed prior excludes different curves in different units. For example, changing the units from mg/L to µg/L lowers `beta` by ln 1000 (`r fmt(log(1000))`), or `r fmt(log(1000) / 2, 1)` standard deviations of normal(0, 2). The derived prior changes with the units in the same way, because on the concentration axis g and r are also multiplied by u, which lowers its mean by ln u and leaves its standard deviation unchanged. On a log axis whose offset is in the units of the concentrations, the fitted axis, and therefore the prior, does not change with the units.
 
 ```{r}
-#| label: tbl-s8-band
-#| tbl-cap: "Band of widths of the decline (the interval over which the curve falls from 90% to 10% of its range) to which the 95% interval of each derived prior maps, by design. The band runs from ln 9 × g/c to ln 9 × r on the fitted axis."
-knitr::kable(tbl_s8_band, align = "llrrll", row.names = FALSE)
+#| label: s7-band
+#| tbl-cap: "**Table S1.** Band of widths of the decline (the interval over which the curve falls from 90% to 10% of its range) to which the 95% interval of each derived prior maps, by design. The band runs from ln 9 × g/c to ln 9 × r on the fitted axis."
+knitr::kable(tbl_s7_band, align = "llrrll", row.names = FALSE)
 ```
 
 ```{r}
-#| label: tbl-s8-priors
-#| tbl-cap: "Derived priors on `beta` by equation, design and level (R15 is `R15_r2_p70` and geo is `geo_r3_p70_log`). K is the width of the decline at `beta` = 0. The equations of the decline set not listed kept the priors of the default set."
-knitr::kable(tbl_s8_priors, align = "lrllll", row.names = FALSE)
+#| label: s7-priors
+#| tbl-cap: "**Table S2.** Derived priors on `beta` by equation, design and level, at the uneven design with two replicates and the geometric design with three. K is the width of the decline at `beta` = 0. The equations of the `decline` set not listed kept the priors of the default set."
+knitr::kable(tbl_s7_priors, align = "lrllll", row.names = FALSE)
 ```
 
-## S9 Stacking weights
+## S8 Records and their refits
 
 <!--
-TODO: confirm when implemented. The pseudo-BMA-BB and stacking weights of
-each equation at R15_r2_p70 and geo_r3_p70_log, both routes; the total
-weight on the six lower-asymptote equations under each weighting; errors and
-weight removed under each rule with stacking weights, beside the pseudo-BMA
-results recomputed with the refitted ecxll5.
+To write; no runs needed. For each record (R01 to R51): family, link, axis,
+equation set, trials and sampler settings kept from the reanalysis's fit; the
+prior entries the reanalysis supplied and kept under both sets; the fit seeds
+(600 + record number for the default set, 660 + record number for the
+regularising set).
 -->
 
-## S10 Records and their refits
+## S9 The ecxll5 refits and the package commit
 
 <!--
-TODO: confirm when implemented. For each record (R01 to R51): family, link,
-axis, equation set, trials and sampler settings kept from the reanalysis's
-default fit; the prior entries the reanalysis supplied and kept under both
-sets; the fit seeds (600 + record number for the default set, 660 + record
-number for the regularising set); the comparison of each refit with the
-reanalysis's own fit under the same set.
+To write; no runs needed. The defect of ecxll5 at bd160b83 (bayesnec #600)
+and its correction at d7dc65e8; the refit of ecxll5 in every stored dataset
+with its original seed and fixed priors, with and without the refit at a
+higher adapt_delta, and of the stored ecxll5 SBC cells in full; the sample
+check (data/recfit/sample_check.rds): the whole sets refitted, identical
+draws, NUTS diagnostics and pointwise LOO elpd of the other equations, and the
+agreement of the reassembled averages. TODO: confirm when implemented: the
+check against the version released to CRAN, if it differs.
 -->
 
-## S11 Posterior calibration on records
+## S10 Seeds, provenance and computing
 
 <!--
-TODO: confirm when implemented. The rule that selected the records, and the
-records and equations selected; the procedure of Säilynoja et al. (2026) as
-applied (size of the new data, handling of data-dependent quantities such as
-the NSEC); the pilot on one record and equation; coverage by record, equation
-and prior set.
--->
-
-## S12 The ecxll5 refits and the package commit
-
-<!--
-The defect of ecxll5 at bd160b83 (bayesnec #600) and its correction at
-d7dc65e8; the refit of ecxll5 in every stored dataset with its original seed
-and fixed priors through both routes, and of the stored ecxll5 SBC cells in
-full; the sample check (data/recfit/sample_check.rds): the whole sets
-refitted, identical draws, NUTS diagnostics and pointwise LOO elpd of the
-other equations, ecxll5 fitted on its own against ecxll5 in the set, and the
-agreement of the reassembled averages. The changes between bd160b83 and the
-release branch that do not change a fit of these designs. TODO: confirm when
-implemented: the check against the version released to CRAN, if it differs.
--->
-
-## S13 Seeds, provenance and computing
-
-<!--
-The seed index of every scenario and SBC cell by analysis (pipeline 101-102
-and 201-234, SBC cell indices 1-21, 101-120 and 201-214, dense 301-320, fine
-381-384, prior-set variants 501-574, D1_r3 721-738, and the reserved ranges
-of the analyses still to run), the formulas of the data, fit, weight and
+To write; no runs needed. The seed index of every simulated design and SBC
+cell reported in the article, the formulas of the data, fit, weight and
 second-fit seeds, and the seed audit (analysis/seed_audit.R). The container
 image and its SHA-256, the bayesnec libraries, the guards of the collation
-scripts, the job identifiers and compendium commits of each run, task sizes
-and time limits.
+scripts, and the job identifiers and compendium commits of each run.
 -->
 
-## S14 Record of AI use
+## S11 Record of AI use
 
 <!--
 TODO: RF to confirm. The tool and model version, the period of use, the
@@ -270,31 +232,53 @@ none of the code, with their findings and resolutions. The prompt log is
 git-ignored and is screened against the anonymisation rules before release.
 -->
 
-## S15 Supplementary results
+## S12 Supplementary figures
 
-### Divergent transitions by equation and design
+```{r}
+#| label: s12-data
+avg <- results_averages(design)
+cells <- results_cells(avg)
+```
 
-<!-- The divergent share of every equation by design, prior set and route. -->
+```{r}
+#| label: s12-fig1
+#| fig-cap: "**Figure S1.** Median weight removed (A) and median errors of the N(S)EC (B), EC10 (C) and EC50 (D) of the model averages of the threshold curve at each design, with the refit, with no limit, the 20% limit and the default limit of 0.125%. The blocks separate the prior sets and the designs with a partial decline from those with a complete decline. Each row is 50 datasets, or 100 at the uneven design with two replicates under the default set."
+#| fig-width: 10
+#| fig-height: 12
+fig_average(cells, "T1")
+```
 
-### Model averages under every rule
+```{r}
+#| label: s12-fig2
+#| fig-cap: "**Figure S2.** Median weight removed (A) and median errors of the EC10 (B) and EC50 (C) of the model averages of the smooth curve at each design, as in Figure S1. The smooth curve has no threshold, so no N(S)EC error is given."
+#| fig-width: 8.5
+#| fig-height: 12
+fig_average(cells, "T2")
+```
 
-<!--
-Weight removed, errors and coverage of the N(S)EC, EC10, range EC50 (and the
-absolute EC50 at the full-decline designs) under all eleven rules, by design,
-truth, route and prior set.
--->
+```{r}
+#| label: s12-fig3
+#| fig-cap: "**Figure S3.** Median weight removed (A) and median errors of the N(S)EC (B), EC10 (C) and EC50 (D) of the model averages with pseudo-BMA and with stacking weights, with the refit, with no limit, the 20% limit and the default limit of 0.125%, 50 datasets per curve and design."
+#| fig-width: 10
+#| fig-height: 6
+fig_stacking(results_stacking())
+```
 
-### Single-equation fits
+```{r}
+#| label: s12-fig4
+#| fig-cap: "**Figure S4.** Coverage of the 95% intervals of the EC10 (A, C, E, G) and EC50 (B, D, F, H) in the first SBC fits of the negative binomial and beta-binomial designs, grouped by the divergent share of a second fit to the same dataset, for `ecxexp` (circles) and the six lower-asymptote equations pooled (squares), with Clopper–Pearson 95% intervals (bars). The dashed line is the 94% expected with 99 posterior draws, and the shaded bands are those above 20%."
+#| fig-width: 7.5
+#| fig-height: 9
+fig_sbc_families(results_sbc(families = TRUE))
+```
 
-<!-- D1, D1_r3 and the dense design by truth, stage and rule, with the location of the divergent draws. -->
-
-### Calibration by equation, design and divergent share
-
-<!-- Coverage and chi-square p-values by cell and bin, both groupings, both prior sets; ECDF-difference plots. -->
-
-### Records under each rule
-
-<!-- Per record and prior set: weight removed and estimates under each rule, and the equations above 20%. -->
+```{r}
+#| label: s12-fig5
+#| fig-cap: "**Figure S5.** Median weight removed (A) and median errors of the N(S)EC (B), EC10 (C) and EC50 (D) of the model averages of the threshold curve under the prior normal(0, 5) on `beta` and the moderate and strict priors derived from the design, without the refit, under the default prior set, with no limit, the 20% limit and the default limit of 0.125%, 50 datasets per row."
+#| fig-width: 10
+#| fig-height: 4.6
+fig_betaprior(results_betaprior(design))
+```
 
 ## References
 
