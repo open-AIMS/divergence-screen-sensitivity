@@ -41,8 +41,8 @@ version 3.0.0, with the `ecxll5` fix of `bayesnec` #600), recorded as
 fitted at `bd160b83` (`Config/bayesnec_stored_sha`); their `ecxll5` results are
 replaced by the refits of section 11 of `notes/plan/manuscript-claude.md`, and
 the collation guards accept each commit only where that section allows it.
-Neither commit is on GitHub, so HPC tasks install from a `git archive` of the
-local `bayesnec` checkout. The divergence rules are applied by this compendium to stored
+Both commits are on GitHub in branches of `open-AIMS/bayesnec`, although not on
+`main`. HPC tasks install from a `git archive` of the local `bayesnec` checkout. The divergence rules are applied by this compendium to stored
 diagnostics, so the result does not depend on the screen inside `bayesnec`.
 
 ## HPC
