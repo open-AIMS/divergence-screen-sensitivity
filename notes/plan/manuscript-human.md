@@ -71,6 +71,57 @@ the following:
 - References follow the journal's style, with the first author and "et al."
   in the text.
 
+A second review by RF on 14 December 2026 shortened the article, with a
+target of about 7,000 words, and decided the following:
+- The comparison of each limit with no limit, combination by combination, is
+  given as a table, and the text keeps that no limit gave the larger error in
+  19 of the 200 combinations, 15 of them where the curve declines to zero.
+- The agreement of our first fits of the records with the reanalysis's fits
+  is given in the supplement, with one sentence among the limitations.
+- The argument that pseudo-BMA weights concentrate on several equations of one
+  shape is dropped. The stacking result stays, as evidence that the bias comes
+  from removing the only equations that describe the shape of the data.
+- The abstract gives the 86–100% as the median weight removed for each
+  design, curve and prior set, and the package is named by its version, 3.0.0.
+
+A third review by RF on 15 December 2026 brought the article closer to the
+journal's limit of six figures:
+- The figure of the true curves is in the supplement, because the first figure
+  already shows the gap between tested concentrations that the decline falls
+  in.
+- Software and package versions, computing and the use of AI tools form one
+  Methods subsection.
+- The sensitivity analyses of stacking weights, the full equation set, the
+  dispersion of the negative binomial response and the derived priors on
+  `beta` are reported in the supplement with their table. The Results keep one
+  paragraph with what the Discussion uses: the EC50 still overestimated under
+  stacking weights, and the lower N(S)EC under the derived priors without a
+  screen. The large N(S)EC errors of the noisy negative binomial design under
+  every limit also stay in the Results, with the evidence that they come from
+  the noise of the data.
+- The dense and fine designs and the count families stay in the Methods,
+  because the divergent shares by design and the calibration of `ecxexp` in
+  the count families depend on them.
+- The records stay, because they are the only evidence from measured data of
+  how often the default limit changes an estimate and of what the 20% limit
+  would change. Their Results are one paragraph, and the figure of each
+  record's weight removed and estimates is in the supplement, since the
+  figure of every limit already shows the records' summary. With these
+  changes the article has six figures and two tables.
+- The records are defined where the Methods first describe the study, as
+  measured concentration–response datasets that a separate reanalysis had
+  fitted, because the designs and true curves are taken from them. The
+  abstract calls them measured datasets.
+- The true curves are described in one paragraph of the simulated designs,
+  their values are in the supplement, and the definitions of the scored EC10,
+  EC50, NEC and NSEC are given with the scoring.
+- The table of designs no longer gives the offset of each log axis, which is
+  in the supplement, and it calls the shape-16 design the noisy negative
+  binomial design, as the text does.
+- The abstract counts the limits as the Methods do: eleven, ten on the
+  divergent share from zero to 20% and one without a limit. It had read as
+  eleven limits and no limit.
+
 The target journal is *Environmental Toxicology and Chemistry* (RF,
 2026-11-24; options in `notes/journal_options.md`). Its original articles are
 limited to 8,000 words, 40 references and 12 figures and tables, so most of the

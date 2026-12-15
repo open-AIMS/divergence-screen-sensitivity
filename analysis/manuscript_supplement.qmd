@@ -111,6 +111,42 @@ which no equation passes.
 
 ## S2 Designs, axes and true curves
 
+```{r}
+#| label: s2-data
+t1 <- design$truth$nec4param
+t2 <- design$truth$ecxll4
+sc2 <- readRDS("data/part2/part2_tables.rds")$scenarios
+truth <- function(s, col) sc2[[col]][sc2$scenario == s]
+rec_designs <- readRDS("data/part3/designs.rds")$designs
+r15_set <- c(regularizing = "regularising", uninformative = "default")[[
+  rec_designs$prior_type[rec_designs$anon_id == "R15"]]]
+lv <- design$levels
+pos <- sort(lv[lv > 0])
+r15_sc <- part3_scenarios(design)
+r15_sc <- r15_sc[r15_sc$cell %in% c("R15_r3_p70", "R15_r3_full"), ]
+r15_dec <- design_declines(r15_sc, pos, NA_real_)
+t1_dec <- unique(r15_dec[grepl("^T1_", r15_dec$scenario), c("lo", "hi")])
+stopifnot(nrow(t1_dec) == 1)
+sig <- function(x, d = 2) formatC(signif(x, d), format = "fg", digits = d)
+ax_codes <- c(results_p70, results_full)
+stored <- priorset_stored(design)
+stored <- stored[!duplicated(stored$cell), ]
+ax_src <- stored[match(sub("_(all|bb|nb900|nb)(?=_log$|$)", "", ax_codes, perl = TRUE), stored$cell), ]
+uneven <- grepl("^R15_", ax_codes)
+geo23 <- grepl("^geo_r[23]_", ax_codes)
+named <- c("gamlog_r3_p70", "dense_r3_p70", "dense_r3_full", "fine_r3_p70", "fine_r3_full",
+           "binfull_r1_full_log")
+stopifnot(!anyNA(ax_src$cell), all(ax_src$x_fit[uneven] != "log1p"), all(ax_src$x_fit[!uneven] == "log1p"),
+          setequal(ax_codes[!uneven & !geo23], named), length(unique(ax_src$offset[geo23])) == 1,
+          length(unique(ax_src$offset[grepl("^dense_", ax_codes)])) == 1,
+          length(unique(ax_src$offset[grepl("^fine_", ax_codes)])) == 1)
+off <- function(code) sig(ax_src$offset[match(code, ax_codes)])
+```
+
+The true curves are the posterior medians of the fits of `nec4param` and `ecxll4` to the record whose design is the uneven design, made in the reanalysis at the sampler defaults under the `r r15_set` set. On the concentration axis, the threshold of the threshold curve is at `r fmt(t1[["nec"]], 3)` and the EC50 parameter of the smooth curve is `r fmt(t2[["ec50"]], 3)`, and the threshold curve falls from 90% to 10% of its range between `r fmt(t1_dec$lo, 3)` and `r fmt(t1_dec$hi, 3)`. The true EC10 is `r fmt(truth("B_T1", "truth_ec10"), 3)` for the threshold curve and `r fmt(truth("B_T2", "truth_ec10"), 3)` for the smooth curve, and the true EC50 of `type = "range"` is `r fmt(truth("B_T1", "truth_ec50r"), 3)` and `r fmt(truth("B_T2", "truth_ec50r"), 3)`.
+
+`fit_axis()` chooses the axis `log1p(conc / offset)` where the gaps between successive positive concentrations have a smaller coefficient of variation on the log scale than on the concentration scale, and concentration otherwise. On the log axis, the threshold or EC50 of each true curve was kept at the same concentration as on the concentration axis, and `beta` was set so that the EC10 is unchanged. The uneven designs were fitted on concentration. On the log axis, the offset was `r off("geo_r3_p70_log")` at the geometric designs with two or three replicates, `r off("gamlog_r3_p70")` at the wide design, `r off("dense_r3_p70")` at the dense design, `r off("fine_r3_p70")` at the fine design and `r off("binfull_r1_full_log")` at the geometric binomial design with one replicate.
+
 <!--
 To write; no runs needed. For each design: concentrations, replicates,
 family, trials, the coefficients of variation of fit_axis() on both scales,
@@ -147,6 +183,13 @@ the coverage unbiased. The second fits: their seeds (the first fit's seed
 -->
 
 ## S5 Dense and fine designs
+
+```{r}
+#| label: s5-data
+dd <- dense_derivation(design)
+```
+
+The ratio of the dense design, `r dense_ratio`, puts as many concentrations inside the 10–90% decline of each true curve as any ratio between `r min(dd$scan$ratio)` and `r max(dd$scan$ratio)` allows.
 
 <!--
 To write; no runs needed. dense_derivation() and fine_derivation(): the scan
@@ -188,7 +231,156 @@ knitr::kable(tbl_s7_band, align = "llrrll", row.names = FALSE)
 knitr::kable(tbl_s7_priors, align = "lrllll", row.names = FALSE)
 ```
 
-## S8 Records and their refits
+## S8 Sensitivity analyses
+
+```{r}
+#| label: s8-data
+num <- function(x) format(x, big.mark = ",", scientific = FALSE, trim = TRUE)
+spc <- function(x, d = 0) {
+  r <- round(x, d)
+  paste0(ifelse(r > 0, "+", ifelse(r < 0, "−", "")), formatC(abs(r), format = "f", digits = d),
+         "%")
+}
+srng <- function(x, d = 0) {
+  r <- range(round(x, d))
+  if (r[1] == r[2]) spc(r[1], d) else paste(spc(r[1], d), "to", spc(r[2], d))
+}
+pc <- function(x, d = 0) paste0(fmt(x, d), "%")
+prng <- function(x, d = 0) {
+  r <- range(round(x, d))
+  if (r[1] == r[2]) pc(r[1], d) else paste0(fmt(r[1], d), "–", fmt(r[2], d), "%")
+}
+avg <- results_averages(design)
+cells <- results_cells(avg)
+cl <- cells[cells$route == "refit", ]
+st <- results_stacking()
+st <- st[st$route == "refit", ]
+bpr <- results_betaprior(design)
+p70_noisy <- "geo_r3_p70_nb_log"
+ft <- readRDS("data/families/families_tables.rds")
+fam_shape <- sort(unique(ft$scenarios$shape[ft$scenarios$family == "negbinomial"]))
+stopifnot(length(fam_shape) == 2)
+n_all <- length(bayesnec::models()$all)
+stk_sc <- stacking_scenarios()
+rs <- recfit_scenarios(design)
+n_stack <- sum(rs$n_datasets[match(stk_sc$scenario, rs$scenario)])
+paired <- cl |>
+  dplyr::filter(rule %in% c("none", "p0125", "p20000")) |>
+  tidyr::pivot_longer(c(ne, ec10, ec50r), names_to = "est") |>
+  dplyr::filter(!(truth == "T2" & est == "ne")) |>
+  dplyr::select(design, truth, prior_type, rule, est, value) |>
+  tidyr::pivot_wider(names_from = rule, values_from = value)
+nb <- cl[cl$design == p70_noisy & cl$truth == "T1" & cl$rule == "none", ]
+fsc <- families_scenarios(design)
+cv_of <- function(cell) unique(round(families_control_cv(fsc[grepl(paste0("_", cell, "_"), fsc$scenario) &
+                                                                 fsc$prior_type == "uninformative", ]), 2))
+alls <- paired |>
+  dplyr::filter(design %in% c("R15_r2_p70", "R15_r2_p70_all", "geo_r3_p70_log", "geo_r3_p70_all_log")) |>
+  dplyr::mutate(base = sub("_all", "", design), set = ifelse(grepl("_all", design), "all", "decline")) |>
+  tidyr::pivot_longer(c(none, p0125, p20000), names_to = "rule") |>
+  dplyr::select(base, truth, prior_type, est, rule, set, value) |>
+  tidyr::pivot_wider(names_from = set, values_from = value)
+bp_t1 <- bpr |>
+  dplyr::filter(truth == "T1", route == "primary", rule %in% c("none", "p0125")) |>
+  dplyr::group_by(design, prior, rule) |>
+  dplyr::summarise(ne = results_pct(stats::median(e_ne)), w = 100 * stats::median(weight_removed),
+                   .groups = "drop")
+bpv <- function(ds, p, rule, col = "ne") bp_t1[[col]][bp_t1$design == ds & bp_t1$prior %in% p & bp_t1$rule == rule]
+nb_lims <- cl$ne[cl$design == p70_noisy & cl$truth == "T1" & cl$rule %in% c("none", "p20000", "p0125")]
+stopifnot(length(nb_lims) == 6, all(nb_lims > 0))
+for (ds in c("R15_r2_p70", "geo_r3_p70_log")) {
+  for (lv in c("moderate", "strict")) {
+    stopifnot(abs(bpv(ds, lv, "p0125")) < abs(bpv(ds, "normal(0, 5)", "p0125")),
+              bpv(ds, lv, "none") < bpv(ds, "normal(0, 5)", "none"),
+              bpv(ds, lv, "p0125", "w") < bpv(ds, "normal(0, 5)", "p0125", "w"))
+  }
+}
+```
+
+Four analyses varied the weighting method, the equation set, the dispersion of the negative binomial response and the prior on `beta`, at designs with a partial decline. To determine whether the results depend on the weighting method, the fits at the uneven design with two replicates under the regularising set and the geometric design with three under the default set (`r num(n_stack)` datasets) were weighted again with stacking weights [@yao2018], computed with `loo::stacking_weights()` from the same pointwise elpd, and averaged under each limit over the equations retained. The `all` set of `r n_all` equations was fitted to the datasets of the uneven design with two replicates and the geometric design with three, and the noisy negative binomial design was compared with a design with a shape of `r fam_shape[2]` (section S6). The normal(0, 5) prior on `beta` allows curves far steeper than a design can resolve, and a fixed narrower prior would exclude different curves in different concentration units. Priors on `beta` were therefore derived from each design, at a strict and a moderate level, as normal distributions whose 95% intervals map onto a band of widths of the decline set by the smallest gap between tested concentrations and by the tested range (section S7). Both levels were fitted without the refit, under the default set, at the uneven design with two replicates and the geometric design with three (50 datasets per curve).
+
+With stacking weights, the default limit still overestimated the EC50 of the threshold curve at both designs (Table S3; Figure S6). Fitting the `r n_all`-equation `all` set changed the median errors with no limit and with the 20% limit by no more than `r fmt(max(abs(alls$all - alls$decline)[alls$rule != "p0125"]), 0)` percentage points from those of the `decline` set fitted to the same datasets, for both curves and prior sets. The negative binomial design with the records' dispersion had a coefficient of variation of `r cv_of("nb")` at the control mean, against `r cv_of("nb900")` with a shape of `r fam_shape[2]`. Its N(S)EC was overestimated by `r prng(nb_lims)` under the three limits and both prior sets, whereas its EC10 and EC50 errors with no limit were `r srng(c(nb$ec10, nb$ec50r))`, and with a shape of `r fam_shape[2]` the N(S)EC errors were close to those of the other families (Figure S2). This error therefore appears to come from the noise of the data, not from the negative binomial family. At both designs the priors on `beta` derived from the design reduced the weight removed by the default limit and the size of the N(S)EC error at that limit (Figure S7). However, with no limit their median N(S)EC errors were `r srng(bpv("R15_r2_p70", c("moderate", "strict"), "none"))` at the uneven design and `r srng(bpv("geo_r3_p70_log", c("moderate", "strict"), "none"))` at the geometric design, against `r spc(bpv("R15_r2_p70", "normal(0, 5)", "none"))` and `r spc(bpv("geo_r3_p70_log", "normal(0, 5)", "none"))` under normal(0, 5).
+
+```{r}
+#| label: s8-sensitivity
+#| tbl-cap: "**Table S3.** Median weight removed at the default limit and median errors of the N(S)EC and EC50 of the threshold curve in the sensitivity analyses, each with the analysis it is compared with. The second column gives the design and prior set. The derived priors on `beta` were fitted without the refit, and the other rows are with the refit."
+sens_g <- function(d, col, r) {
+  x <- d[[col]][d$rule == r]
+  stopifnot(length(x) == 1)
+  x
+}
+sens_row <- function(analysis, ds, set, variant, d) {
+  data.frame(
+    Analysis = analysis,
+    Design = paste0(results_design_labels[[ds]], ", ",
+                    c(uninformative = "default set", regularizing = "regularising set")[[set]]),
+    Variant = variant,
+    `Weight removed, default limit` = pc(sens_g(d, "weight", "p0125")),
+    `N(S)EC, no limit` = spc(sens_g(d, "ne", "none")),
+    `N(S)EC, 20%` = spc(sens_g(d, "ne", "p20000")),
+    `N(S)EC, default limit` = spc(sens_g(d, "ne", "p0125")),
+    `EC50, default limit` = spc(sens_g(d, "ec50r", "p0125")),
+    check.names = FALSE
+  )
+}
+st_d <- function(cell, m) st[st$cell == cell & st$truth == "T1" & st$method == m, ]
+cl_d <- function(ds, set) cl[cl$design == ds & cl$truth == "T1" & cl$prior_type == set, ]
+bp_all <- bpr |>
+  dplyr::filter(truth == "T1", route == "primary") |>
+  dplyr::group_by(design, prior, rule) |>
+  dplyr::summarise(weight = 100 * stats::median(weight_removed), ne = results_pct(stats::median(e_ne)),
+                   ec50r = results_pct(stats::median(e_ec50r)), .groups = "drop")
+bp_d <- function(ds, p) bp_all[bp_all$design == ds & bp_all$prior == p, ]
+nb_shape <- paste0("Shape ", fam_shape, c(" (records)", ""))
+tbl_sens <- rbind(
+  sens_row("Stacking weights", "R15_r2_p70", "regularizing", "Pseudo-BMA", st_d("R15_r2_p70", "pseudobma")),
+  sens_row("", "R15_r2_p70", "regularizing", "Stacking", st_d("R15_r2_p70", "stacking")),
+  sens_row("", "geo_r3_p70_log", "uninformative", "Pseudo-BMA", st_d("geo_r3_p70_log", "pseudobma")),
+  sens_row("", "geo_r3_p70_log", "uninformative", "Stacking", st_d("geo_r3_p70_log", "stacking")),
+  sens_row("Equation set", "R15_r2_p70", "uninformative", "`decline`", cl_d("R15_r2_p70", "uninformative")),
+  sens_row("", "R15_r2_p70", "uninformative", "`all`", cl_d("R15_r2_p70_all", "uninformative")),
+  sens_row("", "geo_r3_p70_log", "uninformative", "`decline`", cl_d("geo_r3_p70_log", "uninformative")),
+  sens_row("", "geo_r3_p70_log", "uninformative", "`all`", cl_d("geo_r3_p70_all_log", "uninformative")),
+  sens_row("Negative binomial dispersion", "geo_r3_p70_nb_log", "uninformative", nb_shape[1],
+           cl_d("geo_r3_p70_nb_log", "uninformative")),
+  sens_row("", "geo_r3_p70_nb_log", "uninformative", nb_shape[2],
+           cl_d("geo_r3_p70_nb900_log", "uninformative")),
+  sens_row("", "geo_r3_p70_nb_log", "regularizing", nb_shape[1],
+           cl_d("geo_r3_p70_nb_log", "regularizing")),
+  sens_row("", "geo_r3_p70_nb_log", "regularizing", nb_shape[2],
+           cl_d("geo_r3_p70_nb900_log", "regularizing")),
+  do.call(rbind, lapply(c("R15_r2_p70", "geo_r3_p70_log"), function(ds) {
+    do.call(rbind, lapply(c("normal(0, 5)", "moderate", "strict"), function(p) {
+      sens_row(if (ds == "R15_r2_p70" && p == "normal(0, 5)") "Prior on `beta`" else "",
+               ds, "uninformative", if (p == "normal(0, 5)") p else paste(p, "(derived)"), bp_d(ds, p))
+    }))
+  }))
+)
+tbl_sens$Design <- sub(", negative binomial( \\(noisy\\))?", "", tbl_sens$Design)
+knitr::kable(tbl_sens, align = "lllrrrrr", row.names = FALSE)
+```
+
+## S9 Records and their refits
+
+```{r}
+#| label: s9-data
+ag <- results_records_agreement()
+rules <- part3_rules()
+lim <- stats::setNames(rules$div_max, rules$rule)
+records <- readRDS("data/part3/designs.rds")$designs
+rec_eq <- readRDS("data/records/records_tables.rds")$eq
+re <- merge(rec_eq, records[, c("anon_id", "prior_type")])
+re <- re[re$route == "refit", ]
+re20 <- re[re$div_ratio > lim[["p20000"]], ]
+re20_ok <- re20[re20$max_rhat <= formals(passes_rule)$rhat_cutoff &
+                  re20$min_ess >= formals(passes_rule)$ess_cutoff, ]
+```
+
+Each record was refitted with the formula, family, link, equation set, trials and sampler settings of its fit in the reanalysis, and with any prior entry that the reanalysis had supplied, such as a prior on `top` built from a reported control, so that only the prior set changed.
+
+After the refit, `r nrow(re20)` equation fits in `r word(dplyr::n_distinct(re20$anon_id))` records, under their own prior sets, were more than 20% divergent. Of these, `r word(nrow(re20) - nrow(re20_ok))` also failed the Rhat or ESS criteria, and `r nrow(re20_ok[re20_ok$model %in% results_lower, ])` of the other `r nrow(re20_ok)` were equations with a lower asymptote.
+
+As a check, our first fits of the records under their own prior sets were compared with the reanalysis's fits, equation by equation. The median absolute difference was `r fmt(100 * (exp(stats::median(ag$lr_ne)) - 1), 1)`% in the NEC or NSEC and `r fmt(100 * (exp(stats::median(ag$lr_ec10)) - 1), 1)`% in the EC10. However, `r sum(ag$differ)` of the `r nrow(ag)` equations, in `r dplyr::n_distinct(ag$anon_id[ag$differ])` records, differed by more than 10% in at least one of the NEC or NSEC, the EC10 and the EC50. Of the `r sum(ag$converged)` equations whose two fits both converged without divergent transitions, `r word(sum(ag$differ & ag$converged))` differed, against `r sum(ag$differ & !ag$converged)` of the other `r sum(!ag$converged)`, so the differences appear to be concentrated in poorly sampled fits. Each of our fits changed both the seed and the version of `bayesnec`, so these data cannot separate the two.
 
 <!--
 To write; no runs needed. For each record (R01 to R51): family, link, axis,
@@ -198,7 +390,15 @@ prior entries the reanalysis supplied and kept under both sets; the fit seeds
 regularising set).
 -->
 
-## S9 The ecxll5 refits and the package commit
+## S10 The ecxll5 refits and the package commit
+
+```{r}
+#| label: s10-data
+check <- readRDS("data/recfit/sample_check.rds")
+sig <- function(x, d = 2) formatC(signif(x, d), format = "fg", digits = d)
+```
+
+When `r word(nrow(check$runs))` stored datasets were refitted in full at the production commit, the `r format(nrow(check$sets), big.mark = ",")` fits of the equations other than `ecxll5` had identical draws, and the averages assembled with the refitted `ecxll5` were within `r sig(max(check$avg$ec10_q50), 1)` of the full refits for the EC10.
 
 <!--
 To write; no runs needed. The defect of ecxll5 at bd160b83 (bayesnec #600)
@@ -211,7 +411,7 @@ agreement of the reassembled averages. TODO: confirm when implemented: the
 check against the version released to CRAN, if it differs.
 -->
 
-## S10 Seeds, provenance and computing
+## S11 Seeds, provenance and computing
 
 <!--
 To write; no runs needed. The seed index of every simulated design and SBC
@@ -221,7 +421,7 @@ image and its SHA-256, the bayesnec libraries, the guards of the collation
 scripts, and the job identifiers and compendium commits of each run.
 -->
 
-## S11 Record of AI use
+## S12 Record of AI use
 
 <!--
 TODO: RF to confirm. The tool and model version, the period of use, the
@@ -232,40 +432,34 @@ none of the code, with their findings and resolutions. The prompt log is
 git-ignored and is screened against the anonymisation rules before release.
 -->
 
-## S12 Supplementary figures
+## S13 Supplementary figures
 
 ```{r}
-#| label: s12-data
-avg <- results_averages(design)
-cells <- results_cells(avg)
+#| label: s13-fig1
+#| fig-cap: "**Figure S1.** The threshold curve (solid) and the smooth curve (dashed), with the first simulated dataset of the threshold curve (points), at 12 designs. Responses are divided by the true control mean, and by the trials of a binomial or beta-binomial design. The shading marks the concentrations over which the threshold curve falls from 90% to 10% of its range."
+#| fig-width: 8.5
+#| fig-height: 10.5
+fig_true_curves(design)
 ```
 
 ```{r}
-#| label: s12-fig1
-#| fig-cap: "**Figure S1.** Median weight removed (A) and median errors of the N(S)EC (B), EC10 (C) and EC50 (D) of the model averages of the threshold curve at each design, with the refit, with no limit, the 20% limit and the default limit of 0.125%. The blocks separate the prior sets and the designs with a partial decline from those with a complete decline. Each row is 50 datasets, or 100 at the uneven design with two replicates under the default set."
+#| label: s13-fig2
+#| fig-cap: "**Figure S2.** Median weight removed (A) and median errors of the N(S)EC (B), EC10 (C) and EC50 (D) of the model averages of the threshold curve at each design, with the refit, with no limit, the 20% limit and the default limit of 0.125%. The blocks separate the prior sets and the designs with a partial decline from those with a complete decline. Each row is 50 datasets, or 100 at the uneven design with two replicates under the default set."
 #| fig-width: 10
 #| fig-height: 12
 fig_average(cells, "T1")
 ```
 
 ```{r}
-#| label: s12-fig2
-#| fig-cap: "**Figure S2.** Median weight removed (A) and median errors of the EC10 (B) and EC50 (C) of the model averages of the smooth curve at each design, as in Figure S1. The smooth curve has no threshold, so no N(S)EC error is given."
+#| label: s13-fig3
+#| fig-cap: "**Figure S3.** Median weight removed (A) and median errors of the EC10 (B) and EC50 (C) of the model averages of the smooth curve at each design, as in Figure S2. The smooth curve has no threshold, so no N(S)EC error is given."
 #| fig-width: 8.5
 #| fig-height: 12
 fig_average(cells, "T2")
 ```
 
 ```{r}
-#| label: s12-fig3
-#| fig-cap: "**Figure S3.** Median weight removed (A) and median errors of the N(S)EC (B), EC10 (C) and EC50 (D) of the model averages with pseudo-BMA and with stacking weights, with the refit, with no limit, the 20% limit and the default limit of 0.125%, 50 datasets per curve and design."
-#| fig-width: 10
-#| fig-height: 6
-fig_stacking(results_stacking())
-```
-
-```{r}
-#| label: s12-fig4
+#| label: s13-fig4
 #| fig-cap: "**Figure S4.** Coverage of the 95% intervals of the EC10 (A, C, E, G) and EC50 (B, D, F, H) in the first SBC fits of the negative binomial and beta-binomial designs, grouped by the divergent share of a second fit to the same dataset, for `ecxexp` (circles) and the six lower-asymptote equations pooled (squares), with Clopper–Pearson 95% intervals (bars). The dashed line is the 94% expected with 99 posterior draws, and the shaded bands are those above 20%."
 #| fig-width: 7.5
 #| fig-height: 9
@@ -273,8 +467,24 @@ fig_sbc_families(results_sbc(families = TRUE))
 ```
 
 ```{r}
-#| label: s12-fig5
-#| fig-cap: "**Figure S5.** Median weight removed (A) and median errors of the N(S)EC (B), EC10 (C) and EC50 (D) of the model averages of the threshold curve under the prior normal(0, 5) on `beta` and the moderate and strict priors derived from the design, without the refit, under the default prior set, with no limit, the 20% limit and the default limit of 0.125%, 50 datasets per row."
+#| label: s13-fig5
+#| fig-cap: "**Figure S5.** The 51 records under their own prior set, with the refit: (A) the weight removed with no limit, the 20% limit and the default limit of 0.125%, and the change in the model-averaged N(S)EC (B), EC10 (C) and EC50 (D) from its value with no limit. Records are grouped by family and ordered by the weight removed by the default limit, and the dotted lines mark changes of 10%."
+#| fig-width: 10
+#| fig-height: 12
+fig_records(results_records())
+```
+
+```{r}
+#| label: s13-fig6
+#| fig-cap: "**Figure S6.** Median weight removed (A) and median errors of the N(S)EC (B), EC10 (C) and EC50 (D) of the model averages with pseudo-BMA and with stacking weights, with the refit, with no limit, the 20% limit and the default limit of 0.125%, 50 datasets per curve and design."
+#| fig-width: 10
+#| fig-height: 6
+fig_stacking(results_stacking())
+```
+
+```{r}
+#| label: s13-fig7
+#| fig-cap: "**Figure S7.** Median weight removed (A) and median errors of the N(S)EC (B), EC10 (C) and EC50 (D) of the model averages of the threshold curve under the prior normal(0, 5) on `beta` and the moderate and strict priors derived from the design, without the refit, under the default prior set, with no limit, the 20% limit and the default limit of 0.125%, 50 datasets per row."
 #| fig-width: 10
 #| fig-height: 4.6
 fig_betaprior(results_betaprior(design))

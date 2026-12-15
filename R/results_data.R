@@ -38,7 +38,7 @@ results_design_labels <- c(
   geo_r3_p70_bin_log = "Geometric, 3 replicates, binomial",
   geo_r3_p70_bb_log = "Geometric, 3 replicates, beta-binomial",
   geo_r3_p70_nb900_log = "Geometric, 3 replicates, negative binomial (low noise)",
-  geo_r3_p70_nb_log = "Geometric, 3 replicates, negative binomial",
+  geo_r3_p70_nb_log = "Geometric, 3 replicates, negative binomial (noisy)",
   gamlog_r3_p70 = "Wide, 3 replicates, Gamma", dense_r3_p70 = "Dense, 3 replicates",
   fine_r3_p70 = "Fine, 3 replicates",
   R15_r2_full = "Uneven, 2 replicates", R15_r3_full = "Uneven, 3 replicates",

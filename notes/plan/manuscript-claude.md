@@ -812,13 +812,15 @@ made in implementing it, each with its reason:
   from a script in `analysis/`. Numbers are computed from these, never typed.
 - Results order (revised after RF's review, 2026-12-14): which equations
   diverge (with the dense and fine designs); the effect of screening on the
-  model average (box plots pooled by decline and curve, example fits, one
-  stacking sentence); every limit on one axis (share off by more than 25%,
+  model average (box plots pooled by decline and curve, Table 2 of the paired
+  comparisons with no limit, example fits); every limit on one axis (share off by more than 25%,
   share of intervals containing the truth, records changed by more than 10%,
   weight removed); the calibration of divergent fits (`sbc2`, with the finer
   bands and the `ecxexp` clusters of the count families, set against the weight
-  `ecxexp` receives); the families, the full set and the `beta` prior; the
-  records. Left out of the article and the supplement (RF, 2026-12-14: report
+  `ecxexp` receives); the records. The sensitivity analyses (stacking, the
+  `all` set, the negative binomial dispersion and the derived `beta` priors)
+  are one paragraph at the end of the screening results (`res-sensitivity`),
+  with their table in the supplement (RF, 2026-12-15). Left out of the article and the supplement (RF, 2026-12-14: report
   only what the Discussion uses): the single-equation arm (D1, D1_r3, the NEC
   error by threshold position and its draws), SBC coverage in bands between
   limits, the per-design curves against every limit, the records by family,
@@ -848,23 +850,64 @@ made in implementing it, each with its reason:
   precaution against fits such as `ecxexp` with count data at 25–40%
   divergent; the evidence supports about 10–25% and does not single out 20%;
   limits below 5% made the averages worse.
-- Displays (9 in the article): Figure 1 the draws of two first fits
+- Shortened after RF's second review (RF, 2026-12-14), to a target of about
+  7,000 words before the references: Table 2 (`tbl-paired`, chunk after
+  `res-average`) gives the paired comparisons with no limit; the
+  agreement with the reanalysis (`results_records_agreement()`) is in S9
+  with one sentence in the limitations; the pseudo-BMA multiplicity argument is
+  dropped and stacking kept as evidence on the source of the bias; the abstract
+  states the 86–100% per design, curve and prior set; the package is named as
+  version 3.0.0. Results bearing against the conclusions stay in the text.
+- Restructured after RF's third review (RF, 2026-12-15): the true curves
+  (`fig_true_curves()`) are Figure S1, because Figure 1 already shows the gap
+  that the decline falls in; Software and package versions, Computing and Use
+  of AI tools are one Methods subsection; the sensitivity analyses are
+  supplement section S8 with Table S3 (`s8-sensitivity`), and the article keeps
+  the `res-sensitivity` paragraph (stacking EC50 errors, the `all` set within 3
+  points, the derived priors' N(S)EC without a screen) and the noise
+  explanation of the noisy negative binomial design. The dense and fine designs
+  and the count families are a Methods subsection, Further designs, after True
+  curves, because Figure 3 and the `ecxexp` calibration depend on them, and the
+  `all` set is one sentence in Model averages. The records keep one Results
+  paragraph (`res-records`: the first-fit divergent shares, the default and
+  20% limits, the `ecxexp` maximum) and their figure is Figure S5; the count
+  of record fits above 20% after the refit is in S9, and the limits paragraph
+  no longer repeats the counts of records changed at 20% (RF, 2026-12-15).
+  The records are defined in the Outline (families, source, anonymised IDs)
+  before Simulated designs relies on them, and the abstract calls them measured
+  datasets. The True curves subsection is gone: one paragraph of Simulated
+  designs gives the two curves and the one concentration inside the threshold
+  decline, Scoring defines the absolute EC10, range EC50, true NEC and NSEC, and
+  S2 (`s2-data`) gives the truth values, the threshold-decline interval and the
+  prior set of the source fits (RF, 2026-12-15).
+  Table 1 has no fitted-axis column; the offsets of the log axis are in S2
+  (`off()` in `s2-data`, guarded so that each design name has one offset). The
+  shape-16 design is labelled "negative binomial (noisy)" in
+  `results_design_labels`, matching the text (RF, 2026-12-15). The abstract
+  counts the limits as in Divergence limits and `results_limits`: "eleven
+  limits, ten on the divergent share from zero to 20% and one without a
+  limit" (RF, 2026-12-15; it had read as eleven plus no limit).
+- Displays (8 in the article): Figure 1 the draws of two first fits
   (`fig_example_draws()`, Introduction); Table 1 the designs, one row per name;
-  Figure 2 the true curves; Figure 3 divergent share by equation
+  Table 2 as above; Figure 2 divergent share by equation
   (`fig_divergent_share()`, uneven, dense and fine designs by prior set);
-  Figure 4 the averages as box plots (`fig_average_box()`, patchwork); Figure 5
-  example fits of the averages; Figure 6 four measures against the limit
-  (`fig_limits_summary()`); Figure 7 SBC coverage of the EC10, EC50, NSEC and
-  `beta` by prior set (`fig_sbc_by_share()`); Figure 8 the records.
-  Supplement, section S12: Figures S1 and S2 the medians by design for each
-  curve, S3 stacking, S4 the count families by equation, S5 the `beta` prior.
+  Figure 3 the averages as box plots (`fig_average_box()`, patchwork); Figure 4
+  example fits of the averages; Figure 5 four measures against the limit
+  (`fig_limits_summary()`); Figure 6 SBC coverage of the EC10, EC50, NSEC and
+  `beta` by prior set (`fig_sbc_by_share()`).
+  Supplement, section S13: Figure S1 the true curves, Figures S2 and S3 the
+  medians by design for each curve, S4 the count families by equation, S5 the
+  records (`fig_records()`), S6 stacking, S7 the `beta` prior; Table S3 the
+  sensitivity analyses.
   The supplement numbers its figures and tables in the caption and labels the
   chunks without the `fig-` or `tbl-` prefix, because Quarto's own numbering
   gives "Figure S 1". Supplement sections: S1 limits and averaging route, S2
   designs and truths, S3 priors, S4 SBC with the second fits, S5 dense and
-  fine, S6 families and the full set, S7 derived priors (written), S8 records,
-  S9 `ecxll5` refits, S10 seeds and computing, S11 AI use. S1–S6 and S8–S10 are
-  outlines still to write from the code; none needs a run.
+  fine, S6 families and the full set, S7 derived priors (written), S8
+  sensitivity analyses (written), S9 records, S10 `ecxll5` refits, S11 seeds
+  and computing, S12 AI use, S13 figures. S2, S5, S8, S9 and S10 hold the text
+  moved from the article on 2026-12-14 and 2026-12-15; S1–S6 and S9–S11 are
+  otherwise outlines still to write from the code, and none needs a run.
 - Computation (RF's rule above, unchanged): the summaries are functions in
   `R/` (one file per topic, prefixed `results_`), called by the article and by
   `analysis/results_figures.R` and `analysis/example_figures.R`; the article
