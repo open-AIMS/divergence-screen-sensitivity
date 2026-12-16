@@ -862,7 +862,7 @@ made in implementing it, each with its reason:
   (`fig_true_curves()`) are Figure S1, because Figure 1 already shows the gap
   that the decline falls in; Software and package versions, Computing and Use
   of AI tools are one Methods subsection; the sensitivity analyses are
-  supplement section S8 with Table S3 (`s8-sensitivity`), and the article keeps
+  supplement section S8 with Table S8 (`s8-sensitivity`), and the article keeps
   the `res-sensitivity` paragraph (stacking EC50 errors, the `all` set within 3
   points, the derived priors' N(S)EC without a screen) and the noise
   explanation of the noisy negative binomial design. The dense and fine designs
@@ -887,6 +887,40 @@ made in implementing it, each with its reason:
   counts the limits as in Divergence limits and `results_limits`: "eleven
   limits, ten on the divergent share from zero to 20% and one without a
   limit" (RF, 2026-12-15; it had read as eleven plus no limit).
+- Supplement written from the code and the collated tables (RF, 2026-12-15:
+  "do all the rest"), by four agents in separate worktrees (S1 and S3; S4; S2,
+  S5 and S6; S9, S10 and S11), merged and renumbered by the coordinator. Every
+  number is inline and guarded. Their checks of the article gave these
+  changes to it:
+  - SBC coverage separated by censoring (`res-sbc`: `ec_rk`, `sec`, `ci`,
+    `civ`): the first-fit ranks are joined to their truth and `p_cens` from
+    the Part 4, Part 5, log-axis, dense, prior-set and record-refit tables
+    (Part 5's repeat of the uneven cells left out). Under the default set the
+    true EC10 is +Inf in 52% of prior draws and the EC50 in 21%; a tied truth
+    takes a random rank, so fits with `p_cens` >= 0.5 sit near 94% (92.7–95.1%
+    in each band). With `p_cens` < 0.5: 92.0–94.9% per band up to 20%, the
+    1–5% interval excludes 94% for both estimates, 92.0% and 90.6% at 20–40%,
+    90.0% and 89.8% above 40%. Grouping by `p_cens` depends on the data, not
+    the truth; grouping by the truth was rejected because it biases SBC
+    coverage. Results paragraph added, and one Discussion sentence (candidate
+    mechanism: divergent draws omit the steepest curves, as for `beta`). The
+    abstract's "close to calibrated up to 20%" is kept.
+  - The count families were fitted to the same 13 equations as Gamma and
+    binomial (guard on `ft$eq`); the `all` set adds the eight hormesis
+    equations and `necsigm` (`all_other`).
+  - Priors are fixed per curve, design and set. The regularising set centres
+    `top` and `bot` on the mean response at each end of the range (the default
+    on percentiles of the pooled response, or fixed beta for binomial), with
+    0.4 times the default spread, raised to the standard error of that mean,
+    never above the default; at the binomial design with one replicate the cap
+    applies.
+  - Seeds: indices are unique; datasets are shared by the two prior sets at a
+    design and by the `all`-set and derived-prior fits with their comparators.
+  - S1 records that the `amend()` equivalence was checked at `bd160b83` only;
+    between `bd160b83` and `d7dc65e8` `amend()` and the weights changed only
+    for K-fold scores (`git diff` of `R/amend.R`, `R/expand_classes.R`,
+    `R/logo_weights.R`), and `weighted_draw_index()` (`R/helpers.R`) did not
+    change.
 - Displays (8 in the article): Figure 1 the draws of two first fits
   (`fig_example_draws()`, Introduction); Table 1 the designs, one row per name;
   Table 2 as above; Figure 2 divergent share by equation
@@ -897,17 +931,19 @@ made in implementing it, each with its reason:
   `beta` by prior set (`fig_sbc_by_share()`).
   Supplement, section S13: Figure S1 the true curves, Figures S2 and S3 the
   medians by design for each curve, S4 the count families by equation, S5 the
-  records (`fig_records()`), S6 stacking, S7 the `beta` prior; Table S3 the
-  sensitivity analyses.
+  records (`fig_records()`), S6 stacking, S7 the `beta` prior. Tables, in order
+  of appearance: S1 limits (S1), S2 true curves by design (S2), S3 priors (S3),
+  S4 SBC cells (S4), S5 dense and fine concentrations (S5), S6 and S7 the derived
+  bands and priors (S7), S8 the sensitivity analyses (S8), S9 the records (S9),
+  S10 seed indices (S11).
   The supplement numbers its figures and tables in the caption and labels the
   chunks without the `fig-` or `tbl-` prefix, because Quarto's own numbering
   gives "Figure S 1". Supplement sections: S1 limits and averaging route, S2
   designs and truths, S3 priors, S4 SBC with the second fits, S5 dense and
-  fine, S6 families and the full set, S7 derived priors (written), S8
-  sensitivity analyses (written), S9 records, S10 `ecxll5` refits, S11 seeds
-  and computing, S12 AI use, S13 figures. S2, S5, S8, S9 and S10 hold the text
-  moved from the article on 2026-12-14 and 2026-12-15; S1–S6 and S9–S11 are
-  otherwise outlines still to write from the code, and none needs a run.
+  fine, S6 families and the full set, S7 derived priors, S8 sensitivity
+  analyses, S9 records, S10 `ecxll5` refits, S11 seeds and computing, S12 AI
+  use, S13 figures. All are written except S12, which waits for RF's
+  confirmations, as does the CRAN TODO at the end of S10 (2026-12-15).
 - Computation (RF's rule above, unchanged): the summaries are functions in
   `R/` (one file per topic, prefixed `results_`), called by the article and by
   `analysis/results_figures.R` and `analysis/example_figures.R`; the article

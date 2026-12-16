@@ -2244,84 +2244,774 @@ prefix, so that Quarto does not number it a second time.
 -->
 <section id="s1-divergence-limits-and-the-averaging-route" class="level2">
 <h2 class="anchored" data-anchor-id="s1-divergence-limits-and-the-averaging-route">S1 Divergence limits and the averaging route</h2>
-<!--
-To write; no runs needed. The eleven limits of part3_rules() as a table
-(limit as a share and as draws of 8,000), with the Rhat and ESS criteria. The
-averaging route and its equivalence with amend() followed by ecx(), nsec()
-and nec() on three records and two limits (notes/equivalence.md), and the
-range EC50 check (notes/part2_equivalence.md). The treatment of a limit under
-which no equation passes.
--->
+<p>An equation fit passed a limit when its divergent share was at most the limit, its largest Rhat at most 1.01 and its smallest ESS at least 400 (the defaults of <code>check_sampling()</code>, in which the ESS of a parameter is the smaller of its bulk and tail ESS). The equation fits of the model averages, in the simulations and the records, each kept 8,000 draws with and without the refit, so that a limit corresponds to one number of divergent draws for all of them (Table S1).</p>
+<p>The average under each limit was computed from the stored fits by a route that does not call <code>amend()</code> for each limit (<code>rule_averages()</code> in <code>R/average.R</code>). The posterior draws of the N(S)EC, NSEC, EC10 and EC50 (of both <code>type = &quot;absolute&quot;</code> and <code>type = &quot;range&quot;</code>) of each equation, and its pointwise elpd, were computed once with the estimators of <code>bayesnec</code> at their defaults. Where a limit excluded no equation, the weights and draw index stored with the fit were used, so that the average is by construction the one <code>ecx()</code>, <code>nsec()</code> and <code>nec()</code> return for the fit. Where it excluded some, a seed was set, pseudo-BMA weights were computed over the passing equations with <code>loo::pseudobma_weights()</code>, a seed for the draw index was drawn, and 8,000 draws were taken from the passing equations in proportion to their weights with the draw-index function of <code>bayesnec</code>. These steps follow the order of <code>amend(x, drop = failed)</code>, so that, once a seed is set, the route reproduces the weights and draws of <code>amend()</code>. Where only one equation passed, its own draws were used, as <code>amend()</code> then returns a single fit; with the refit, this occurred in 10 of the 46,200 simulated averages and two of the 1,122 record averages, all under the zero limit. A limit under which no equation passed would have given no estimate. However, this did not occur in any simulated or record average.</p>
+<p>The route was compared with <code>amend(x, drop = failed)</code> followed by <code>ecx()</code>, <code>nsec()</code> and <code>nec()</code>, with one seed set before each, on the reanalysis’s fits of three records without the refit (R17, binomial; R24, Gaussian; R27, Gamma), two of them (R17 and R27) fitted on the log axis, so that the return of the estimates to concentration was included. For each record, we took two limits that excluded at least one equation and kept at least two, no limit (which still excluded equations on Rhat or ESS) and the zero or 0.25% limit, keeping two to five of the 13–15 equations. In all six comparisons the weights, the seed of the draw index, and the median and 95% interval limits of the N(S)EC, NSEC, EC10 and EC50 of <code>type = &quot;absolute&quot;</code> were identical, as was the N(S)EC of each record with no equation excluded against <code>nec()</code>. The range EC50 was also compared with <code>ecx(type = &quot;range&quot;)</code> on the amended fit, for one dataset of each curve at the uneven design with two replicates without the refit, under the zero limit and the 0.25% or 0.125% limit; its median and interval limits, the median EC10 and the seed of the draw index were identical in all four comparisons. Both comparisons were made at <code>bayesnec</code> commit bd160b83 (section S10) and were not repeated at the production commit, <code>d7dc65e8</code>. Between the two commits, <code>amend()</code> and the computation of the weights changed only where exact K-fold scores replace the leave-one-out scores, which the default weights do not use, and the functions that draw the index of the average did not change.</p>
+<div class="cell" data-tbl-cap="**Table S1.** The limits on the divergent share of an equation fit, and the largest number of divergent draws with which a fit passes each. Under every limit, including no limit, a fit also fails when its largest Rhat or smallest ESS fails the criteria given in the text.">
+<div class="cell-output-display">
+<table class="caption-top table table-sm table-striped small">
+<caption><strong>Table S1.</strong> The limits on the divergent share of an equation fit, and the largest number of divergent draws with which a fit passes each. Under every limit, including no limit, a fit also fails when its largest Rhat or smallest ESS fails the criteria given in the text.</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Limit</th>
+<th style="text-align: right;">Most divergent draws of 8,000</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">0%</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">0.1%</td>
+<td style="text-align: right;">8</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">0.125% (default)</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">0.25%</td>
+<td style="text-align: right;">20</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">0.5%</td>
+<td style="text-align: right;">40</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">1%</td>
+<td style="text-align: right;">80</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">2%</td>
+<td style="text-align: right;">160</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">5%</td>
+<td style="text-align: right;">400</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">10%</td>
+<td style="text-align: right;">800</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">20%</td>
+<td style="text-align: right;">1,600</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">No limit</td>
+<td style="text-align: right;">8,000</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
 </section>
 <section id="s2-designs-axes-and-true-curves" class="level2">
 <h2 class="anchored" data-anchor-id="s2-designs-axes-and-true-curves">S2 Designs, axes and true curves</h2>
 <p>The true curves are the posterior medians of the fits of <code>nec4param</code> and <code>ecxll4</code> to the record whose design is the uneven design, made in the reanalysis at the sampler defaults under the regularising set. On the concentration axis, the threshold of the threshold curve is at 0.185 and the EC50 parameter of the smooth curve is 0.214, and the threshold curve falls from 90% to 10% of its range between 0.188 and 0.260. The true EC10 is 0.198 for the threshold curve and 0.192 for the smooth curve, and the true EC50 of <code>type = &quot;range&quot;</code> is 0.207 and 0.214.</p>
-<p><code>fit_axis()</code> chooses the axis <code>log1p(conc / offset)</code> where the gaps between successive positive concentrations have a smaller coefficient of variation on the log scale than on the concentration scale, and concentration otherwise. On the log axis, the threshold or EC50 of each true curve was kept at the same concentration as on the concentration axis, and <code>beta</code> was set so that the EC10 is unchanged. The uneven designs were fitted on concentration. On the log axis, the offset was 0.062 at the geometric designs with two or three replicates, 0.00016 at the wide design, 0.031 at the dense design, 0.87 at the fine design and 0.083 at the geometric binomial design with one replicate.</p>
-<!--
-To write; no runs needed. For each design: concentrations, replicates,
-family, trials, the coefficients of variation of fit_axis() on both scales,
-and the offset fitted (logaxis_designs(); the offsets of the wide design and
-the geometric binomial design with one replicate come from the records,
-rounded). For each true curve and design: top, bot, beta, nec or ec50 on the
-fitted axis, sigma or shape, and the true NEC, EC10 and EC50 on concentration.
-The two roots in beta of the log-axis ecxll4 truths and why the steeper is
-taken (logaxis_beta()). The Gamma shape, (top / sigma)^2, and the scaling of
-the binomial truths to a control of 0.95.
--->
+<p><code>fit_axis()</code> chooses the axis <code>log1p(conc / offset)</code> where the gaps between successive positive concentrations have a smaller coefficient of variation on the log scale than on the concentration scale, and concentration otherwise. Its offset is the lowest positive concentration divided by one less than the median ratio of successive positive concentrations, so that on the fitted axis the lowest concentration is one median step of the log scale above the control. At the uneven design the coefficient of variation of the gaps was 0.55 on the concentration scale and 0.66 on the log scale, so the uneven designs were fitted on concentration. At the geometric, dense and fine designs, whose concentrations are evenly spaced on the log scale, it was zero on that scale, against 0.83, 1.09 and 0.57 on concentration. It was 0.44 on the log scale against 0.95 at the wide design, and 0.23 against 0.55 at the geometric binomial design with one replicate, so every design other than the uneven designs was fitted on the log axis. Each design on the log axis was fitted with the offset of the rule, except two (Table S2). The wide design was fitted with an offset of 0.00016, that of the two Gamma records with its concentrations, divided by their highest tested concentration and rounded to two significant figures, where the rule gives 0.000154. The geometric binomial design with one replicate was fitted with 0.083, the offset of the three binomial records with its concentrations treated in the same way (the rule gives 0.0833), which is also the offset of its SBC cells.</p>
+<p>On the log axis, the threshold or EC50 of each true curve was kept at the same concentration as on the concentration axis, and <code>beta</code> was set so that the EC10 is unchanged (<code>logaxis_beta()</code>). For the threshold curve the EC10 has one root in <code>beta</code>. For the smooth curve it has two on each log axis, because the EC10 is measured from the mean at the control, and a shallow curve that has already begun to decline at the control has the same EC10. These second roots are between <code>beta</code> = −2.05 and 2.03, and their curves are 5–43% below <code>top</code> at the control. <code>logaxis_beta()</code> searches downwards from <code>beta</code> = 10 and so takes the steeper root, whose curve is within 0.03% of <code>top</code> at the control, against 0.02% for the smooth curve on concentration. The true NEC and EC10 are therefore the same at every design, and the true EC50 differs from its value on concentration by at most 0.5% (Table S2).</p>
+<p>At the geometric design the Gamma response has a shape of (<code>top</code> / <code>sigma</code>)<sup>2</sup>, which gives it the coefficient of variation of the record’s fit at the control, <code>sigma</code> / <code>top</code>, with a variance that falls with the mean along the curve. At the wide design its shape is 1 / 0.0545<sup>2</sup>, from the mean residual coefficient of variation of the two Gamma records with three observations per concentration. The control mean of the smooth curve, 1.01, is greater than 1 and so cannot be the probability of a binomial or beta-binomial response. At these designs both curves were therefore multiplied by the factor that gives a control mean of 0.95, and at the negative binomial designs by the factor that gives a control mean of 740 (section S6). Multiplying <code>top</code> and <code>bot</code> by one factor leaves every absolute ECx unchanged, and therefore also the <code>beta</code> of the log axis.</p>
+<div class="cell" data-tbl-cap="**Table S2.** True curves by design. `top`, `bot`, `beta` and `nec` or `ec50` are the parameters of each curve on the fitted axis, and the NEC, EC10 and EC50 (`type = &quot;range&quot;`) are the true values on concentration, divided by the highest tested concentration. A design named without its replicates has the same curves with two and three replicates and with the `all` set. The binomial designs have no dispersion parameter.">
+<div class="cell-output-display">
+<table class="caption-top table table-sm table-striped small">
+<caption><strong>Table S2.</strong> True curves by design. <code>top</code>, <code>bot</code>, <code>beta</code> and <code>nec</code> or <code>ec50</code> are the parameters of each curve on the fitted axis, and the NEC, EC10 and EC50 (<code>type = &quot;range&quot;</code>) are the true values on concentration, divided by the highest tested concentration. A design named without its replicates has the same curves with two and three replicates and with the <code>all</code> set. The binomial designs have no dispersion parameter.</caption>
+<colgroup>
+<col style="width: 21%">
+<col style="width: 15%">
+<col style="width: 6%">
+<col style="width: 5%">
+<col style="width: 3%">
+<col style="width: 3%">
+<col style="width: 4%">
+<col style="width: 10%">
+<col style="width: 17%">
+<col style="width: 3%">
+<col style="width: 3%">
+<col style="width: 3%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Design</th>
+<th style="text-align: left;">Fitted axis</th>
+<th style="text-align: left;">Curve</th>
+<th style="text-align: left;">Decline</th>
+<th style="text-align: right;"><code>top</code></th>
+<th style="text-align: right;"><code>bot</code></th>
+<th style="text-align: right;"><code>beta</code></th>
+<th style="text-align: right;"><code>nec</code> or <code>ec50</code></th>
+<th style="text-align: left;"><code>sigma</code>, shape or precision</th>
+<th style="text-align: right;">NEC</th>
+<th style="text-align: right;">EC10</th>
+<th style="text-align: right;">EC50</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Uneven</td>
+<td style="text-align: left;">concentration</td>
+<td style="text-align: left;">Threshold</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: right;">0.994</td>
+<td style="text-align: right;">0.693</td>
+<td style="text-align: right;">3.42</td>
+<td style="text-align: right;">0.185</td>
+<td style="text-align: left;"><code>sigma</code> 0.0435</td>
+<td style="text-align: right;">0.185</td>
+<td style="text-align: right;">0.198</td>
+<td style="text-align: right;">0.207</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">Smooth</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: right;">1.01</td>
+<td style="text-align: right;">0.691</td>
+<td style="text-align: right;">3.56</td>
+<td style="text-align: right;">0.214</td>
+<td style="text-align: left;"><code>sigma</code> 0.0458</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">0.192</td>
+<td style="text-align: right;">0.214</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">Threshold</td>
+<td style="text-align: left;">Complete</td>
+<td style="text-align: right;">0.994</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">3.42</td>
+<td style="text-align: right;">0.185</td>
+<td style="text-align: left;"><code>sigma</code> 0.0435</td>
+<td style="text-align: right;">0.185</td>
+<td style="text-align: right;">0.188</td>
+<td style="text-align: right;">0.207</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">Smooth</td>
+<td style="text-align: left;">Complete</td>
+<td style="text-align: right;">1.01</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">3.56</td>
+<td style="text-align: right;">0.214</td>
+<td style="text-align: left;"><code>sigma</code> 0.0458</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">0.152</td>
+<td style="text-align: right;">0.214</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Geometric</td>
+<td style="text-align: left;"><code>log1p(conc / 0.0625)</code></td>
+<td style="text-align: left;">Threshold</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: right;">0.994</td>
+<td style="text-align: right;">0.693</td>
+<td style="text-align: right;">2.05</td>
+<td style="text-align: right;">1.374</td>
+<td style="text-align: left;"><code>sigma</code> 0.0435</td>
+<td style="text-align: right;">0.185</td>
+<td style="text-align: right;">0.198</td>
+<td style="text-align: right;">0.208</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">Smooth</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: right;">1.01</td>
+<td style="text-align: right;">0.691</td>
+<td style="text-align: right;">2.24</td>
+<td style="text-align: right;">1.486</td>
+<td style="text-align: left;"><code>sigma</code> 0.0458</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">0.192</td>
+<td style="text-align: right;">0.214</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">Threshold</td>
+<td style="text-align: left;">Complete</td>
+<td style="text-align: right;">0.994</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">2.03</td>
+<td style="text-align: right;">1.374</td>
+<td style="text-align: left;"><code>sigma</code> 0.0435</td>
+<td style="text-align: right;">0.185</td>
+<td style="text-align: right;">0.188</td>
+<td style="text-align: right;">0.208</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">Smooth</td>
+<td style="text-align: left;">Complete</td>
+<td style="text-align: right;">1.01</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">2.16</td>
+<td style="text-align: right;">1.486</td>
+<td style="text-align: left;"><code>sigma</code> 0.0458</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">0.152</td>
+<td style="text-align: right;">0.214</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Geometric, Gamma</td>
+<td style="text-align: left;"><code>log1p(conc / 0.0625)</code></td>
+<td style="text-align: left;">Threshold</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: right;">0.994</td>
+<td style="text-align: right;">0.693</td>
+<td style="text-align: right;">2.05</td>
+<td style="text-align: right;">1.374</td>
+<td style="text-align: left;">shape 521</td>
+<td style="text-align: right;">0.185</td>
+<td style="text-align: right;">0.198</td>
+<td style="text-align: right;">0.208</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">Smooth</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: right;">1.01</td>
+<td style="text-align: right;">0.691</td>
+<td style="text-align: right;">2.24</td>
+<td style="text-align: right;">1.486</td>
+<td style="text-align: left;">shape 483</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">0.192</td>
+<td style="text-align: right;">0.214</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Geometric, binomial</td>
+<td style="text-align: left;"><code>log1p(conc / 0.0625)</code></td>
+<td style="text-align: left;">Threshold</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: right;">0.95</td>
+<td style="text-align: right;">0.662</td>
+<td style="text-align: right;">2.05</td>
+<td style="text-align: right;">1.374</td>
+<td style="text-align: left;">–</td>
+<td style="text-align: right;">0.185</td>
+<td style="text-align: right;">0.198</td>
+<td style="text-align: right;">0.208</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">Smooth</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: right;">0.95</td>
+<td style="text-align: right;">0.652</td>
+<td style="text-align: right;">2.24</td>
+<td style="text-align: right;">1.486</td>
+<td style="text-align: left;">–</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">0.192</td>
+<td style="text-align: right;">0.214</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Geometric, beta-binomial</td>
+<td style="text-align: left;"><code>log1p(conc / 0.0625)</code></td>
+<td style="text-align: left;">Threshold</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: right;">0.95</td>
+<td style="text-align: right;">0.662</td>
+<td style="text-align: right;">2.05</td>
+<td style="text-align: right;">1.374</td>
+<td style="text-align: left;">precision 28</td>
+<td style="text-align: right;">0.185</td>
+<td style="text-align: right;">0.198</td>
+<td style="text-align: right;">0.208</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">Smooth</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: right;">0.95</td>
+<td style="text-align: right;">0.652</td>
+<td style="text-align: right;">2.24</td>
+<td style="text-align: right;">1.486</td>
+<td style="text-align: left;">precision 28</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">0.192</td>
+<td style="text-align: right;">0.214</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Geometric, negative binomial</td>
+<td style="text-align: left;"><code>log1p(conc / 0.0625)</code></td>
+<td style="text-align: left;">Threshold</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: right;">740</td>
+<td style="text-align: right;">516</td>
+<td style="text-align: right;">2.05</td>
+<td style="text-align: right;">1.374</td>
+<td style="text-align: left;">shape 16 or 900</td>
+<td style="text-align: right;">0.185</td>
+<td style="text-align: right;">0.198</td>
+<td style="text-align: right;">0.208</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">Smooth</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: right;">740</td>
+<td style="text-align: right;">508</td>
+<td style="text-align: right;">2.24</td>
+<td style="text-align: right;">1.486</td>
+<td style="text-align: left;">shape 16 or 900</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">0.192</td>
+<td style="text-align: right;">0.214</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Wide, Gamma</td>
+<td style="text-align: left;"><code>log1p(conc / 0.00016)</code></td>
+<td style="text-align: left;">Threshold</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: right;">0.994</td>
+<td style="text-align: right;">0.693</td>
+<td style="text-align: right;">1.77</td>
+<td style="text-align: right;">7.051</td>
+<td style="text-align: left;">shape 337</td>
+<td style="text-align: right;">0.185</td>
+<td style="text-align: right;">0.198</td>
+<td style="text-align: right;">0.208</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">Smooth</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: right;">1.01</td>
+<td style="text-align: right;">0.691</td>
+<td style="text-align: right;">1.97</td>
+<td style="text-align: right;">7.198</td>
+<td style="text-align: left;">shape 337</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">0.192</td>
+<td style="text-align: right;">0.214</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Dense</td>
+<td style="text-align: left;"><code>log1p(conc / 0.0314)</code></td>
+<td style="text-align: left;">Threshold</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: right;">0.994</td>
+<td style="text-align: right;">0.693</td>
+<td style="text-align: right;">1.92</td>
+<td style="text-align: right;">1.928</td>
+<td style="text-align: left;"><code>sigma</code> 0.0435</td>
+<td style="text-align: right;">0.185</td>
+<td style="text-align: right;">0.198</td>
+<td style="text-align: right;">0.208</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">Smooth</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: right;">1.01</td>
+<td style="text-align: right;">0.691</td>
+<td style="text-align: right;">2.12</td>
+<td style="text-align: right;">2.054</td>
+<td style="text-align: left;"><code>sigma</code> 0.0458</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">0.192</td>
+<td style="text-align: right;">0.214</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">Threshold</td>
+<td style="text-align: left;">Complete</td>
+<td style="text-align: right;">0.994</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">1.90</td>
+<td style="text-align: right;">1.928</td>
+<td style="text-align: left;"><code>sigma</code> 0.0435</td>
+<td style="text-align: right;">0.185</td>
+<td style="text-align: right;">0.188</td>
+<td style="text-align: right;">0.208</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">Smooth</td>
+<td style="text-align: left;">Complete</td>
+<td style="text-align: right;">1.01</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">2.02</td>
+<td style="text-align: right;">2.054</td>
+<td style="text-align: left;"><code>sigma</code> 0.0458</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">0.152</td>
+<td style="text-align: right;">0.214</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Fine</td>
+<td style="text-align: left;"><code>log1p(conc / 0.873)</code></td>
+<td style="text-align: left;">Threshold</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: right;">0.994</td>
+<td style="text-align: right;">0.693</td>
+<td style="text-align: right;">3.48</td>
+<td style="text-align: right;">0.192</td>
+<td style="text-align: left;"><code>sigma</code> 0.0435</td>
+<td style="text-align: right;">0.185</td>
+<td style="text-align: right;">0.198</td>
+<td style="text-align: right;">0.207</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">Smooth</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: right;">1.01</td>
+<td style="text-align: right;">0.691</td>
+<td style="text-align: right;">3.64</td>
+<td style="text-align: right;">0.219</td>
+<td style="text-align: left;"><code>sigma</code> 0.0458</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">0.192</td>
+<td style="text-align: right;">0.214</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">Threshold</td>
+<td style="text-align: left;">Complete</td>
+<td style="text-align: right;">0.994</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">3.48</td>
+<td style="text-align: right;">0.192</td>
+<td style="text-align: left;"><code>sigma</code> 0.0435</td>
+<td style="text-align: right;">0.185</td>
+<td style="text-align: right;">0.188</td>
+<td style="text-align: right;">0.207</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">Smooth</td>
+<td style="text-align: left;">Complete</td>
+<td style="text-align: right;">1.01</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">3.62</td>
+<td style="text-align: right;">0.219</td>
+<td style="text-align: left;"><code>sigma</code> 0.0458</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">0.152</td>
+<td style="text-align: right;">0.214</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Geometric, 1 replicate, binomial</td>
+<td style="text-align: left;"><code>log1p(conc / 0.083)</code></td>
+<td style="text-align: left;">Threshold</td>
+<td style="text-align: left;">Complete</td>
+<td style="text-align: right;">0.95</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">2.11</td>
+<td style="text-align: right;">1.171</td>
+<td style="text-align: left;">–</td>
+<td style="text-align: right;">0.185</td>
+<td style="text-align: right;">0.188</td>
+<td style="text-align: right;">0.208</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;">Smooth</td>
+<td style="text-align: left;">Complete</td>
+<td style="text-align: right;">0.95</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">2.24</td>
+<td style="text-align: right;">1.274</td>
+<td style="text-align: left;">–</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">0.152</td>
+<td style="text-align: right;">0.214</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
 </section>
 <section id="s3-priors-by-design-and-prior-set" class="level2">
 <h2 class="anchored" data-anchor-id="s3-priors-by-design-and-prior-set">S3 Priors by design and prior set</h2>
-<!--
-To write; no runs needed. The priors fixed from one further dataset for each
-design and set (get_priors()), with the differences between the sets: the
-centring and spread of top and bot, the spread of nec and ec50, and
-normal(0, 1) on d and f. The regularising entries built for the binomial
-designs, which the reanalysis never used for binomial records. The sigma
-prior of the SBC cells and why the brms default was not used.
--->
+<p>For each curve, design and prior set, the priors were fixed by applying <code>get_priors()</code>, which builds the priors of <code>bnec()</code> without fitting, to one further dataset simulated from the curve at that design, and all datasets of that combination were fitted with them. Both sets were built from this further dataset and fitted to identical datasets (each of the 1,600 datasets fitted when a design was added under its second set was checked against the first), so they differ only in how <code>bayesnec</code> builds each entry.</p>
+<p>The sets differ most in their priors on <code>top</code> and <code>bot</code>. Under the default set, those of a Gaussian response are normal distributions centred on the 90th and 10th percentiles of the pooled response, with a standard deviation of 2.5 times that of the response; those of a Gamma response are gamma distributions of shape 2 with means at about the 75th and 25th percentiles, and those of a binomial response are beta(5, 2) and beta(2, 5) on the proportion. Under the regularising set, each entry has its mode at the mean response at the end of the concentration range where the parameter is the level of the curve (at every simulated design, the observations at the control for <code>top</code> and at the highest concentration for <code>bot</code>). Its standard deviation is 0.4 times that of the default entry, raised to the standard error of that mean where this is larger, but never above the default. Both sets therefore centre the Gaussian entries on the data, the regularising set on the ends of the curve and the default set on percentiles of the pooled response.</p>
+<p>Both sets give <code>nec</code> and <code>ec50</code> a lognormal prior with its median at the median of the distinct positive concentrations on the log scale, truncated to the tested range on the fitted axis. Its standard deviation is set so that one limit of the central 95% interval of the untruncated prior is at the tested concentration farthest from the median under the default set, and one limit of the central 98% interval under the regularising set, a factor of 0.84. The regularising set also gives the log exponents <code>d</code> of <code>ecxsigm</code> and <code>f</code> of <code>ecxll5</code> normal(0, 1) in place of normal(0, 5), whereas both sets give <code>beta</code> and <code>slope</code> normal(0, 5).</p>
+<p>At the uneven design with two replicates and the geometric design with three, the regularising standard deviations of <code>top</code> and <code>bot</code> were 0.4 times the default, so the floor at the standard error did not apply (Table S3). The centre of <code>bot</code> was 0.727 and 0.690 under the regularising set, against 0.651 and 0.666 under the default set and a true lower asymptote of 0.693. The default centres were below the asymptote, likely because the 10th percentile of the pooled response falls among plateau observations that the noise placed below it. The further dataset of the smooth curve changed only the entries on <code>top</code> and <code>bot</code>.</p>
+<p>The reanalysis fitted each of its 23 binomial records under the default set, so the regularising entries for a binomial response, beta distributions on the proportion, are given here. At the geometric binomial design with three replicates, the further dataset of the threshold curve gave <code>top</code> and <code>bot</code> modes of 0.978 and 0.711 and a standard deviation of 0.064, 0.4 times that of beta(5, 2). At the binomial design with one replicate the modes were 0.99 and 0.01. However, the standard deviation stayed at the default 0.160, because with one observation at each end of the concentration range <code>get_priors()</code> takes the standard deviation of the whole response as the standard error of the location, and the cap at the default applied. At this design the regularising set therefore changed the modes of <code>top</code> and <code>bot</code> but not their spread.</p>
+<div class="cell" data-tbl-cap="**Table S3.** Priors of the `decline` equations under the default and regularising sets at the uneven design with two replicates and the geometric design with three, fixed from the further dataset of the threshold curve. The priors on `nec` and `ec50` are truncated to the tested range on the fitted axis, which is concentration at the uneven design and log1p(conc / offset) at the geometric design. Each equation that includes a parameter takes the entry given.">
+<div class="cell-output-display">
+<table class="caption-top table table-sm table-striped small">
+<caption><strong>Table S3.</strong> Priors of the <code>decline</code> equations under the default and regularising sets at the uneven design with two replicates and the geometric design with three, fixed from the further dataset of the threshold curve. The priors on <code>nec</code> and <code>ec50</code> are truncated to the tested range on the fitted axis, which is concentration at the uneven design and log1p(conc / offset) at the geometric design. Each equation that includes a parameter takes the entry given.</caption>
+<colgroup>
+<col style="width: 11%">
+<col style="width: 21%">
+<col style="width: 21%">
+<col style="width: 22%">
+<col style="width: 22%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Parameter</th>
+<th style="text-align: left;">Uneven, default</th>
+<th style="text-align: left;">Uneven, regularising</th>
+<th style="text-align: left;">Geometric, default</th>
+<th style="text-align: left;">Geometric, regularising</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>top</code></td>
+<td style="text-align: left;">normal(1.01, 0.39)</td>
+<td style="text-align: left;">normal(0.99, 0.15)</td>
+<td style="text-align: left;">normal(1.01, 0.39)</td>
+<td style="text-align: left;">normal(1.01, 0.16)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>bot</code></td>
+<td style="text-align: left;">normal(0.65, 0.39)</td>
+<td style="text-align: left;">normal(0.73, 0.15)</td>
+<td style="text-align: left;">normal(0.67, 0.39)</td>
+<td style="text-align: left;">normal(0.69, 0.16)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>nec</code>, <code>ec50</code></td>
+<td style="text-align: left;">lognormal(−0.47, 0.82), 0 to 1</td>
+<td style="text-align: left;">lognormal(−0.47, 0.69), 0 to 1</td>
+<td style="text-align: left;">lognormal(0.48, 0.43), 0 to 2.83</td>
+<td style="text-align: left;">lognormal(0.48, 0.36), 0 to 2.83</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>d</code>, <code>f</code></td>
+<td style="text-align: left;">normal(0, 5)</td>
+<td style="text-align: left;">normal(0, 1)</td>
+<td style="text-align: left;">normal(0, 5)</td>
+<td style="text-align: left;">normal(0, 1)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>beta</code>, <code>slope</code></td>
+<td style="text-align: left;">normal(0, 5)</td>
+<td style="text-align: left;">normal(0, 5)</td>
+<td style="text-align: left;">normal(0, 5)</td>
+<td style="text-align: left;">normal(0, 5)</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
 </section>
 <section id="s4-simulation-based-calibration" class="level2">
 <h2 class="anchored" data-anchor-id="s4-simulation-based-calibration">S4 Simulation-based calibration</h2>
-<!--
-To write; no runs needed. The cells (equation, design, prior set, draws) of
-sbc2_cells() and their priors; the prior draws (sample_prior = "only", every
-eighth of 4,000 draws). The 99 thinned draws, ties among censored values, the
-true EC10 and EC50 from bayesnec's own grid search, and the NSEC reference.
-Coverage from the rank. The ecxll5 fit failures and why dropping them leaves
-the coverage unbiased. The second fits: their seeds (the first fit's seed
-+ 7e8) and the checks that their data and true values equal the first fit's.
--->
+<p>A cell is one equation fitted at one design under one prior set (Table S4). Its priors were fixed with <code>get_priors()</code> from the further simulated dataset of the threshold curve at the design, as for the model averages, and each Gaussian cell was also given a lognormal prior on the residual standard deviation, <code>sigma</code>, with a median of 0.044 (the residual standard deviation of the threshold curve) and a log-scale standard deviation of 0.5. For these data the default prior of <code>brms</code> on <code>sigma</code>, student_t(3, 0, 2.5) bounded at zero, has a median of 1.9, about twice the control mean of the threshold curve (0.99), so data simulated from it would be dominated by noise.</p>
+<p>The model of each cell was fitted to that dataset and then sampled from its prior alone with <code>update()</code> and <code>sample_prior = &quot;only&quot;</code> (four chains of 2,000 iterations, 1,000 of them warm-up), so that the true values were drawn from the prior of the fits, including the bounds of the priors on <code>nec</code> and <code>ec50</code>. Every eighth of the 4,000 draws was kept (500, of which the binomial cells used the first 300).</p>
+<p>Each fit was thinned to 99 draws evenly spaced over its 8,000, and the rank of a true value was the number of these below it. The true EC10 and EC50 were found with the grid search of <code>bayesnec</code>, applied to the true curve on the 500-point grid of the fitted axis that <code>ecx()</code> uses by default. An estimate whose target the curve does not reach within the tested range is infinite, and ties between infinite values were broken at random, which keeps the rank uniform under a correct sampler. The true EC10 was above the tested range in 52% of the prior draws under the default set and 51% under the regularising set, and the true EC50 in 21% and 8%. The rank of such a draw depends partly on the tie-break, so the coverage of these estimates may be less sensitive to an error in the finite part of a posterior.</p>
+<p>The reference of the NSEC was the lower 1% quantile of the posterior of the control mean over the 8,000 draws of a fit, the default of <code>nsec()</code>, and the true NSEC was the concentration at which the true curve falls below this reference. The NSEC draws computed in this way were identical to those of <code>nsec()</code>. Under the regularising set at the uneven design with two replicates, the NSEC of the first fits was ranked for all 500 draws of <code>ecxll5</code>, none of <code>ecxwb2</code> and draws 1–200 of the other five equations, from a repeat of those fits with their original seeds that reproduced their other ranks.</p>
+<p>A rank r was read as the share (r + 0.5)/100 of the posterior below the true value, which was counted as inside the 95% interval where this share was between 0.025 and 0.975 (ranks 3 to 96). No first or second fit failed in any cell, including those of <code>ecxll5</code>, refitted at the production commit (section S10), and those of the count families (section S6), so no draw was dropped.</p>
+<p>Each dataset was fitted a second time at the default settings, without a refit, with the seed of its first fit plus 7 × 10<sup>8</sup>. In all 29,600 second fits, including the 5,600 of the count-family cells, the true values read again from the prior draws and the data simulated again from the data seed were identical to those of the first fit. The divergent shares of the first and second fits of a dataset were closely related (Spearman correlation 0.97 under the default set and 0.96 under the regularising set).</p>
+<div class="cell" data-tbl-cap="**Table S4.** Cells of the simulation-based calibration by design and prior set, with their priors. Equations is the number of equations, each fitted to the number of datasets given in Draws, and Decline is that of the dataset of the threshold curve from which the priors were fixed. The priors on `nec` and `ec50` are on the fitted axis, with the bounds of a truncated prior in brackets. The last column is the prior on `f` of `ecxll5` at the Gaussian designs and on `d` of `ecxsigm` at the binomial designs. Each cell also had normal(0, 5) on `beta`, and each Gaussian cell the prior on `sigma` given in the text.">
+<div class="cell-output-display">
+<table class="caption-top table table-sm table-striped small">
+<caption><strong>Table S4.</strong> Cells of the simulation-based calibration by design and prior set, with their priors. Equations is the number of equations, each fitted to the number of datasets given in Draws, and Decline is that of the dataset of the threshold curve from which the priors were fixed. The priors on <code>nec</code> and <code>ec50</code> are on the fitted axis, with the bounds of a truncated prior in brackets. The last column is the prior on <code>f</code> of <code>ecxll5</code> at the Gaussian designs and on <code>d</code> of <code>ecxsigm</code> at the binomial designs. Each cell also had normal(0, 5) on <code>beta</code>, and each Gaussian cell the prior on <code>sigma</code> given in the text.</caption>
+<colgroup>
+<col style="width: 25%">
+<col style="width: 5%">
+<col style="width: 7%">
+<col style="width: 5%">
+<col style="width: 3%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 19%">
+<col style="width: 7%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Design</th>
+<th style="text-align: left;">Decline</th>
+<th style="text-align: left;">Prior set</th>
+<th style="text-align: right;">Equations</th>
+<th style="text-align: right;">Draws</th>
+<th style="text-align: left;"><code>top</code></th>
+<th style="text-align: left;"><code>bot</code></th>
+<th style="text-align: left;"><code>nec</code> or <code>ec50</code></th>
+<th style="text-align: left;"><code>f</code> or <code>d</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Uneven, 2 replicates</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">500</td>
+<td style="text-align: left;">normal(1.01, 0.387)</td>
+<td style="text-align: left;">normal(0.651, 0.387)</td>
+<td style="text-align: left;">lognormal(−0.470, 0.821) [0, 1]</td>
+<td style="text-align: left;">normal(0, 5)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Uneven, 2 replicates</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: left;">Regularising</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">500</td>
+<td style="text-align: left;">normal(0.986, 0.155)</td>
+<td style="text-align: left;">normal(0.727, 0.155)</td>
+<td style="text-align: left;">lognormal(−0.470, 0.692) [0, 1]</td>
+<td style="text-align: left;">normal(0, 1)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Geometric, 3 replicates</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">500</td>
+<td style="text-align: left;">normal(1.01, 0.392)</td>
+<td style="text-align: left;">normal(0.666, 0.392)</td>
+<td style="text-align: left;">lognormal(0.476, 0.430) [0, 2.83]</td>
+<td style="text-align: left;">normal(0, 5)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Geometric, 3 replicates</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: left;">Regularising</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">500</td>
+<td style="text-align: left;">normal(1.01, 0.157)</td>
+<td style="text-align: left;">normal(0.690, 0.157)</td>
+<td style="text-align: left;">lognormal(0.476, 0.362) [0, 2.83]</td>
+<td style="text-align: left;">normal(0, 1)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Dense, 3 replicates</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">500</td>
+<td style="text-align: left;">normal(1.03, 0.390)</td>
+<td style="text-align: left;">normal(0.664, 0.390)</td>
+<td style="text-align: left;">lognormal(0.501, 0.665) [0, 3.49]</td>
+<td style="text-align: left;">normal(0, 5)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Geometric, 3 replicates</td>
+<td style="text-align: left;">Complete</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">500</td>
+<td style="text-align: left;">normal(0.984, 1.17)</td>
+<td style="text-align: left;">normal(0.0147, 1.17)</td>
+<td style="text-align: left;">lognormal(0.476, 0.430) [0, 2.83]</td>
+<td style="text-align: left;">normal(0, 5)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Geometric, 1 replicate, binomial, 15 trials</td>
+<td style="text-align: left;">Complete</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">300</td>
+<td style="text-align: left;">beta(5, 2) [0, 1]</td>
+<td style="text-align: left;">beta(2, 5) [0, 1]</td>
+<td style="text-align: left;">lognormal(0.478, 0.429) [0, 2.57]</td>
+<td style="text-align: left;">normal(0, 5)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Geometric, 1 replicate, binomial, 60 trials</td>
+<td style="text-align: left;">Complete</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">300</td>
+<td style="text-align: left;">beta(5, 2) [0, 1]</td>
+<td style="text-align: left;">beta(2, 5) [0, 1]</td>
+<td style="text-align: left;">lognormal(0.478, 0.429) [0, 2.57]</td>
+<td style="text-align: left;">normal(0, 5)</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
 </section>
 <section id="s5-dense-and-fine-designs" class="level2">
 <h2 class="anchored" data-anchor-id="s5-dense-and-fine-designs">S5 Dense and fine designs</h2>
-<p>The ratio of the dense design, 1.565, puts as many concentrations inside the 10–90% decline of each true curve as any ratio between 1.5 and 1.7 allows.</p>
-<!--
-To write; no runs needed. dense_derivation() and fine_derivation(): the scan
-of ratios, the concentrations inside the 10–90% decline of each true curve at
-each ratio, and the chosen ratios as the middle of the feasible runs. The
-concentrations, offsets and truths of both designs.
--->
+<p>The ratios of both designs were chosen by counting the concentrations strictly inside the 10–90% decline of each true curve, the interval over which it falls from 90% to 10% of its own range, <code>top</code> − <code>bot</code>, with the truths re-expressed on the log axis of each ratio as in section S2. <code>dense_derivation()</code> scanned the ratios from 1.5 to 1.7 in steps of 0.005, with 10 positive concentrations. At no ratio was more than one concentration inside a decline of the threshold curve, or more than two inside a decline of the smooth curve, and only at the ratios from 1.545 to 1.585 did all four declines (the two curves, each with a partial and a complete decline) contain that many. The ratio of the dense design, 1.565, is the middle of that run. A decline contains three concentrations only if its upper end is more than the square of the ratio times its lower end. Over the scan, this factor was 1.44–1.46 for the declines of the threshold curve and 1.83–1.97 for those of the smooth curve, less than 1.5<sup>2</sup>.</p>
+<p><code>fine_derivation()</code> therefore stepped down from 1.18 to 1.15 in steps of 0.0005, with 14 positive concentrations, and took the first run of ratios at which each decline of the threshold curve contained three concentrations. That run, from 1.1605 to 1.164, was the only one in the scan, and the ratio of the fine design, 1.16225, is its middle. At that ratio each decline of the smooth curve contains four concentrations, and two concentrations are below the threshold (Table S5). The offsets and true curves of both designs are given in Table S2.</p>
+<div class="cell" data-tbl-cap="**Table S5.** Positive concentrations of the uneven, dense and fine designs, and those strictly inside the 10–90% declines of the true curves, which are the same for the partial and the complete decline of each curve. The ratio is that between successive concentrations of the geometric series.">
+<div class="cell-output-display">
+<table class="caption-top table table-sm table-striped small">
+<caption><strong>Table S5.</strong> Positive concentrations of the uneven, dense and fine designs, and those strictly inside the 10–90% declines of the true curves, which are the same for the partial and the complete decline of each curve. The ratio is that between successive concentrations of the geometric series.</caption>
+<colgroup>
+<col style="width: 4%">
+<col style="width: 4%">
+<col style="width: 51%">
+<col style="width: 20%">
+<col style="width: 19%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Design</th>
+<th style="text-align: left;">Ratio</th>
+<th style="text-align: left;">Positive concentrations</th>
+<th style="text-align: left;">Inside the threshold-curve declines</th>
+<th style="text-align: left;">Inside the smooth-curve declines</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Uneven</td>
+<td style="text-align: left;">–</td>
+<td style="text-align: left;">0.125, 0.25, 0.625, 0.75, 1</td>
+<td style="text-align: left;">0.25</td>
+<td style="text-align: left;">0.25</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Dense</td>
+<td style="text-align: left;">1.565</td>
+<td style="text-align: left;">0.0178, 0.0278, 0.0435, 0.0681, 0.107, 0.167, 0.261, 0.408, 0.639, 1</td>
+<td style="text-align: left;">0.261</td>
+<td style="text-align: left;">0.167, 0.261</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Fine</td>
+<td style="text-align: left;">1.16225</td>
+<td style="text-align: left;">0.142, 0.165, 0.191, 0.222, 0.258, 0.3, 0.349, 0.406, 0.472, 0.548, 0.637, 0.74, 0.86, 1</td>
+<td style="text-align: left;">0.191, 0.222, 0.258</td>
+<td style="text-align: left;">0.165, 0.191, 0.222, 0.258</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
 </section>
 <section id="s6-response-families-and-the-full-equation-set" class="level2">
 <h2 class="anchored" data-anchor-id="s6-response-families-and-the-full-equation-set">S6 Response families and the full equation set</h2>
-<!--
-To write; no runs needed. The negative binomial and beta-binomial designs:
-the dispersion from the median of the records of each family, on the
-normalised scale, and the equations bnec() does not fit to each family. The
-all set: its 24 equations.
--->
+<p>The negative binomial and beta-binomial designs are the geometric design with three replicates, with the true curves of Table S2. For each record of the family, we took the posterior median of the shape or precision of the equation with the highest weight in the reanalysis’s fit, and the dispersion of the design is the median of these values over the records, rounded to two significant figures. The four negative binomial records (R01, R20, R21 and R33) were fitted with an exposure term (<code>rate()</code>), under which a count with denominator n has mean n times the fitted mean and a shape of n times the fitted shape. The simulated designs have no exposure term, so the shape was taken at the median denominator of each record, giving 3.06, 482, 7.87 and 24.1, with a median of 16. The control mean of the negative binomial curves, 740, is the median of the control mean counts of the same records, rounded in the same way. The precisions of the five beta-binomial records (R07, R10, R14, R22 and R23) were 9.67, 31.1, 110, 28 and 8.51, with a median of 28, and their median number of trials was 100. None of these values depends on the concentration scale, and all nine records used the identity link, as the designs do.</p>
+<p>The second negative binomial design is identical but for a shape of 900. This shape was set, not read from the records, so that the coefficient of variation of the response at the control is close to those of the Gaussian, Gamma, binomial and beta-binomial designs at the same concentrations (0.030–0.048); section S8 compares the two negative binomial designs. In the model averages of these designs the prior on the shape or precision was the default of <code>brms</code>, as <code>bnec()</code> leaves it for a user. In the SBC cells, whose true dispersion is drawn from its prior, the shape had the prior lognormal(ln 16, 0.5) and the precision lognormal(ln 28, 0.5), centred on the dispersion of each design.</p>
+<p><code>bnec()</code> fits neither <code>neclin</code> nor <code>ecxlin</code> to a negative binomial or beta-binomial response with the identity link, as for the Gamma and binomial responses, because the mean of a linear decline is unbounded below and these responses are bounded at zero. These designs were therefore fitted to 13 of the 15 equations of the <code>decline</code> set in every dataset, whereas the seven SBC equations were all fitted.</p>
+<p>The <code>all</code> set, the default of <code>bnec()</code>, contains 24 equations: the 15 of the <code>decline</code> set (<code>nec3param</code>, <code>nec4param</code>, <code>neclin</code>, <code>ecxlin</code>, <code>ecxexp</code>, <code>ecxsigm</code>, <code>ecx4param</code>, <code>ecxwb1</code>, <code>ecxwb2</code>, <code>ecxwb1p3</code>, <code>ecxwb2p3</code>, <code>ecxll5</code>, <code>ecxll4</code>, <code>ecxll3</code> and <code>ecxflat</code>), the eight hormesis equations (<code>nechorme</code>, <code>nechorme4</code>, <code>neclinhorme</code>, <code>nechormepwr</code>, <code>nechorme4pwr</code>, <code>nechormepwr01</code>, <code>ecxhormebc4</code> and <code>ecxhormebc5</code>), whose curves can rise above the control mean before they decline, and <code>necsigm</code>, the sigmoidal decline of <code>ecxsigm</code> with a threshold. It was fitted only to Gaussian data, at the uneven design with two replicates and the geometric design with three, where <code>bnec()</code> fitted all 24 equations in every dataset. Each dataset of the <code>all</code> set was a dataset of the <code>decline</code> set at the same design and prior set, fitted with the same seed, and the 15 equations that the two sets share had the same number of divergent transitions, largest Rhat and smallest ESS in both fits, before and after the refit. The comparison of section S8 therefore differs only in the equation set.</p>
 </section>
 <section id="s7-design-derived-priors-on-the-steepness" class="level2">
 <h2 class="anchored" data-anchor-id="s7-design-derived-priors-on-the-steepness">S7 Design-derived priors on the steepness</h2>
 <p>In ten of the 15 equations of the <code>decline</code> set fitted at the uneven design with two replicates and the geometric design with three replicates, <code>beta</code> sets the width of the decline. We define this width, W, as the interval on the fitted axis over which the curve falls from 90% to 10% of its range, and for these equations W = K exp(−<code>beta</code>), where the constant K depends only on the form of the curve. For the exponential-decay equations (<code>nec3param</code>, <code>nec4param</code> and <code>ecxexp</code>) K = ln 9 (2.197), because the fraction of the range remaining is multiplied by exp(−exp(<code>beta</code>)) for each unit of the fitted axis and falls by a factor of 9 between 90% and 10%. For the equations whose decline is logistic on the fitted axis (<code>ecx4param</code>, <code>ecxll3</code> and <code>ecxll4</code>) K = ln 81 (4.394), the change in the logit of that fraction between 90% and 10%. For the Weibull equations (<code>ecxwb1</code> and <code>ecxwb2</code>, and <code>ecxwb1p3</code> and <code>ecxwb2p3</code>, their forms with the lower asymptote fixed at zero) K = ln(ln 10) − ln(−ln 0.9) (3.084). The widths found numerically from the curve functions of <code>bayesnec</code> (<code>betaprior_width_numeric()</code>) differed from these constants by less than 10<sup>−12</sup>.</p>
-<p>The prior on <code>beta</code> of each of these equations was the normal distribution whose 95% interval maps onto one band of widths for the design, from ln 9 × g/c to ln 9 × r. Here g is the smallest gap between adjacent tested concentrations and r is the tested range, both on the fitted axis, and c is 3 for the strict prior and 10 for the moderate prior. The band was set through <code>nec4param</code>, for which its limits are the widths of declines whose e-folding distance (exp(−<code>beta</code>), the interval over which the response falls by a factor of e) equals g/c and r. It was then translated to each equation through K, so that the interval for <code>beta</code> runs from ln(K / (ln 9 × r)) to ln(K c / (ln 9 × g)). The prior takes the midpoint of this interval as its mean and half its length divided by 1.96 as its standard deviation. Within one design and level the priors therefore share their standard deviation, and their means differ by the logarithm of the ratio of their constants (Table S2). For example, the strict priors at the uneven design with two replicates have a standard deviation of 0.81 and means from 1.59 for the exponential-decay equations to 2.28 for the logistic equations, a difference of ln 2.</p>
-<p>The band depends on the spacing of the tested concentrations (Table S1). At the uneven design with two replicates the strict band spans widths over a factor of 24 and the moderate band over a factor of 80. At the geometric design with three replicates, whose smallest gap on the fitted axis is a larger share of its range, the factors are 21 and 70. The standard deviations of the derived priors are correspondingly between 0.78 and 1.12, against 5 under normal(0, 5).</p>
+<p>The prior on <code>beta</code> of each of these equations was the normal distribution whose 95% interval maps onto one band of widths for the design, from ln 9 × g/c to ln 9 × r. Here g is the smallest gap between adjacent tested concentrations and r is the tested range, both on the fitted axis, and c is 3 for the strict prior and 10 for the moderate prior. The band was set through <code>nec4param</code>, for which its limits are the widths of declines whose e-folding distance (exp(−<code>beta</code>), the interval over which the response falls by a factor of e) equals g/c and r. It was then translated to each equation through K, so that the interval for <code>beta</code> runs from ln(K / (ln 9 × r)) to ln(K c / (ln 9 × g)). The prior takes the midpoint of this interval as its mean and half its length divided by 1.96 as its standard deviation. Within one design and level the priors therefore share their standard deviation, and their means differ by the logarithm of the ratio of their constants (Table S7). For example, the strict priors at the uneven design with two replicates have a standard deviation of 0.81 and means from 1.59 for the exponential-decay equations to 2.28 for the logistic equations, a difference of ln 2.</p>
+<p>The band depends on the spacing of the tested concentrations (Table S6). At the uneven design with two replicates the strict band spans widths over a factor of 24 and the moderate band over a factor of 80. At the geometric design with three replicates, whose smallest gap on the fitted axis is a larger share of its range, the factors are 21 and 70. The standard deviations of the derived priors are correspondingly between 0.78 and 1.12, against 5 under normal(0, 5).</p>
 <p>The other five equations of the <code>decline</code> set kept the priors of the default set. In <code>ecxsigm</code> and <code>ecxll5</code> the width of the decline also depends on a second shape parameter (<code>d</code> and <code>f</code>), so that no prior on <code>beta</code> alone maps onto a band of widths, and <code>beta</code> kept normal(0, 5). <code>neclin</code> and <code>ecxlin</code> decline linearly at a rate set by <code>slope</code>, and <code>ecxflat</code> has no parameter for the decline. Only the entry on <code>beta</code> was replaced, and all other entries were those of the default set at each design. The replacement (<code>betaprior_replace()</code>) stops unless an equation’s fixed prior includes one entry on <code>beta</code> and that entry is normal(0, 5).</p>
 <p>A fixed narrower prior on <code>beta</code>, such as normal(0, 2), would apply to any design without reference to its concentrations. However, it was ruled out for the package (<code>bayesnec</code> issue 535), because <code>beta</code> is the logarithm of a rate per unit of the fitted axis. When the concentrations are multiplied by u, the same curve has a <code>beta</code> lower by ln u, so a fixed prior excludes different curves in different units. For example, changing the units from mg/L to µg/L lowers <code>beta</code> by ln 1000 (6.91), or 3.5 standard deviations of normal(0, 2). The derived prior changes with the units in the same way, because on the concentration axis g and r are also multiplied by u, which lowers its mean by ln u and leaves its standard deviation unchanged. On a log axis whose offset is in the units of the concentrations, the fitted axis, and therefore the prior, does not change with the units.</p>
-<div class="cell" data-tbl-cap="**Table S1.** Band of widths of the decline (the interval over which the curve falls from 90% to 10% of its range) to which the 95% interval of each derived prior maps, by design. The band runs from ln 9 × g/c to ln 9 × r on the fitted axis.">
+<div class="cell" data-tbl-cap="**Table S6.** Band of widths of the decline (the interval over which the curve falls from 90% to 10% of its range) to which the 95% interval of each derived prior maps, by design. The band runs from ln 9 × g/c to ln 9 × r on the fitted axis.">
 <div class="cell-output-display">
 <table class="caption-top table table-sm table-striped small">
-<caption><strong>Table S1.</strong> Band of widths of the decline (the interval over which the curve falls from 90% to 10% of its range) to which the 95% interval of each derived prior maps, by design. The band runs from ln 9 × g/c to ln 9 × r on the fitted axis.</caption>
+<caption><strong>Table S6.</strong> Band of widths of the decline (the interval over which the curve falls from 90% to 10% of its range) to which the 95% interval of each derived prior maps, by design. The band runs from ln 9 × g/c to ln 9 × r on the fitted axis.</caption>
 <colgroup>
 <col style="width: 21%">
 <col style="width: 18%">
@@ -2361,10 +3051,10 @@ all set: its 24 equations.
 </table>
 </div>
 </div>
-<div class="cell" data-tbl-cap="**Table S2.** Derived priors on `beta` by equation, design and level, at the uneven design with two replicates and the geometric design with three. K is the width of the decline at `beta` = 0. The equations of the `decline` set not listed kept the priors of the default set.">
+<div class="cell" data-tbl-cap="**Table S7.** Derived priors on `beta` by equation, design and level, at the uneven design with two replicates and the geometric design with three. K is the width of the decline at `beta` = 0. The equations of the `decline` set not listed kept the priors of the default set.">
 <div class="cell-output-display">
 <table class="caption-top table table-sm table-striped small">
-<caption><strong>Table S2.</strong> Derived priors on <code>beta</code> by equation, design and level, at the uneven design with two replicates and the geometric design with three. K is the width of the decline at <code>beta</code> = 0. The equations of the <code>decline</code> set not listed kept the priors of the default set.</caption>
+<caption><strong>Table S7.</strong> Derived priors on <code>beta</code> by equation, design and level, at the uneven design with two replicates and the geometric design with three. K is the width of the decline at <code>beta</code> = 0. The equations of the <code>decline</code> set not listed kept the priors of the default set.</caption>
 <colgroup>
 <col style="width: 34%">
 <col style="width: 4%">
@@ -2416,11 +3106,11 @@ all set: its 24 equations.
 <section id="s8-sensitivity-analyses" class="level2">
 <h2 class="anchored" data-anchor-id="s8-sensitivity-analyses">S8 Sensitivity analyses</h2>
 <p>Four analyses varied the weighting method, the equation set, the dispersion of the negative binomial response and the prior on <code>beta</code>, at designs with a partial decline. To determine whether the results depend on the weighting method, the fits at the uneven design with two replicates under the regularising set and the geometric design with three under the default set (300 datasets) were weighted again with stacking weights <span class="citation" data-cites="yao2018">(<a href="#ref-yao2018" role="doc-biblioref">Yao et al. 2018</a>)</span>, computed with <code>loo::stacking_weights()</code> from the same pointwise elpd, and averaged under each limit over the equations retained. The <code>all</code> set of 24 equations was fitted to the datasets of the uneven design with two replicates and the geometric design with three, and the noisy negative binomial design was compared with a design with a shape of 900 (section S6). The normal(0, 5) prior on <code>beta</code> allows curves far steeper than a design can resolve, and a fixed narrower prior would exclude different curves in different concentration units. Priors on <code>beta</code> were therefore derived from each design, at a strict and a moderate level, as normal distributions whose 95% intervals map onto a band of widths of the decline set by the smallest gap between tested concentrations and by the tested range (section S7). Both levels were fitted without the refit, under the default set, at the uneven design with two replicates and the geometric design with three (50 datasets per curve).</p>
-<p>With stacking weights, the default limit still overestimated the EC50 of the threshold curve at both designs (Table S3; Figure S6). Fitting the 24-equation <code>all</code> set changed the median errors with no limit and with the 20% limit by no more than 3 percentage points from those of the <code>decline</code> set fitted to the same datasets, for both curves and prior sets. The negative binomial design with the records’ dispersion had a coefficient of variation of 0.25 at the control mean, against 0.05 with a shape of 900. Its N(S)EC was overestimated by 84–172% under the three limits and both prior sets, whereas its EC10 and EC50 errors with no limit were −6% to +3%, and with a shape of 900 the N(S)EC errors were close to those of the other families (Figure S2). This error therefore appears to come from the noise of the data, not from the negative binomial family. At both designs the priors on <code>beta</code> derived from the design reduced the weight removed by the default limit and the size of the N(S)EC error at that limit (Figure S7). However, with no limit their median N(S)EC errors were −11% to −8% at the uneven design and −23% to −17% at the geometric design, against −1% and −10% under normal(0, 5).</p>
-<div class="cell" data-tbl-cap="**Table S3.** Median weight removed at the default limit and median errors of the N(S)EC and EC50 of the threshold curve in the sensitivity analyses, each with the analysis it is compared with. The second column gives the design and prior set. The derived priors on `beta` were fitted without the refit, and the other rows are with the refit.">
+<p>With stacking weights, the default limit still overestimated the EC50 of the threshold curve at both designs (Table S8; Figure S6). Fitting the 24-equation <code>all</code> set changed the median errors with no limit and with the 20% limit by no more than 3 percentage points from those of the <code>decline</code> set fitted to the same datasets, for both curves and prior sets. The negative binomial design with the records’ dispersion had a coefficient of variation of 0.25 at the control mean, against 0.05 with a shape of 900. Its N(S)EC was overestimated by 84–172% under the three limits and both prior sets, whereas its EC10 and EC50 errors with no limit were −6% to +3%, and with a shape of 900 the N(S)EC errors were close to those of the other families (Figure S2). This error therefore appears to come from the noise of the data, not from the negative binomial family. At both designs the priors on <code>beta</code> derived from the design reduced the weight removed by the default limit and the size of the N(S)EC error at that limit (Figure S7). However, with no limit their median N(S)EC errors were −11% to −8% at the uneven design and −23% to −17% at the geometric design, against −1% and −10% under normal(0, 5).</p>
+<div class="cell" data-tbl-cap="**Table S8.** Median weight removed at the default limit and median errors of the N(S)EC and EC50 of the threshold curve in the sensitivity analyses, each with the analysis it is compared with. The second column gives the design and prior set. The derived priors on `beta` were fitted without the refit, and the other rows are with the refit.">
 <div class="cell-output-display">
 <table class="caption-top table table-sm table-striped small">
-<caption><strong>Table S3.</strong> Median weight removed at the default limit and median errors of the N(S)EC and EC50 of the threshold curve in the sensitivity analyses, each with the analysis it is compared with. The second column gives the design and prior set. The derived priors on <code>beta</code> were fitted without the refit, and the other rows are with the refit.</caption>
+<caption><strong>Table S8.</strong> Median weight removed at the default limit and median errors of the N(S)EC and EC50 of the threshold curve in the sensitivity analyses, each with the analysis it is compared with. The second column gives the design and prior set. The derived priors on <code>beta</code> were fitted without the refit, and the other rows are with the refit.</caption>
 <colgroup>
 <col style="width: 15%">
 <col style="width: 21%">
@@ -2631,40 +3321,768 @@ all set: its 24 equations.
 </section>
 <section id="s9-records-and-their-refits" class="level2">
 <h2 class="anchored" data-anchor-id="s9-records-and-their-refits">S9 Records and their refits</h2>
-<p>Each record was refitted with the formula, family, link, equation set, trials and sampler settings of its fit in the reanalysis, and with any prior entry that the reanalysis had supplied, such as a prior on <code>top</code> built from a reported control, so that only the prior set changed.</p>
+<p>Each record was refitted with the formula, family, link, equation set, trials and sampler settings of its fit in the reanalysis, and with any prior entry that the reanalysis had supplied, such as a prior on <code>top</code> built from a reported control, so that only the prior set changed (Table S9).</p>
+<p>The reanalysis had fitted every record at the sampler defaults of <code>bnec()</code> and with the identity link, and six records (R14, R22, R27, R32, R42, R45) kept its setting <code>asymptote_observed = FALSE</code>. It had supplied a prior entry for <code>top</code> in two records (R38 and R47), and in every refit under either set each other prior entry equalled that of <code>get_priors()</code> for the set. The fits of record n were given the index 600 + n under the default set and 660 + n under the regularising set. Because the data of a record are fixed, only its fit seed, 1000 × index + 1, and the weight seeds of dataset 1 of that index were set (section S11).</p>
 <p>After the refit, 38 equation fits in 11 records, under their own prior sets, were more than 20% divergent. Of these, four also failed the Rhat or ESS criteria, and 31 of the other 34 were equations with a lower asymptote.</p>
 <p>As a check, our first fits of the records under their own prior sets were compared with the reanalysis’s fits, equation by equation. The median absolute difference was 1.0% in the NEC or NSEC and 0.3% in the EC10. However, 73 of the 724 equations, in 25 records, differed by more than 10% in at least one of the NEC or NSEC, the EC10 and the EC50. Of the 271 equations whose two fits both converged without divergent transitions, seven differed, against 66 of the other 453, so the differences appear to be concentrated in poorly sampled fits. Each of our fits changed both the seed and the version of <code>bayesnec</code>, so these data cannot separate the two.</p>
-<!--
-To write; no runs needed. For each record (R01 to R51): family, link, axis,
-equation set, trials and sampler settings kept from the reanalysis's fit; the
-prior entries the reanalysis supplied and kept under both sets; the fit seeds
-(600 + record number for the default set, 660 + record number for the
-regularising set).
--->
+<div class="cell" data-tbl-cap="**Table S9.** The records and the settings of their fits kept from the reanalysis. Trials are the median number per observation, for the binomial and beta-binomial records. The axis `log1p(conc / offset)` is the log axis of section S2. The prior set is the one the reanalysis chose, under which the article reports the record. The seeds are those of our fits under each set.">
+<div class="cell-output-display">
+<table class="caption-top table table-sm table-striped small">
+<caption><strong>Table S9.</strong> The records and the settings of their fits kept from the reanalysis. Trials are the median number per observation, for the binomial and beta-binomial records. The axis <code>log1p(conc / offset)</code> is the log axis of section S2. The prior set is the one the reanalysis chose, under which the article reports the record. The seeds are those of our fits under each set.</caption>
+<colgroup>
+<col style="width: 4%">
+<col style="width: 12%">
+<col style="width: 15%">
+<col style="width: 8%">
+<col style="width: 10%">
+<col style="width: 19%">
+<col style="width: 12%">
+<col style="width: 15%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Record</th>
+<th style="text-align: left;">Family</th>
+<th style="text-align: left;">Fitted axis</th>
+<th style="text-align: left;">Equation set</th>
+<th style="text-align: right;">Trials (median)</th>
+<th style="text-align: left;">Prior set of the reanalysis</th>
+<th style="text-align: right;">Seed, default set</th>
+<th style="text-align: right;">Seed, regularising set</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">R01</td>
+<td style="text-align: left;">Negative binomial</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>all</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Regularising</td>
+<td style="text-align: right;">601001</td>
+<td style="text-align: right;">661001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R02</td>
+<td style="text-align: left;">Gaussian</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Regularising</td>
+<td style="text-align: right;">602001</td>
+<td style="text-align: right;">662001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R03</td>
+<td style="text-align: left;">Gamma</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Regularising</td>
+<td style="text-align: right;">603001</td>
+<td style="text-align: right;">663001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R04</td>
+<td style="text-align: left;">Gaussian</td>
+<td style="text-align: left;">Concentration</td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Regularising</td>
+<td style="text-align: right;">604001</td>
+<td style="text-align: right;">664001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R05</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;">Concentration</td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">60</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">605001</td>
+<td style="text-align: right;">665001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R06</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;">Concentration</td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">150</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">606001</td>
+<td style="text-align: right;">666001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R07</td>
+<td style="text-align: left;">Beta-binomial</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">50</td>
+<td style="text-align: left;">Regularising</td>
+<td style="text-align: right;">607001</td>
+<td style="text-align: right;">667001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R08</td>
+<td style="text-align: left;">Gaussian</td>
+<td style="text-align: left;">Concentration</td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">608001</td>
+<td style="text-align: right;">668001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R09</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;">Concentration</td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">10</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">609001</td>
+<td style="text-align: right;">669001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R10</td>
+<td style="text-align: left;">Beta-binomial</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">100</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">610001</td>
+<td style="text-align: right;">670001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R11</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">15</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">611001</td>
+<td style="text-align: right;">671001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R12</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;">Concentration</td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">60</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">612001</td>
+<td style="text-align: right;">672001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R13</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">15</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">613001</td>
+<td style="text-align: right;">673001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R14</td>
+<td style="text-align: left;">Beta-binomial</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">100</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">614001</td>
+<td style="text-align: right;">674001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R15</td>
+<td style="text-align: left;">Gaussian</td>
+<td style="text-align: left;">Concentration</td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Regularising</td>
+<td style="text-align: right;">615001</td>
+<td style="text-align: right;">675001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R16</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>all</code></td>
+<td style="text-align: right;">4</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">616001</td>
+<td style="text-align: right;">676001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R17</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">200</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">617001</td>
+<td style="text-align: right;">677001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R18</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">60</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">618001</td>
+<td style="text-align: right;">678001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R19</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">10</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">619001</td>
+<td style="text-align: right;">679001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R20</td>
+<td style="text-align: left;">Negative binomial</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">620001</td>
+<td style="text-align: right;">680001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R21</td>
+<td style="text-align: left;">Negative binomial</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>all</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">621001</td>
+<td style="text-align: right;">681001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R22</td>
+<td style="text-align: left;">Beta-binomial</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">96</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">622001</td>
+<td style="text-align: right;">682001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R23</td>
+<td style="text-align: left;">Beta-binomial</td>
+<td style="text-align: left;">Concentration</td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">150</td>
+<td style="text-align: left;">Regularising</td>
+<td style="text-align: right;">623001</td>
+<td style="text-align: right;">683001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R24</td>
+<td style="text-align: left;">Gaussian</td>
+<td style="text-align: left;">Concentration</td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Regularising</td>
+<td style="text-align: right;">624001</td>
+<td style="text-align: right;">684001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R25</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">80</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">625001</td>
+<td style="text-align: right;">685001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R26</td>
+<td style="text-align: left;">Gaussian</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">626001</td>
+<td style="text-align: right;">686001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R27</td>
+<td style="text-align: left;">Gamma</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">627001</td>
+<td style="text-align: right;">687001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R28</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">60</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">628001</td>
+<td style="text-align: right;">688001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R29</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">15</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">629001</td>
+<td style="text-align: right;">689001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R30</td>
+<td style="text-align: left;">Gamma</td>
+<td style="text-align: left;">Concentration</td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">630001</td>
+<td style="text-align: right;">690001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R31</td>
+<td style="text-align: left;">Gaussian</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>all</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Regularising</td>
+<td style="text-align: right;">631001</td>
+<td style="text-align: right;">691001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R32</td>
+<td style="text-align: left;">Gamma</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">632001</td>
+<td style="text-align: right;">692001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R33</td>
+<td style="text-align: left;">Negative binomial</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Regularising</td>
+<td style="text-align: right;">633001</td>
+<td style="text-align: right;">693001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R34</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">20</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">634001</td>
+<td style="text-align: right;">694001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R35</td>
+<td style="text-align: left;">Gaussian</td>
+<td style="text-align: left;">Concentration</td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">635001</td>
+<td style="text-align: right;">695001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R36</td>
+<td style="text-align: left;">Gaussian</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">636001</td>
+<td style="text-align: right;">696001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R37</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;">Concentration</td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">150</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">637001</td>
+<td style="text-align: right;">697001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R38</td>
+<td style="text-align: left;">Gamma</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Regularising</td>
+<td style="text-align: right;">638001</td>
+<td style="text-align: right;">698001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R39</td>
+<td style="text-align: left;">Gaussian</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>all</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">639001</td>
+<td style="text-align: right;">699001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R40</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;">Concentration</td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">150</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">640001</td>
+<td style="text-align: right;">700001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R41</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;">Concentration</td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">12</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">641001</td>
+<td style="text-align: right;">701001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R42</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">20</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">642001</td>
+<td style="text-align: right;">702001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R43</td>
+<td style="text-align: left;">Gamma</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">643001</td>
+<td style="text-align: right;">703001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R44</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;">Concentration</td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">150</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">644001</td>
+<td style="text-align: right;">704001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R45</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">182.5</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">645001</td>
+<td style="text-align: right;">705001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R46</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;">Concentration</td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">12</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">646001</td>
+<td style="text-align: right;">706001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R47</td>
+<td style="text-align: left;">Gamma</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Regularising</td>
+<td style="text-align: right;">647001</td>
+<td style="text-align: right;">707001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R48</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;">Concentration</td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">150</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">648001</td>
+<td style="text-align: right;">708001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R49</td>
+<td style="text-align: left;">Gamma</td>
+<td style="text-align: left;"><code>log1p(conc / offset)</code></td>
+<td style="text-align: left;"><code>all</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Regularising</td>
+<td style="text-align: right;">649001</td>
+<td style="text-align: right;">709001</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">R50</td>
+<td style="text-align: left;">Gaussian</td>
+<td style="text-align: left;">Concentration</td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">650001</td>
+<td style="text-align: right;">710001</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">R51</td>
+<td style="text-align: left;">Binomial</td>
+<td style="text-align: left;">Concentration</td>
+<td style="text-align: left;"><code>decline</code></td>
+<td style="text-align: right;">150</td>
+<td style="text-align: left;">Default</td>
+<td style="text-align: right;">651001</td>
+<td style="text-align: right;">711001</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
 </section>
 <section id="s10-the-ecxll5-refits-and-the-package-commit" class="level2">
 <h2 class="anchored" data-anchor-id="s10-the-ecxll5-refits-and-the-package-commit">S10 The ecxll5 refits and the package commit</h2>
-<p>When 12 stored datasets were refitted in full at the production commit, the 312 fits of the equations other than <code>ecxll5</code> had identical draws, and the averages assembled with the refitted <code>ecxll5</code> were within 0.002 of the full refits for the EC10.</p>
-<!--
-To write; no runs needed. The defect of ecxll5 at bd160b83 (bayesnec #600)
-and its correction at d7dc65e8; the refit of ecxll5 in every stored dataset
-with its original seed and fixed priors, with and without the refit at a
-higher adapt_delta, and of the stored ecxll5 SBC cells in full; the sample
-check (data/recfit/sample_check.rds): the whole sets refitted, identical
-draws, NUTS diagnostics and pointwise LOO elpd of the other equations, and the
-agreement of the reassembled averages. TODO: confirm when implemented: the
-check against the version released to CRAN, if it differs.
--->
+<p>At commit bd160b83 of <code>bayesnec</code>, the Stan code of <code>ecxll5</code> computed 1 + exp(z), where z = exp(<code>beta</code>) × (x − <code>ec50</code>), to the power exp(<code>f</code>) with the function <code>pow()</code>. Where the initial values drawn for a chain made this power overflow, Stan rejected the chain because the gradient at its start was not finite, the fit of <code>ecxll5</code> failed, and <code>bnec()</code> averaged the other equations without it (<code>bayesnec</code> issue 600). At commit d7dc65e8 the same curve is written as exp(−exp(<code>f</code>) × log1p(exp(z))), which changes neither the model nor its priors. The stored datasets are the 1,200 datasets of the 11 designs that were first fitted at bd160b83, each under one prior set. At that commit <code>ecxll5</code> had failed to fit in 237 of the 800 stored datasets under the default set and in none of the 400 under the regularising set.</p>
+<p>In each stored dataset, <code>ecxll5</code> alone was fitted again at d7dc65e8 with the dataset’s fit seed and the priors fixed for its scenario, and was refitted with the settings of the refit where it failed the default limit or the Rhat or ESS criteria. The averages without and with the refit were then recomputed under every limit, with the dataset’s own weight seeds, from the stored fits of the other equations and the new fits of <code>ecxll5</code>. <code>ecxll5</code> fitted in every stored dataset, and where it had also fitted at bd160b83, the median divergent share of its first fit fell from 41% to 22% under the default set and from 17% to 13% under the regularising set. The three SBC cells of <code>ecxll5</code> first fitted at bd160b83, at the uneven design with two replicates under the regularising set and at the geometric designs with three replicates and a partial or a complete decline under the default set, were fitted again in full, all 1,500 draws with their second fits. Their prior draws and prior entries were identical to those of the first runs. The simulated data were identical in 825 draws and differed in the others by at most 4 × 10<sup>−11</sup>, because the corrected curve is evaluated in another form, and the collation accepts such differences for <code>ecxll5</code> only.</p>
+<p>Before these refits, 12 stored datasets were fitted again in full at d7dc65e8, without and with the refit: three each, all with a partial decline, of the threshold curve at the uneven design with two replicates under the regularising set and, under the default set, of the threshold curve at the geometric design with three replicates, the smooth curve at the wide design and the smooth curve at the geometric binomial design. In three of them <code>ecxll5</code> had failed at bd160b83. The 312 fits of the other equations had draws, NUTS diagnostics and pointwise LOO elpd identical to the stored fits, and the same equations were refitted. <code>ecxll5</code> fitted alone had the draws of <code>ecxll5</code> fitted in the set, and so had started from the same initial values. The averages reassembled from the stored fits and the refitted <code>ecxll5</code> differed from those of the whole sets by at most 0.002 in the N(S)EC, EC10 and EC50, on the scale of the highest tested concentration, and by at most 0.009 in the weight removed. The unscreened pseudo-BMA weights are drawn with the Bayesian bootstrap, and for the reassembled sets they were drawn from the random number generator in a different order from the whole sets. These weights enter the weight removed under every limit and the average under a limit that excludes no equation, where the largest differences in the estimates arose.</p>
+<!-- TODO: confirm when implemented: the check against the version released to CRAN, if it differs. -->
 </section>
 <section id="s11-seeds-provenance-and-computing" class="level2">
 <h2 class="anchored" data-anchor-id="s11-seeds-provenance-and-computing">S11 Seeds, provenance and computing</h2>
-<!--
-To write; no runs needed. The seed index of every simulated design and SBC
-cell reported in the article, the formulas of the data, fit, weight and
-second-fit seeds, and the seed audit (analysis/seed_audit.R). The container
-image and its SHA-256, the bayesnec libraries, the guards of the collation
-scripts, and the job identifiers and compendium commits of each run.
--->
+<p>Each scenario, a combination of curve, design and prior set, has an index that no other scenario uses, each SBC cell has a cell index that no other cell uses, and every seed was computed from an index (Table S10). Dataset r of a scenario, where r = 0 is the dataset from which its priors were fixed, was simulated with the seed 1000 × data index + r and fitted with the seed 1000 × fit index + r, and each refit was made with the seed of its first fit. Both indices are the scenario’s own, with two exceptions. At each design the datasets were simulated once, with the index of the scenario under one prior set, and were fitted under the other set with the fit seeds of that set’s scenario. The scenarios of the <code>all</code> set and those with derived priors on <code>beta</code> were fitted to the datasets of the scenario of the <code>decline</code> set with which each is compared, with that scenario’s fit seeds. The average of dataset r under each limit was computed with the seed 5 × 10<sup>8</sup> + 10<sup>5</sup> × index + 100 × r + 10 × route + k, where route is 1 without and 2 with the refit and k is a different value for each of the 11 limits (1–5 and 51–56). This seed sets the Bayesian bootstrap of the pseudo-BMA weights and the selection of the draws mixed into the average under a limit that excludes an equation. The averages with stacking weights were computed with the same seeds plus 10<sup>8</sup>. Draw i of an SBC cell was simulated with the seed 7 × 10<sup>8</sup> + 10<sup>4</sup> × cell index + i and fitted with 8 × 10<sup>8</sup> + 10<sup>4</sup> × cell index + i, its second fit was made with the seed of the first plus 7 × 10<sup>8</sup>, and the prior draws of the cell were made with 9 × 10<sup>8</sup> + cell index.</p>
+<p>The seed audit (<code>analysis/seed_audit.R</code>) rebuilds from the code every scenario and SBC cell of the compendium, including those not in the article, with every seed each uses: 163 scenarios, 112 SBC cells and 102 record refits. It checks that no two scenarios and no two SBC cells share an index, that no record refit takes the index of a scenario, that no seed value serves two datasets, draws or purposes apart from the sharing described above, and that the indices and seeds recorded in the 13 collated tables equal those of the code. It found 260,184 distinct seed values, none serving two purposes, and all 325,204 recorded seeds and indices equal to the code’s.</p>
+<p>The fits were made on the computing cluster in the container image of the reanalysis that supplied the records, which fixes R, CmdStan and every package except <code>bayesnec</code>, and each fitting task stopped unless the SHA-256 of the image was c2a7b74f9bec3f9bdb8150503c5dd4fd53f8c3d7e7df905d7d46945bca46ff45. Each <code>bayesnec</code> commit was installed in a library of its own from an archive of the commit, and the commit was checked when the library was installed. The first fits of the stored datasets and of the SBC cells at the uneven design with two replicates under the regularising set, the geometric designs with three replicates under the default set and the binomial design with one replicate were made at bd160b83 (section S10). Every other fit reported in the article was made at d7dc65e8, and both commits are in branches of the <code>bayesnec</code> repository on GitHub. The <code>bayesnec</code> commit, the compendium commit from which the code was deployed with the number of files under <code>R/</code>, <code>hpc/</code> and <code>data/</code> that were changed or new against that commit, and the host and job identifier of the task are recorded with each output. The commits are kept in every collated table except that of the records. The deployed code equalled its commit in every deployment except four, in which one to six files differed. These made the first fits of the uneven design with two replicates and a complete decline, of the uneven designs with three replicates and of four designs not reported in the article.</p>
+<p>The collation scripts stop before writing a table where an output differs from the current definitions, with the checks in <code>R/guard.R</code>. They compare the scenario fields stored with each output, such as its index, prior set, axis and true curve, and its true values and its data, fit and weight seeds with those the code gives, and they rebuild each simulated dataset and compare it with the stored data. For an SBC draw they check that the true values are the cell’s prior draw and that the data are rebuilt from them and the data seed. They also stop on an output fitted at a <code>bayesnec</code> commit that its analysis does not allow, on a cell with more or fewer datasets or draws than specified, and on a verdict under a limit that differs from the verdict recomputed from the stored diagnostics. The collation of the records checks the commit, seed, data, family and prior entries of each refit. The article and this supplement compute their results from the collated tables in <code>data/</code> with the code in <code>R/</code> when they are rendered, a check stops the render where a statement that depends on the data is no longer true, and the seed audit is run with each render of this supplement.</p>
+<div class="cell" data-tbl-cap="**Table S10.** Seed indices of the designs and SBC cells reported in the article. A model-average entry gives the index of the threshold curve&#39;s scenario, and the smooth curve&#39;s scenario takes the next index, as do its data and fit indices. Where a scenario fitted the datasets or took the fit seeds of another, that scenario&#39;s index follows in parentheses. An SBC entry gives the cell indices of `nec4param`, `ecx4param`, `ecxll4`, `ecxll5`, `ecxwb1`, `ecxwb2` and `ecxexp` in that order, and at the binomial design those of `nec4param`, `ecxll4`, `ecxll3`, `nec3param` and `ecxsigm`.">
+<div class="cell-output-display">
+<table class="caption-top table table-sm table-striped small">
+<caption><strong>Table S10.</strong> Seed indices of the designs and SBC cells reported in the article. A model-average entry gives the index of the threshold curve’s scenario, and the smooth curve’s scenario takes the next index, as do its data and fit indices. Where a scenario fitted the datasets or took the fit seeds of another, that scenario’s index follows in parentheses. An SBC entry gives the cell indices of <code>nec4param</code>, <code>ecx4param</code>, <code>ecxll4</code>, <code>ecxll5</code>, <code>ecxwb1</code>, <code>ecxwb2</code> and <code>ecxexp</code> in that order, and at the binomial design those of <code>nec4param</code>, <code>ecxll4</code>, <code>ecxll3</code>, <code>nec3param</code> and <code>ecxsigm</code>.</caption>
+<colgroup>
+<col style="width: 26%">
+<col style="width: 6%">
+<col style="width: 21%">
+<col style="width: 11%">
+<col style="width: 19%">
+<col style="width: 13%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Design</th>
+<th style="text-align: left;">True decline</th>
+<th style="text-align: left;">Default set</th>
+<th style="text-align: left;">Regularising set</th>
+<th style="text-align: left;">SBC cells, default set</th>
+<th style="text-align: left;">SBC cells, regularising set</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Uneven, 2 replicates</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: left;">501 (data 101)</td>
+<td style="text-align: left;">101</td>
+<td style="text-align: left;">561–567</td>
+<td style="text-align: left;">1–7</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Uneven, 2 replicates, derived priors on <code>beta</code></td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: left;">361 strict, 365 moderate (data 101, fit 501)</td>
+<td style="text-align: left;">–</td>
+<td style="text-align: left;">–</td>
+<td style="text-align: left;">–</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Uneven, 3 replicates</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: left;">203</td>
+<td style="text-align: left;">505 (data 203)</td>
+<td style="text-align: left;">–</td>
+<td style="text-align: left;">–</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Uneven, 2 replicates, all equations</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: left;">341 (data 101, fit 501)</td>
+<td style="text-align: left;">345 (data and fit 101)</td>
+<td style="text-align: left;">–</td>
+<td style="text-align: left;">–</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Geometric, 2 replicates</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: left;">509 (data 225)</td>
+<td style="text-align: left;">225</td>
+<td style="text-align: left;">–</td>
+<td style="text-align: left;">–</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Geometric, 3 replicates</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: left;">223</td>
+<td style="text-align: left;">511 (data 223)</td>
+<td style="text-align: left;">201–207</td>
+<td style="text-align: left;">568–574</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Geometric, 3 replicates, derived priors on <code>beta</code></td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: left;">363 strict, 367 moderate (data and fit 223)</td>
+<td style="text-align: left;">–</td>
+<td style="text-align: left;">–</td>
+<td style="text-align: left;">–</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Geometric, 3 replicates, all equations</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: left;">343 (data and fit 223)</td>
+<td style="text-align: left;">347 (data 223, fit 511)</td>
+<td style="text-align: left;">–</td>
+<td style="text-align: left;">–</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Geometric, 3 replicates, Gamma</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: left;">229</td>
+<td style="text-align: left;">515 (data 229)</td>
+<td style="text-align: left;">–</td>
+<td style="text-align: left;">–</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Geometric, 3 replicates, binomial</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: left;">233</td>
+<td style="text-align: left;">521 (data 233)</td>
+<td style="text-align: left;">–</td>
+<td style="text-align: left;">–</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Geometric, 3 replicates, beta-binomial</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: left;">323</td>
+<td style="text-align: left;">327 (data 323)</td>
+<td style="text-align: left;">755–761</td>
+<td style="text-align: left;">762–768</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Geometric, 3 replicates, negative binomial (low noise)</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: left;">329</td>
+<td style="text-align: left;">331 (data 329)</td>
+<td style="text-align: left;">–</td>
+<td style="text-align: left;">–</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Geometric, 3 replicates, negative binomial (noisy)</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: left;">321</td>
+<td style="text-align: left;">325 (data 321)</td>
+<td style="text-align: left;">741–747</td>
+<td style="text-align: left;">748–754</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Wide, 3 replicates, Gamma</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: left;">221</td>
+<td style="text-align: left;">517 (data 221)</td>
+<td style="text-align: left;">–</td>
+<td style="text-align: left;">–</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Dense, 3 replicates</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: left;">301</td>
+<td style="text-align: left;">523 (data 301)</td>
+<td style="text-align: left;">314–320</td>
+<td style="text-align: left;">–</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Fine, 3 replicates</td>
+<td style="text-align: left;">Partial</td>
+<td style="text-align: left;">381</td>
+<td style="text-align: left;">527 (data 381)</td>
+<td style="text-align: left;">–</td>
+<td style="text-align: left;">–</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Uneven, 2 replicates</td>
+<td style="text-align: left;">Complete</td>
+<td style="text-align: left;">503 (data 201)</td>
+<td style="text-align: left;">201</td>
+<td style="text-align: left;">–</td>
+<td style="text-align: left;">–</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Uneven, 3 replicates</td>
+<td style="text-align: left;">Complete</td>
+<td style="text-align: left;">209</td>
+<td style="text-align: left;">507 (data 209)</td>
+<td style="text-align: left;">–</td>
+<td style="text-align: left;">–</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Geometric, 3 replicates</td>
+<td style="text-align: left;">Complete</td>
+<td style="text-align: left;">227</td>
+<td style="text-align: left;">513 (data 227)</td>
+<td style="text-align: left;">208–214</td>
+<td style="text-align: left;">–</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Dense, 3 replicates</td>
+<td style="text-align: left;">Complete</td>
+<td style="text-align: left;">303</td>
+<td style="text-align: left;">525 (data 303)</td>
+<td style="text-align: left;">–</td>
+<td style="text-align: left;">–</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Fine, 3 replicates</td>
+<td style="text-align: left;">Complete</td>
+<td style="text-align: left;">383</td>
+<td style="text-align: left;">529 (data 383)</td>
+<td style="text-align: left;">–</td>
+<td style="text-align: left;">–</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Geometric, 1 replicate, binomial</td>
+<td style="text-align: left;">Complete</td>
+<td style="text-align: left;">231</td>
+<td style="text-align: left;">519 (data 231)</td>
+<td style="text-align: left;">101–105 (15 trials), 111–115 (60 trials)</td>
+<td style="text-align: left;">–</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
 </section>
 <section id="s12-record-of-ai-use" class="level2">
 <h2 class="anchored" data-anchor-id="s12-record-of-ai-use">S12 Record of AI use</h2>

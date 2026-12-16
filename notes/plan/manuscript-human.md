@@ -30,7 +30,10 @@ calibration at 20% (`notes/results-to-date.md`):
    said that keeping them never made an average worse, which was wrong.
    Divergent fits have miscalibrated curve parameters, such as the steepness
    `beta`, and slightly narrow single-equation EC intervals, whose
-   coverage falls gradually with the divergent share. `ecxexp` with count data
+   coverage falls gradually with the divergent share. In about half the
+   calibration fits the true EC10 was beyond the tested range, where the
+   coverage is close to nominal by construction; in the other fits the EC
+   coverage was 92–95% up to 20% divergent and about 90% above 40%. `ecxexp` with count data
    was badly miscalibrated when 25–40% divergent, although no such fit occurred
    in the simulated averages or the records.
 3. The article recommends refitting failing equations and then dropping only
@@ -121,6 +124,26 @@ journal's limit of six figures:
 - The abstract counts the limits as the Methods do: eleven, ten on the
   divergent share from zero to 20% and one without a limit. It had read as
   eleven limits and no limit.
+
+The supplement was completed on 15 December 2026 from the code and the
+collated tables, with no new runs. Only the record of AI use waits for RF.
+Checking the article against the code while writing it changed these
+statements in the article:
+- The calibration results now give the coverage of the EC10 and EC50 separately
+  for fits with fewer than half their posterior draws beyond the tested range. About half the
+  true EC10 values were beyond that range, and those fits are covered close to
+  94% whatever the sampler does, so the pooled coverage looked flatter than it
+  is. In the other fits the coverage was slightly below 94% from about 1%
+  divergent and about 90% above 40%. The recommendation is unchanged.
+- The negative binomial and beta-binomial designs were fitted to the same 13
+  equations as the Gamma and binomial designs, and the full equation set adds
+  `necsigm` as well as the eight hormesis equations.
+- The priors were fixed separately for each curve, and the description of the
+  regularising set gives how it centres and narrows the priors on `top` and
+  `bot`.
+- The seeds: each combination of curve, design and prior set has its own
+  index, but the two prior sets at a design, and the full-set and derived-prior
+  fits, use the datasets of the fits they are compared with.
 
 The target journal is *Environmental Toxicology and Chemistry* (RF,
 2026-11-24; options in `notes/journal_options.md`). Its original articles are
