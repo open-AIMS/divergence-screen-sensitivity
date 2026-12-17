@@ -850,6 +850,21 @@ made in implementing it, each with its reason:
   precaution against fits such as `ecxexp` with count data at 25–40%
   divergent; the evidence supports about 10–25% and does not single out 20%;
   limits below 5% made the averages worse.
+- Narrow single-fit EC intervals against the recommendation (RF, 2026-12-17):
+  with `p_cens` < 0.5 under the default set, EC coverage is 93.5–94.9% in the
+  bands to 1% (`civ(ecq, bins[1:3], FALSE)`) and 92.0–92.9% from 1% to 20%
+  (`bins[4:6]`), guarded so that every band from 1% to 20% is below every band
+  to 1%. The model-averaged EC10 and range EC50 intervals (`by_lim$covered`,
+  refit route) cover 90.9–93.4% at 0.125% and 98.0–98.5% from 2% to no limit
+  (`cov_ec0`, `cov_ec2` in `res-limits`; `ab_cov` in the abstract chunk;
+  both guarded against 95%). The recommendation is kept. The abstract, the
+  `res-limits` sentence on Figure 3B, the censoring paragraph of `res-sbc`,
+  the Discussion's calibration and limit paragraphs and the recommendation
+  paragraph (an equation used on its own above about 1% divergent) state the
+  trade-off. The pooled finer-band sentence now says the decline *above 20%*
+  appears gradual, because the censoring split shows a step at about 1%.
+  The same changes were made to `notes/bayesnec-article-draft.md`, as typed
+  numbers.
 - Shortened after RF's second review (RF, 2026-12-14), to a target of about
   7,000 words before the references: Table 2 (`tbl-paired`, chunk after
   `res-average`) gives the paired comparisons with no limit; the
@@ -904,7 +919,9 @@ made in implementing it, each with its reason:
     the truth; grouping by the truth was rejected because it biases SBC
     coverage. Results paragraph added, and one Discussion sentence (candidate
     mechanism: divergent draws omit the steepest curves, as for `beta`). The
-    abstract's "close to calibrated up to 20%" is kept.
+    abstract's "close to calibrated up to 20%" is kept, followed since
+    2026-12-17 by a sentence on the narrow intervals from about 1% and the
+    model-averaged coverage.
   - The count families were fitted to the same 13 equations as Gamma and
     binomial (guard on `ft$eq`); the `all` set adds the eight hormesis
     equations and `necsigm` (`all_other`).

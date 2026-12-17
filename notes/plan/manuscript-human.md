@@ -29,18 +29,25 @@ calibration at 20% (`notes/results-to-date.md`):
    limit gave the larger error in 116, by up to 189 points. An earlier draft
    said that keeping them never made an average worse, which was wrong.
    Divergent fits have miscalibrated curve parameters, such as the steepness
-   `beta`, and slightly narrow single-equation EC intervals, whose
-   coverage falls gradually with the divergent share. In about half the
+   `beta`, and slightly narrow single-equation EC intervals. In about half the
    calibration fits the true EC10 was beyond the tested range, where the
-   coverage is close to nominal by construction; in the other fits the EC
-   coverage was 92–95% up to 20% divergent and about 90% above 40%. `ecxexp` with count data
+   coverage is close to nominal by construction. In the other fits the EC
+   coverage was 93.5–94.9% up to 1% divergent, 92.0–92.9% from 1% to 20%
+   and about 90% above 40%, against the 94% expected. `ecxexp` with count data
    was badly miscalibrated when 25–40% divergent, although no such fit occurred
    in the simulated averages or the records.
 3. The article recommends refitting failing equations and then dropping only
    those failing Rhat or effective sample size, or more than 20% divergent. The
    20% limit is a precaution against fits such as those of `ecxexp`, and the
    article states that the evidence supports a limit between about 10% and 25%
-   without singling out 20% (RF, 2026-12-14).
+   without singling out 20% (RF, 2026-12-14). The narrow single-equation
+   intervals from about 1% divergent do not change this. Removing the
+   equations above 1% made the averages worse, and with limits of 2% and
+   above the 95% intervals of the averaged EC10 and EC50 contained the truth
+   in 98.0–98.5% of simulated datasets, against 90.9–93.4% at the default
+   limit. The article states this trade-off, and adds that an equation used on
+   its own may have EC intervals slightly too narrow when more than about 1%
+   divergent (RF, 2026-12-17).
 
 The reanalysis of the 51 records shows what the rule does to real data.
 
@@ -134,7 +141,9 @@ statements in the article:
   true EC10 values were beyond that range, and those fits are covered close to
   94% whatever the sampler does, so the pooled coverage looked flatter than it
   is. In the other fits the coverage was slightly below 94% from about 1%
-  divergent and about 90% above 40%. The recommendation is unchanged.
+  divergent and about 90% above 40%. The recommendation is unchanged, because
+  the intervals of the model-averaged EC10 and EC50 did not fall short in
+  the same way.
 - The negative binomial and beta-binomial designs were fitted to the same 13
   equations as the Gamma and binomial designs, and the full equation set adds
   `necsigm` as well as the eight hormesis equations.
